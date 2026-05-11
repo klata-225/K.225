@@ -1,5 +1,5 @@
 from django.db import models
-from django.contrib.auth.models import User
+from django.conf import settings
 from base.models.utils.standard_model import StandardModel
 from document.models.type_document import TypeDocument
 
@@ -18,7 +18,7 @@ class DeclarationDecouverte(StandardModel):
 
     # Qui a trouvé le document
     inventeur = models.ForeignKey(
-        User,
+        settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name='declarations_decouverte'
     )

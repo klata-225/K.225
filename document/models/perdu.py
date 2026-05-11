@@ -1,5 +1,5 @@
 from django.db import models
-from django.contrib.auth.models import User
+from django.conf import settings
 from base.models.utils.standard_model import StandardModel
 from document.models.type_document import TypeDocument
 
@@ -21,7 +21,7 @@ class DeclarationPerte(StandardModel):
     # Le perdant s'inscrit APRES avoir trouvé une correspondance
     # donc null=True au départ
     perdant = models.ForeignKey(
-        User,
+        settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
