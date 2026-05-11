@@ -40,7 +40,11 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    # installed rest framework
+    'rest_framework',
+    #installed apps
     'base.apps.BaseConfig',
+    'document.apps.DocumentConfig',
 ]
 
 MIDDLEWARE = [
