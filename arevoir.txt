@@ -1,0 +1,66 @@
+La connexion se fera avec un numero de téléphone (connexion OTP)
+car avec le numero au cas la police peut tracé un individu 
+
+savoir ce que description fait dans type de documents (rôle)
+
+comment se passera la correspondance  des docs comment le match pourra être fait les infos entreront 
+dans le compte du trouveur pour regarder ce qu'il a déclaré  si le perdant n'a pas de compte (manytomany ???)
+
+K.225/
+├── base/               ← StandardModel (déjà fait ✅)
+├── document/           ← TypeDocument, DeclarationPerte, DeclarationDecouverte (déjà fait ✅)
+├── commissariat/       ← Commissariat (nouvelle app)
+├── matching/           ← Matching (nouvelle app)
+├── transaction/        ← Transaction + PaiementDeclaration (nouvelle app)
+├── klata/              ← settings Django
+└── manage.py
+
+
+Pourquoi c'est mieux ?
+Quand tu créeras ton app compte avec ton propre modèle Compte qui hérite de AbstractUser, tu iras juste dans settings.py et tu ajouteras :
+pythonAUTH_USER_MODEL = 'compte.Compte'
+
+
+
+
+INVENTEUR                              PERDANT
+    │                                      │
+    ▼                                      ▼
+Clique sur CNI                       Clique sur CNI
+    │                                      │
+    ▼                                      ▼
+Inscription /                        Remplit formulaire
+Authentification                     (anonyme, pas inscrit)
+    │                                      │
+    ▼                                      ▼
+Paye 100 FCFA              🔍 Recherche automatique
+(via K-PAY)                    dans les déclarations
+    │                                      │
+    ▼                              ┌───────┴────────┐
+Remplit formulaire             ❌ Pas de         ✅ Match
+de découverte                  match             trouvé !
+    │                               │                │
+    ▼                               ▼                ▼
+Déclaration              "Revenez plus       Inscription /
+stockée en base           tard"              Connexion perdant
+                                                     │
+                                                     ▼
+                                           Infos FLOUTÉES
+                                           du document
+                                                     │
+                                           ┌─────────┴──────────┐
+                                           │                    │
+                                       ❌ Pas               ✅ C'est
+                                        le mien             le mien !
+                                                                │
+                                                                ▼
+                                                     Perdant paye récompense
+                                                     en séquestre (GENIUS)
+                                                                │
+                                                                ▼
+                                                       Rendez-vous
+                                                       Commissariat
+                                                                │
+                                                                ▼
+                                                     Argent libéré
+                                                     à l'inventeur

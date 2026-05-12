@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from document.models.trouver import DeclarationDecouverte
-from document.serializers.type_document_serializer import TypeDocumentSerializer
+from document.serializers.type_document_sz_ import TypeDocumentSerializer
 
 
 class DeclarationDecouverteSerializer(serializers.ModelSerializer):

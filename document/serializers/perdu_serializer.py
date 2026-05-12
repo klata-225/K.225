@@ -22,7 +22,6 @@ class DeclarationPerteSerializer(serializers.ModelSerializer):
             'date_naissance',
             'lieu_naissance',
             'taille_approx',
-            'teint',
             'date_perte',
             'lieu_perte',
             'description_perte',
