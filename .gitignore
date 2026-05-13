@@ -135,3 +135,6 @@ dmypy.json
 # Static files
 staticfiles/
 media/
+
+# Local note file
+arevoir.txt
