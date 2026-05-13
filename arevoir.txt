@@ -1,66 +1,166 @@
-La connexion se fera avec un numero de téléphone (connexion OTP)
-car avec le numero au cas la police peut tracé un individu 
-
-savoir ce que description fait dans type de documents (rôle)
-
-comment se passera la correspondance  des docs comment le match pourra être fait les infos entreront 
-dans le compte du trouveur pour regarder ce qu'il a déclaré  si le perdant n'a pas de compte (manytomany ???)
-
-K.225/
-├── base/               ← StandardModel (déjà fait ✅)
-├── document/           ← TypeDocument, DeclarationPerte, DeclarationDecouverte (déjà fait ✅)
-├── commissariat/       ← Commissariat (nouvelle app)
-├── matching/           ← Matching (nouvelle app)
-├── transaction/        ← Transaction + PaiementDeclaration (nouvelle app)
-├── klata/              ← settings Django
-└── manage.py
-
-
-Pourquoi c'est mieux ?
-Quand tu créeras ton app compte avec ton propre modèle Compte qui hérite de AbstractUser, tu iras juste dans settings.py et tu ajouteras :
-pythonAUTH_USER_MODEL = 'compte.Compte'
+// parlons du viewsets
 
 
 
+from rest_framework import viewsets, permissions
+from document.models.type_document import TypeDocument
+from document.serializers.type_document_serializer import TypeDocumentSerializer
 
-INVENTEUR                              PERDANT
-    │                                      │
-    ▼                                      ▼
-Clique sur CNI                       Clique sur CNI
-    │                                      │
-    ▼                                      ▼
-Inscription /                        Remplit formulaire
-Authentification                     (anonyme, pas inscrit)
-    │                                      │
-    ▼                                      ▼
-Paye 100 FCFA              🔍 Recherche automatique
-(via K-PAY)                    dans les déclarations
-    │                                      │
-    ▼                              ┌───────┴────────┐
-Remplit formulaire             ❌ Pas de         ✅ Match
-de découverte                  match             trouvé !
-    │                               │                │
-    ▼                               ▼                ▼
-Déclaration              "Revenez plus       Inscription /
-stockée en base           tard"              Connexion perdant
-                                                     │
-                                                     ▼
-                                           Infos FLOUTÉES
-                                           du document
-                                                     │
-                                           ┌─────────┴──────────┐
-                                           │                    │
-                                       ❌ Pas               ✅ C'est
-                                        le mien             le mien !
-                                                                │
-                                                                ▼
-                                                     Perdant paye récompense
-                                                     en séquestre (GENIUS)
-                                                                │
-                                                                ▼
-                                                       Rendez-vous
-                                                       Commissariat
-                                                                │
-                                                                ▼
-                                                     Argent libéré
-                                                     à l'inventeur
+class TypeDocumentViewSet(viewsets.ReadOnlyModelViewSet):
+    
+    queryset = TypeDocument.objects.filter(active=True)
+    serializer_class = TypeDocumentSerializer
+    permission_classes = [permissions.AllowAny]
+Résumé :  important de rest viewsets et  la permissions
+on importe la class TypeDocument qu'on va chercher dans models
+on importe class TypeDocumentSerializer dans  le ficher type_document_serializer 
+dans dossier serializers kassi:klata225 
+
+on crée une class TypeDocumentViewSet (viewsets-->recoit les demande et ReadOnlyModelViewSet : qui donne accès a celui qui est inscrit  pour voir
+les types de documents )
+queryset  TypeDocument est la table   de notre modèle .objects lui qui donne accès et filter permet de garder ce qui a un active=True
+serializer_class lui il dit au viewset que convertir les données en Json en utilisant serializer
+permission_classes qui a le droit d'acceder 
+   # Quelles données montrer ?
+    queryset = TypeDocument.objects.filter(active=True)
+    
+    # Comment les convertir en JSON ?
+    serializer_class = TypeDocumentSerializer
+    
+    # Qui peut y accéder ?
+    permission_classes = [permissions.AllowAny]
+
+    ------------------------------------- trouver---------------------------------------
+    from rest_framework import viewsets, permissions
+from document.models.trouver import DeclarationDecouverte
+from document.serializers.trouver_serializer import DeclarationDecouverteSerializer
+
+
+class DeclarationDecouverteViewSet(viewsets.ModelViewSet):
+  
+    serializer_class = DeclarationDecouverteSerializer transforme les données de la découverte 
+    en json en utlilisant  le serializer
+    permission_classes = [permissions.IsAuthenticated]
+    donne accès à celui qui s'est connecté
+
+    def get_queryset(self):
+        """
+        Chaque inventeur voit SEULEMENT ses propres déclarations.
+        """
+        return DeclarationDecouverte.objects.filter(
+            inventeur=self.request.user,
+            active=True
+        )
+        DeclarationDecouverte(la table dans model). gestionnaire qui donne accès puis celui qui garde
+que l'utilisateur connecté
+
+    def perform_create(self, serializer):
+        """
+        Assigne automatiquement l'inventeur connecté
+        au moment de la création.
+        """
+        serializer.save(inventeur=self.request.user)
+
+    # ✅ Il crée une DÉCLARATION et assigne l'utilisateur connecté
+
+
+_______________________________ perdu----------------------------------------------------
+
+from rest_framework import viewsets, permissions, status  (status c'est quoi ?)
+from rest_framework.decorators import action (c'est quoi ?)
+from rest_framework.response import Response(c'est quoi )
+from document.models.perdu import DeclarationPerte (lmodel perdu et la class)
+from document.models.trouver import DeclarationDecouverte (model trouver et clas)
+from document.serializers.perdu_serializer import DeclarationPerteSerializer
+
+
+class DeclarationPerteViewSet(viewsets.ModelViewSet): ici modelviewset fait crud
+    """
+    Viewset pour les déclarations de perte.
+    La recherche est publique.
+    Les détails nécessitent une connexion.
+    """
+    serializer_class = DeclarationPerteSerializer (transforme en json les données de pertes)
+
+    def get_permissions(self): (function pour donner accès)
+        """
+        Permissions différentes selon l'action.
+        """
+        if self.action == 'rechercher':  ( si action du perdant est une recherche)
+            return [permissions.AllowAny()] (donne lui accès pour le match si c'est bon)
+        return [permissions.IsAuthenticated()] (oblige le a se connecter pour y accéder)
+
+    def get_queryset(self):
+        """
+        Chaque perdant voit seulement ses propres déclarations.
+        """
+        return DeclarationPerte.objects.filter( (La table ensuite le gestionnaire qui donne accès au perdant s'il est connecté)
+            perdant=self.request.user,
+            active=True
+        )
+
+    def perform_create(self, serializer): (ste : "au moment de sauvegarder, ajoute automatiquement l'inventeur connecté")
+        """
+        Assigne automatiquement le perdant connecté.
+        """
+        serializer.save(perdant=self.request.user) (transforme en json et enregistre le perdant s'il se connecte ou inscrit sait plus trop)
+
+    @action(detail=False, methods=['post'], (c'est quoi ?)
+            permission_classes=[permissions.AllowAny]) (donne accès pour voir )
+    def rechercher(self, request):
+        """
+        Recherche publique — retourne juste oui ou non.
+        Pas de détails sans connexion.
+        """
+        type_document = request.data.get('type_document')
+        nom_proprietaire = request.data.get('nom_proprietaire')
+
+        # Cherche une correspondance dans les déclarations de découverte
+        correspondances = DeclarationDecouverte.objects.filter(
+            type_document=type_document,
+            statut='en_attente',
+            active=True
+        )
+
+        if correspondances.exists():
+            return Response({
+                'correspondance': True,
+                'message': 'Des documents correspondants ont été trouvés. '
+                           'Inscrivez-vous pour voir les détails.',
+                'nombre': correspondances.count()
+            }, status=status.HTTP_200_OK)
+
+        return Response({
+            'correspondance': False,
+            'message': 'Aucune correspondance trouvée. Revenez plus tard.'
+        }, status=status.HTTP_200_OK)
+
+        ------------------------------------------------------------------------------------
+                        ROUTE API DOUCMENT KLATA et ADMIN(document)
+klata/urls.py      → porte d'entrée du projet
+    │
+    └── api/urls.py    → rassemble toutes les apps
+            │
+            └── document/urls.py → routes de l'app document
+                    │
+                    └── router → génère les URLs automatiquement
+
+
+Admin → remplit la description depuis l'interface admin :
+CNI          → "Carte Nationale d'Identité délivrée par l'État ivoirien"
+PASSEPORT    → "Document de voyage officiel à 32 pages"
+PERMIS       → "Permis de conduire — catégories A, B, C, D"
+CARTE_BANCAIRE → "Carte bancaire Visa, Mastercard ou autre"
+Perdant → quand il clique sur un type de document, la description l'aide à choisir le bon :
+┌─────────────────────────────────┐
+│  📄 CNI                         │
+│  Carte Nationale d'Identité     │  ← description affichée
+│  délivrée par l'État ivoirien   │
+└─────────────────────────────────┘
+Inventeur → même chose — avant de déclarer un document trouvé, il lit la description pour s'assurer qu'il choisit le bon type.
+
+En résumé
+Admin        → écrit la description
+Perdant      → la lit pour choisir le bon type de document
+Inventeur    → la lit pour choisir le bon type de document trouvé
+C'est un champ informatif — il guide l'utilisateur dans son choix. Sans lui, quelqu'un pourrait confondre un permis de conduire avec une carte bancaire par exemple 💪

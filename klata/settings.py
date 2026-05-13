@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     #installed apps
     'base.apps.BaseConfig',
     'document.apps.DocumentConfig',
+    'api.apps.ApiConfig',
 ]
 
 MIDDLEWARE = [
