@@ -26,7 +26,7 @@ load_dotenv(BASE_DIR / ".env")
 SECRET_KEY = os.environ.get('SECRET_KEY')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = False
 
 ALLOWED_HOSTS = ['localhost', '127.0.0.1']
 
@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     # installed rest framework
     'rest_framework',
+    'rest_framework_simplejwt',
     #installed apps
     'base.apps.BaseConfig',
     'document.apps.DocumentConfig',
@@ -135,3 +136,9 @@ STATICFILES_DIRS = [
 ]
 
 AUTH_USER_MODEL = 'compte.Compte'
+
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
+    ],
+}

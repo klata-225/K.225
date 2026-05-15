@@ -1,6 +1,10 @@
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from drf_yasg.utils import swagger_auto_schema
+from drf_yasg import openapi
+from compte.models.compte import Compte
+
 from rest_framework_simplejwt.tokens import RefreshToken
 from compte.models.compte import Compte
 from compte.serializers.otp_serializer import (
@@ -14,6 +18,17 @@ class OTPViewSet(viewsets.ViewSet):
     Gère l'envoi et la vérification de l'OTP.
     """
     permission_classes = [permissions.AllowAny]
+    
+    
+    @swagger_auto_schema(request_body=EnvoiOTPSerializer)
+    @action(detail=False, methods=['post'])
+    def envoyer(self, request):
+        ...
+
+    @swagger_auto_schema(request_body=VerificationOTPSerializer)
+    @action(detail=False, methods=['post'])
+    def verifier(self, request):
+        ...
 
     @action(detail=False, methods=['post'])
     def envoyer(self, request):
@@ -101,3 +116,4 @@ class OTPViewSet(viewsets.ViewSet):
             'access': str(refresh.access_token),
             'refresh': str(refresh),
         }, status=status.HTTP_200_OK)
+    

@@ -14,11 +14,15 @@ class Compte(AbstractUser):
         ('INVENTEUR', 'Inventeur'),
         ('PERDANT',   'Perdant'),
     ]
+    USERNAME_FIELD = 'username'  # ← change telephone par username
+    REQUIRED_FIELDS = []
 
     # Téléphone devient l'identifiant principal
     telephone = models.CharField(
         max_length=20,
         unique=True,
+        blank=True,
+        null=True,
         verbose_name="Numéro de téléphone"
     )
 
