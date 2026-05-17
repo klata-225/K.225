@@ -1,0 +1,65 @@
+from django.db import models
+from django.conf import settings
+from base.models.utils.standard_model import StandardModel
+
+
+class Transaction(StandardModel):
+    """
+    Récompense payée par le perdant
+    et bloquée en séquestre chez Genius Pay.
+    Libérée après finalisation au commissariat.
+    """
+
+    class Meta:
+        verbose_name = "Transaction"
+        verbose_name_plural = "Transactions"
+
+    STATUT_CHOICES = [
+        ('en_attente',   'En attente de paiement'),
+        ('en_sequestre', 'En séquestre 🔒'),
+        ('libere',       'Libéré à l\'inventeur ✅'),
+        ('rembourse',    'Remboursé au perdant'),
+        ('echoue',       'Échoué ❌'),
+    ]
+
+    perdant = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name='transactions_perte'
+    )
+    inventeur = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name='transactions_decouverte'
+    )
+    montant_recompense = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        verbose_name="Montant de la récompense"
+    )
+    statut = models.CharField(
+        max_length=20,
+        choices=STATUT_CHOICES,
+        default='en_attente'
+    )
+    reference_genius = models.CharField(
+        max_length=100,
+        blank=True,
+        null=True,
+        verbose_name="Référence Genius Pay"
+    )
+    lien_paiement = models.URLField(
+        blank=True,
+        null=True,
+        verbose_name="Lien de paiement"
+    )
+    date_liberation = models.DateTimeField(
+        blank=True,
+        null=True,
+        verbose_name="Date de libération"
+    )
+
+    def __str__(self):
+        return f"Transaction {self.montant_recompense} FCFA — {self.statut}"
