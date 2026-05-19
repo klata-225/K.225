@@ -20,12 +20,10 @@ class OTPViewSet(viewsets.ViewSet):
     permission_classes = [permissions.AllowAny]
     
     
-    @swagger_auto_schema(request_body=EnvoiOTPSerializer)
     @action(detail=False, methods=['post'])
     def envoyer(self, request):
         ...
 
-    @swagger_auto_schema(request_body=VerificationOTPSerializer)
     @action(detail=False, methods=['post'])
     def verifier(self, request):
         ...

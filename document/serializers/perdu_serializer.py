@@ -45,4 +45,4 @@ class DeclarationPerteSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 "Renseignez au moins le numéro ou le nom du propriétaire."
             )
-        return data
+        return data 
