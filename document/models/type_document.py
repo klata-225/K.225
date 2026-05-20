@@ -23,5 +23,24 @@ class TypeDocument(StandardModel):
     )
     description = models.TextField(blank=True)
 
+    # Grille tarifaire
+    montant_recompense = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=0,
+        verbose_name="Montant total de la récompense"
+    )
+    commission_klata = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=0,
+        verbose_name="Commission KLATA"
+    )
+
+    @property
+    def montant_inventeur(self):
+        """Montant que l'inventeur recevra."""
+        return self.montant_recompense - self.commission_klata
+
     def __str__(self):
         return self.get_nom_display()

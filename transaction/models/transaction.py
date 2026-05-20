@@ -4,11 +4,6 @@ from base.models.utils.standard_model import StandardModel
 
 
 class Transaction(StandardModel):
-    """
-    Récompense payée par le perdant
-    et bloquée en séquestre chez Genius Pay.
-    Libérée après finalisation au commissariat.
-    """
 
     class Meta:
         verbose_name = "Transaction"
@@ -34,11 +29,24 @@ class Transaction(StandardModel):
         null=True,
         related_name='transactions_decouverte'
     )
+
+    # Montants fixés par TypeDocument
     montant_recompense = models.DecimalField(
         max_digits=10,
         decimal_places=2,
-        verbose_name="Montant de la récompense"
+        verbose_name="Montant total payé par le perdant"
     )
+    commission_klata = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        verbose_name="Commission KLATA"
+    )
+    montant_inventeur = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        verbose_name="Montant reçu par l'inventeur"
+    )
+
     statut = models.CharField(
         max_length=20,
         choices=STATUT_CHOICES,
