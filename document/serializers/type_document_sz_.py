@@ -10,6 +10,9 @@ class TypeDocumentSerializer(serializers.ModelSerializer):
             'id',
             'nom',
             'description',
+            'montant_recompense',    # ← ajoute
+            'commission_klata',      # ← ajoute
+            'montant_inventeur',     # ← ajoute (property)
             'active',
             'created_at',
         ]
