@@ -24,10 +24,13 @@ class PaiementDeclarationViewSet(viewsets.ModelViewSet):
         )
 
     def perform_create(self, serializer):
-        serializer.save(
+        declarations = self.request.data.get('declarations', [])
+        paiement = serializer.save(
             inventeur=self.request.user,
             montant=100.00
         )
+        if declarations:
+            paiement.declarations.set(declarations)
 
     @action(detail=True, methods=['post'],
             permission_classes=[permissions.IsAuthenticated])

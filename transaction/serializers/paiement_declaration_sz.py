@@ -25,3 +25,15 @@ class PaiementDeclarationSerializer(serializers.ModelSerializer):
             'lien_paiement',    # généré par Genius Pay
             'created_at',
         ]
+    def create(self, validated_data):
+        # On extrait les déclarations avant la création
+        declarations = validated_data.pop('declarations', [])
+
+        # On crée le paiement
+        paiement = PaiementDeclaration.objects.create(**validated_data)
+
+        # On ajoute les déclarations après création
+        if declarations:
+            paiement.declarations.set(declarations)
+
+        return paiement
