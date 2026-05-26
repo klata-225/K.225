@@ -1,0 +1,1 @@
+from notification.serializers.notification_serializers import NotificationSerializer

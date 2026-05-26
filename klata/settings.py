@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     'api.apps.ApiConfig',
     'compte.apps.CompteConfig',
     'transaction.apps.TransactionConfig',
+    'notification.apps.NotificationConfig',
 ]
 
 MIDDLEWARE = [
