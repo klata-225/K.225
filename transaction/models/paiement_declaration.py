@@ -24,6 +24,7 @@ class PaiementDeclaration(StandardModel):
     inventeur = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
+        verbose_name='Inventeur',
         related_name='paiements_declaration'
     )
 
@@ -31,18 +32,21 @@ class PaiementDeclaration(StandardModel):
     declarations = models.ManyToManyField(
         DeclarationDecouverte,
         related_name='paiement',
+        verbose_name="Déclarations couvertes",
         blank=True
     )
 
     montant = models.DecimalField(
         max_digits=10,
         decimal_places=2,
-        default=100.00
+        default=100.00,
+        verbose_name="Montant payé (FCFA)"
     )
     statut = models.CharField(
         max_length=20,
         choices=STATUT_CHOICES,
-        default='en_attente'
+        default='en_attente',
+        verbose_name="Statut du paiement",
     )
     reference_genius = models.CharField(
         max_length=100,

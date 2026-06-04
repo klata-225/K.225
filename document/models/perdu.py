@@ -25,12 +25,14 @@ class DeclarationPerte(StandardModel):
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
+        verbose_name="Perdant",
         related_name='declarations_perte'
     )
 
     type_document = models.ForeignKey(
         TypeDocument,
         on_delete=models.PROTECT,
+        verbose_name="Type de document perdu",
         related_name='declarations_perte'
     )
 

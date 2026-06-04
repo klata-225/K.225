@@ -21,12 +21,14 @@ class Transaction(StandardModel):
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
         null=True,
+        verbose_name='Perdant',
         related_name='transactions_perte'
     )
     inventeur = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
         null=True,
+        verbose_name='Inventeur',
         related_name='transactions_decouverte'
     )
 
@@ -50,7 +52,8 @@ class Transaction(StandardModel):
     statut = models.CharField(
         max_length=20,
         choices=STATUT_CHOICES,
-        default='en_attente'
+        default='en_attente',
+        verbose_name="Statut de la transaction"
     )
     reference_genius = models.CharField(
         max_length=100,

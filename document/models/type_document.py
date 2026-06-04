@@ -19,9 +19,10 @@ class TypeDocument(StandardModel):
     nom = models.CharField(
         max_length=20,
         choices=NOM_CHOICES,
-        unique=True
+        unique=True,
+        verbose_name="Nom du type de document"
     )
-    description = models.TextField(blank=True)
+    description = models.TextField(blank=True, verbose_name="Description du type de document")
 
     # Grille tarifaire
     montant_recompense = models.DecimalField(

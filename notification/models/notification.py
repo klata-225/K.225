@@ -29,20 +29,23 @@ class Notification(StandardModel):
     destinataire = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
+        verbose_name='Destinataire',
         related_name='notifications'
     )
-    titre = models.CharField(max_length=100)
-    message = models.TextField()
+    titre = models.CharField(max_length=100, verbose_name='Titre')
+    message = models.TextField(verbose_name='Message')
     type_notif = models.CharField(
         max_length=20,
-        choices=TYPE_CHOICES
+        choices=TYPE_CHOICES,
+        verbose_name='Type de notification'
     )
     canal = models.CharField(
         max_length=10,
         choices=CANAL_CHOICES,
-        default='LES_DEUX'
+        default='LES_DEUX',
+        verbose_name='Canal de notification'
     )
-    is_read = models.BooleanField(default=False)
+    is_read = models.BooleanField(default=False, verbose_name='Lue')
 
     def __str__(self):
         return f"{self.type_notif} → {self.destinataire} — {self.created_at}"

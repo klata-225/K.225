@@ -27,6 +27,7 @@ class DeclarationDecouverte(StandardModel):
     type_document = models.ForeignKey(
         TypeDocument,
         on_delete=models.PROTECT,
+        verbose_name="Type de document",
         related_name='declarations_decouverte'
     )
 
