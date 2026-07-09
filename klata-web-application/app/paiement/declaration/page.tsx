@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -10,6 +10,9 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Header } from "@/components/header"
 import { Footer } from "@/components/footer"
 import { IdCard, Shield, Check } from "lucide-react"
+import { apiRequest } from "@/lib/api"
+import { toast } from "sonner"
+import { Suspense } from "react"
 
 const paymentMethods = [
   { id: "orange", label: "Orange Money", color: "#FF6600" },
@@ -18,15 +21,54 @@ const paymentMethods = [
   { id: "mastercard", label: "Mastercard", color: "#EB001B" },
 ]
 
-export default function PaiementDeclarationPage() {
+function PaiementDeclarationContent() {
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const declarationId = searchParams.get("id")
   const [selectedMethod, setSelectedMethod] = useState<string>("")
   const [phoneNumber, setPhoneNumber] = useState("")
+  const [isLoading, setIsLoading] = useState(false)
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    // Simulate payment - redirect to dashboard
-    router.push("/dashboard")
+    if (!selectedMethod) return
+    setIsLoading(true)
+
+    try {
+      // 1. Crée l'enregistrement de paiement
+      const paymentResponse = await apiRequest("/transaction/paiements/", {
+        method: "POST",
+        body: JSON.stringify({
+          declarations: declarationId ? [parseInt(declarationId)] : [],
+        }),
+      })
+
+      // 2. Initie le paiement Genius Pay
+      const initResponse = await apiRequest(`/transaction/paiements/${paymentResponse.id}/initier_paiement/`, {
+        method: "POST",
+      })
+
+      toast.info("Redirection simulée vers Genius Pay...")
+
+      // 3. Simule l'appel du webhook en tâche de fond pour valider automatiquement (mode démo)
+      await apiRequest("/transaction/webhook/genius_pay/", {
+        method: "POST",
+        headers: {
+          "X-Genius-Webhook-Token": "test-token-genius-pay-12345",
+        },
+        body: JSON.stringify({
+          reference: initResponse.reference,
+          statut: "SUCCESS",
+        }),
+      })
+
+      toast.success("Félicitations, déclaration payée et publiée ! ✅")
+      router.push("/dashboard")
+    } catch (error: any) {
+      toast.error(error.message || "Erreur lors du traitement du paiement.")
+    } finally {
+      setIsLoading(false)
+    }
   }
 
   const isMobileMoney = selectedMethod === "orange" || selectedMethod === "mtn"
@@ -138,9 +180,9 @@ export default function PaiementDeclarationPage() {
                 type="submit" 
                 size="lg" 
                 className="w-full bg-accent hover:bg-accent/90 text-accent-foreground"
-                disabled={!selectedMethod || (isMobileMoney && !phoneNumber)}
+                disabled={!selectedMethod || (isMobileMoney && !phoneNumber) || isLoading}
               >
-                Payer 100 FCFA
+                {isLoading ? "Traitement..." : "Payer 100 FCFA"}
               </Button>
 
               {/* Security Note */}
@@ -155,5 +197,13 @@ export default function PaiementDeclarationPage() {
 
       <Footer />
     </div>
+  )
+}
+
+export default function PaiementDeclarationPage() {
+  return (
+    <Suspense fallback={<div className="text-center py-12">Chargement du paiement...</div>}>
+      <PaiementDeclarationContent />
+    </Suspense>
   )
 }

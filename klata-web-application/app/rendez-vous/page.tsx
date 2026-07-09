@@ -1,5 +1,7 @@
 "use client"
 
+import { useState, useEffect } from "react"
+import { useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -15,6 +17,8 @@ import {
   AlertCircle,
   CalendarPlus
 } from "lucide-react"
+import { apiRequest } from "@/lib/api"
+import { Suspense } from "react"
 
 const instructions = [
   "Présentez-vous au commissariat à la date et l'heure indiquées",
@@ -24,7 +28,53 @@ const instructions = [
   "Le paiement sera libéré automatiquement après confirmation",
 ]
 
-export default function RendezVousPage() {
+function RendezVousContent() {
+  const searchParams = useSearchParams()
+  const declarationId = searchParams.get("id")
+  const [transaction, setTransaction] = useState<any>(null)
+  const [isLoading, setIsLoading] = useState(true)
+
+  useEffect(() => {
+    const fetchTransaction = async () => {
+      if (!declarationId) return
+      try {
+        const res = await apiRequest("/transaction/transactions/")
+        const txList = Array.isArray(res) ? res : (res.results || [])
+        const decId = parseInt(declarationId)
+        
+        const matchTx = txList.find((tx: any) => 
+          tx.declaration_perte === decId || tx.declaration_decouverte === decId
+        )
+
+        if (matchTx) {
+          setTransaction(matchTx)
+        }
+      } catch (error) {
+        console.error("Erreur lors de la récupération de la transaction :", error)
+      } finally {
+        setIsLoading(false)
+      }
+    }
+
+    fetchTransaction()
+  }, [declarationId])
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex flex-col">
+        <Header />
+        <main className="flex-1 py-12 text-center text-muted-foreground">
+          Chargement des détails du rendez-vous...
+        </main>
+        <Footer />
+      </div>
+    )
+  }
+
+  const confirmationCode = transaction?.reference_genius 
+    ? transaction.reference_genius.substring(0, 14).toUpperCase()
+    : "KLT-2026-78542"
+
   return (
     <div className="min-h-screen flex flex-col">
       <Header />
@@ -93,7 +143,7 @@ export default function RendezVousPage() {
                 <p className="text-sm text-muted-foreground text-center">
                   Code de confirmation
                 </p>
-                <p className="font-mono font-bold text-primary">KLT-2024-78542</p>
+                <p className="font-mono font-bold text-primary">{confirmationCode}</p>
               </div>
             </div>
           </Card>
@@ -155,5 +205,13 @@ export default function RendezVousPage() {
 
       <Footer />
     </div>
+  )
+}
+
+export default function RendezVousPage() {
+  return (
+    <Suspense fallback={<div className="text-center py-12">Chargement du rendez-vous...</div>}>
+      <RendezVousContent />
+    </Suspense>
   )
 }

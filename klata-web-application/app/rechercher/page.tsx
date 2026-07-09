@@ -11,6 +11,8 @@ import { Header } from "@/components/header"
 import { Footer } from "@/components/footer"
 import { DocumentTypeSelector, type DocumentType } from "@/components/document-type-card"
 import { Search, Info } from "lucide-react"
+import { apiRequest } from "@/lib/api"
+import { toast } from "sonner"
 
 export default function RechercherPage() {
   const router = useRouter()
@@ -25,11 +27,43 @@ export default function RechercherPage() {
     lieuPerte: "",
     description: "",
   })
+  const [isLoading, setIsLoading] = useState(false)
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    // Simulate search - redirect to result page
-    router.push("/resultat?found=true")
+    if (!selectedType) return
+    setIsLoading(true)
+
+    try {
+      const response = await apiRequest("/document/pertes/rechercher/", {
+        method: "POST",
+        body: JSON.stringify({
+          type_document: selectedType,
+          nom_proprietaire: formData.nomComplet,
+          numero_document: formData.numeroDocument,
+        }),
+      })
+
+      // Redirige vers la page résultat avec les paramètres correspondants
+      const params = new URLSearchParams({
+        found: String(response.correspondance),
+        type: selectedType,
+        name: formData.nomComplet,
+        num: formData.numeroDocument,
+        dob: formData.dateNaissance,
+        pob: formData.lieuNaissance,
+        height: formData.taille,
+        d_lost: formData.datePerte,
+        l_lost: formData.lieuPerte,
+        desc: formData.description,
+      })
+
+      router.push(`/resultat?${params.toString()}`)
+    } catch (error: any) {
+      toast.error(error.message || "Impossible d'effectuer la recherche.")
+    } finally {
+      setIsLoading(false)
+    }
   }
 
   return (
@@ -154,10 +188,10 @@ export default function RechercherPage() {
                 type="submit" 
                 size="lg" 
                 className="w-full bg-accent hover:bg-accent/90 text-accent-foreground"
-                disabled={!selectedType}
+                disabled={!selectedType || isLoading}
               >
                 <Search className="w-5 h-5 mr-2" />
-                Lancer la recherche
+                {isLoading ? "Recherche en cours..." : "Lancer la recherche"}
               </Button>
 
               <div className="flex items-start gap-2 p-3 bg-muted rounded-lg">

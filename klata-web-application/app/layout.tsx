@@ -31,6 +31,8 @@ export const metadata: Metadata = {
   },
 }
 
+import { Toaster } from "sonner"
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -40,6 +42,7 @@ export default function RootLayout({
     <html lang="fr" className="bg-background">
       <body className={`${inter.variable} font-sans antialiased`}>
         {children}
+        <Toaster richColors closeButton />
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>
     </html>

@@ -19,15 +19,6 @@ class OTPViewSet(viewsets.ViewSet):
     """
     permission_classes = [permissions.AllowAny]
     
-    
-    @action(detail=False, methods=['post'])
-    def envoyer(self, request):
-        ...
-
-    @action(detail=False, methods=['post'])
-    def verifier(self, request):
-        ...
-
     @action(detail=False, methods=['post'])
     def envoyer(self, request):
         """
@@ -60,11 +51,18 @@ class OTPViewSet(viewsets.ViewSet):
         # TODO: Envoyer le SMS via Africa's Talking
         # africastalking.send_sms(telephone, f"Votre code KLATA : {otp}")
 
-        # En développement → on retourne le code directement
-        return Response({
+        # En développement → on retourne le code directement sous condition de DEBUG/EXPOSE_OTP
+        import os
+        from django.conf import settings
+        
+        response_data = {
             'message': f'Code OTP envoyé au {telephone}',
-            'otp': otp  # ← à supprimer en production !
-        }, status=status.HTTP_200_OK)
+        }
+        
+        if settings.DEBUG or os.environ.get('EXPOSE_OTP', 'False').lower() in ('true', '1'):
+            response_data['otp'] = otp
+
+        return Response(response_data, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=['post'])
     def verifier(self, request):

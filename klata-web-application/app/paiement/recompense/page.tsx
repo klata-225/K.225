@@ -1,7 +1,7 @@
 "use client"
 
-import { useState } from "react"
-import { useRouter } from "next/navigation"
+import { useState, useEffect } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -10,6 +10,10 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Header } from "@/components/header"
 import { Footer } from "@/components/footer"
 import { IdCard, Shield, Info, Lock } from "lucide-react"
+import { apiRequest } from "@/lib/api"
+import { toast } from "sonner"
+import { Suspense } from "react"
+import Link from "next/link"
 
 const paymentMethods = [
   { id: "orange", label: "Orange Money", color: "#FF6600" },
@@ -18,21 +22,109 @@ const paymentMethods = [
   { id: "mastercard", label: "Mastercard", color: "#EB001B" },
 ]
 
-export default function PaiementRecompensePage() {
+function PaiementRecompenseContent() {
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const transactionId = searchParams.get("id")
   const [selectedMethod, setSelectedMethod] = useState<string>("")
   const [phoneNumber, setPhoneNumber] = useState("")
+  const [transaction, setTransaction] = useState<any>(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [isProcessing, setIsProcessing] = useState(false)
 
-  const handleSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    const fetchTx = async () => {
+      if (!transactionId) return
+      try {
+        const res = await apiRequest(`/transaction/transactions/${transactionId}/`)
+        setTransaction(res)
+      } catch (error) {
+        console.error("Erreur de chargement de la transaction :", error)
+      } finally {
+        setIsLoading(false)
+      }
+    }
+    fetchTx()
+  }, [transactionId])
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    router.push("/rendez-vous")
+    if (!selectedMethod || !transaction) return
+    setIsProcessing(true)
+
+    try {
+      // 1. Initier le séquestre
+      const initResponse = await apiRequest(`/transaction/transactions/${transaction.id}/initier_sequestre/`, {
+        method: "POST"
+      })
+
+      toast.info("Redirection simulée vers Genius Pay...")
+
+      // 2. Simuler le webhook Genius Pay pour valider le séquestre (mode démo)
+      await apiRequest("/transaction/webhook/genius_pay/", {
+        method: "POST",
+        headers: {
+          "X-Genius-Webhook-Token": "test-token-genius-pay-12345"
+        },
+        body: JSON.stringify({
+          reference: initResponse.reference,
+          statut: "SUCCESS"
+        })
+      })
+
+      toast.success("Récompense mise en séquestre sécurisé ! 🔒")
+      router.push(`/rendez-vous?id=${transaction.declaration_perte}`)
+    } catch (error: any) {
+      toast.error(error.message || "Erreur lors du traitement du paiement.")
+    } finally {
+      setIsProcessing(false)
+    }
   }
 
   const isMobileMoney = selectedMethod === "orange" || selectedMethod === "mtn"
 
-  const totalAmount = 3500
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex flex-col">
+        <Header />
+        <main className="flex-1 py-12 text-center text-muted-foreground">
+          Chargement de la transaction de récompense...
+        </main>
+        <Footer />
+      </div>
+    )
+  }
+
+  if (!transaction) {
+    return (
+      <div className="min-h-screen flex flex-col">
+        <Header />
+        <main className="flex-1 py-12 text-center text-muted-foreground">
+          <p className="mb-4">Transaction introuvable.</p>
+          <Button asChild variant="outline">
+            <Link href="/dashboard">Retour au tableau de bord</Link>
+          </Button>
+        </main>
+        <Footer />
+      </div>
+    )
+  }
+
+  const rewardAmount = parseFloat(transaction.montant_recompense || "3000")
   const commission = 500
-  const inventorAmount = 3000
+  const totalAmount = rewardAmount + commission
+  const inventorAmount = rewardAmount
+
+  const docTypeName = transaction.declaration_perte_detail?.type_document_detail?.nom || "CNI"
+  const getFullLabel = (docType: string) => {
+    switch (docType?.toUpperCase()) {
+      case "CNI": return "Carte Nationale d'Identité"
+      case "PASSEPORT": return "Passeport biométrique"
+      case "PERMIS": return "Permis de conduire"
+      case "CARTE_BANCAIRE": return "Carte bancaire"
+      default: return "Document officiel"
+    }
+  }
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -70,8 +162,8 @@ export default function PaiementRecompensePage() {
                 <IdCard className="w-6 h-6 text-primary" />
               </div>
               <div>
-                <p className="font-medium">Carte Nationale d&apos;Identité</p>
-                <p className="text-sm text-muted-foreground">Récompense pour document trouvé</p>
+                <p className="font-medium">{getFullLabel(docTypeName)}</p>
+                <p className="text-sm text-muted-foreground">Récompense pour document trouvé ({docTypeName.toUpperCase()})</p>
               </div>
             </div>
 
@@ -148,10 +240,10 @@ export default function PaiementRecompensePage() {
                 type="submit" 
                 size="lg" 
                 className="w-full bg-accent hover:bg-accent/90 text-accent-foreground"
-                disabled={!selectedMethod || (isMobileMoney && !phoneNumber)}
+                disabled={!selectedMethod || (isMobileMoney && !phoneNumber) || isProcessing}
               >
                 <Lock className="w-4 h-4 mr-2" />
-                Payer en séquestre - {totalAmount.toLocaleString()} FCFA
+                {isProcessing ? "Traitement..." : `Payer en séquestre - ${totalAmount.toLocaleString()} FCFA`}
               </Button>
 
               {/* Security Note */}
@@ -166,5 +258,13 @@ export default function PaiementRecompensePage() {
 
       <Footer />
     </div>
+  )
+}
+
+export default function PaiementRecompensePage() {
+  return (
+    <Suspense fallback={<div className="text-center py-12">Chargement du paiement...</div>}>
+      <PaiementRecompenseContent />
+    </Suspense>
   )
 }

@@ -1,1 +1,1 @@
-from .import compte
+from .compte import Compte

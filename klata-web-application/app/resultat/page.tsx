@@ -13,6 +13,37 @@ function ResultContent() {
   const searchParams = useSearchParams()
   const found = searchParams.get("found") === "true"
 
+  const type = searchParams.get("type") || "cni"
+  const name = searchParams.get("name") || "KOUASSI Aya Marie"
+  const num = searchParams.get("num") || ""
+  const location = searchParams.get("l_lost") || "Cocody, Abidjan"
+
+  const maskName = (str: string) => {
+    return str.split(" ").map(word => {
+      if (word.length <= 1) return "*";
+      if (word.length <= 3) return word[0] + "*".repeat(word.length - 1);
+      return word[0] + "*".repeat(word.length - 2) + word[word.length - 1];
+    }).join(" ");
+  }
+
+  const maskNum = (str: string) => {
+    if (!str) return "Numéro masqué";
+    if (str.length <= 4) return "****";
+    return str.substring(0, 2) + "*".repeat(str.length - 4) + str.substring(str.length - 2);
+  }
+
+  const getFullLabel = (docType: string) => {
+    switch (docType.toLowerCase()) {
+      case "cni": return "Carte Nationale d'Identité";
+      case "passeport": return "Passeport biométrique";
+      case "permis": return "Permis de conduire";
+      case "carte-bancaire": return "Carte bancaire";
+      default: return "Document officiel";
+    }
+  }
+
+  const authUrl = `/auth?type=${type}&name=${encodeURIComponent(name)}&num=${encodeURIComponent(num)}`
+
   if (found) {
     return (
       <div className="space-y-6">
@@ -41,23 +72,29 @@ function ResultContent() {
                 <IdCard className="w-6 h-6 text-primary" />
               </div>
               <div>
-                <p className="font-semibold">Carte Nationale d&apos;Identité</p>
-                <p className="text-sm text-muted-foreground">CNI</p>
+                <p className="font-semibold">{getFullLabel(type)}</p>
+                <p className="text-sm text-muted-foreground">{type.toUpperCase().replace("-", " ")}</p>
               </div>
             </div>
             
             <div className="grid gap-3">
               <div className="flex items-center gap-2 text-muted-foreground">
                 <Eye className="w-4 h-4" />
-                <span>K******* A** M****</span>
+                <span>{maskName(name)}</span>
               </div>
+              {num && (
+                <div className="flex items-center gap-2 text-muted-foreground">
+                  <Eye className="w-4 h-4" />
+                  <span>{maskNum(num)}</span>
+                </div>
+              )}
               <div className="flex items-center gap-2 text-muted-foreground">
                 <Calendar className="w-4 h-4" />
-                <span>Trouvé le **/**/2024</span>
+                <span>Trouvé récemment</span>
               </div>
               <div className="flex items-center gap-2 text-muted-foreground">
                 <MapPin className="w-4 h-4" />
-                <span>C******, Abidjan</span>
+                <span>{location}</span>
               </div>
             </div>
           </div>
@@ -70,10 +107,10 @@ function ResultContent() {
           </p>
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
             <Button asChild size="lg" className="bg-accent hover:bg-accent/90 text-accent-foreground">
-              <Link href="/auth">Créer mon compte</Link>
+              <Link href={authUrl}>Créer mon compte</Link>
             </Button>
             <Button asChild size="lg" variant="outline" className="border-primary text-primary">
-              <Link href="/auth">Se connecter</Link>
+              <Link href={authUrl}>Se connecter</Link>
             </Button>
           </div>
         </div>

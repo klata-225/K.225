@@ -1,2 +1,2 @@
-from .import transaction
-from .import paiement_declaration
+from .transaction import Transaction
+from .paiement_declaration import PaiementDeclaration

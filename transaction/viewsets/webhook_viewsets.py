@@ -15,10 +15,19 @@ class WebhookViewSet(viewsets.ViewSet):
 
     @action(detail=False, methods=['post'])
     def genius_pay(self, request):
-        """
-        Genius Pay notifie KLATA qu'un
-        paiement a été effectué ou échoué.
-        """
+        import os
+        from django.conf import settings
+
+        # Vérification optionnelle du token de sécurité si configuré dans l'environnement/settings
+        expected_token = getattr(settings, 'GENIUS_PAY_WEBHOOK_TOKEN', os.environ.get('GENIUS_PAY_WEBHOOK_TOKEN'))
+        if expected_token:
+            token = request.headers.get('X-Genius-Webhook-Token')
+            if token != expected_token:
+                return Response(
+                    {'erreur': 'Jeton de sécurité invalide ou manquant.'},
+                    status=status.HTTP_401_UNAUTHORIZED
+                )
+
         serializer = WebhookSerializer(data=request.data)
 
         if not serializer.is_valid():

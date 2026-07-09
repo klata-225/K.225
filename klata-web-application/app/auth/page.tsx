@@ -11,6 +11,8 @@ import { Header } from "@/components/header"
 import { Footer } from "@/components/footer"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp"
 import { Phone, ArrowLeft, RefreshCw } from "lucide-react"
+import { apiRequest, setAuthToken, setRefreshToken, setUserType } from "@/lib/api"
+import { toast } from "sonner"
 
 export default function AuthPage() {
   const router = useRouter()
@@ -19,6 +21,7 @@ export default function AuthPage() {
   const [phoneNumber, setPhoneNumber] = useState("")
   const [otp, setOtp] = useState("")
   const [timeLeft, setTimeLeft] = useState(299) // 4:59
+  const [isLoading, setIsLoading] = useState(false)
 
   const formatTime = (seconds: number) => {
     const mins = Math.floor(seconds / 60)
@@ -26,30 +29,82 @@ export default function AuthPage() {
     return `${mins}:${secs.toString().padStart(2, "0")}`
   }
 
-  const handleSendOTP = (e: React.FormEvent) => {
-    e.preventDefault()
-    setStep(2)
-    // Start countdown
-    const timer = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer)
-          return 0
-        }
-        return prev - 1
+  const handleSendOTP = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault()
+    setIsLoading(true)
+
+    const rawPhone = phoneNumber.replace(/\s+/g, "")
+    const fullPhone = `+225${rawPhone}`
+
+    try {
+      const response = await apiRequest("/compte/otp/envoyer/", {
+        method: "POST",
+        body: JSON.stringify({
+          telephone: fullPhone,
+          type_compte: userType.toUpperCase(),
+        }),
       })
-    }, 1000)
+
+      toast.success("Code OTP envoyé !")
+
+      // Affichage du code en debug si renvoyé
+      if (response && response.otp) {
+        toast.info(`[DEBUG] Votre code OTP de test est : ${response.otp}`, {
+          duration: 10000,
+        })
+      }
+
+      setStep(2)
+      setTimeLeft(299)
+
+      const timer = setInterval(() => {
+        setTimeLeft((prev) => {
+          if (prev <= 1) {
+            clearInterval(timer)
+            return 0
+          }
+          return prev - 1
+        })
+      }, 1000)
+    } catch (error: any) {
+      toast.error(error.message || "Impossible d'envoyer le code OTP.")
+    } finally {
+      setIsLoading(false)
+    }
   }
 
-  const handleVerifyOTP = (e: React.FormEvent) => {
+  const handleVerifyOTP = async (e: React.FormEvent) => {
     e.preventDefault()
-    // Simulate verification - redirect to dashboard
-    router.push("/dashboard")
+    setIsLoading(true)
+
+    const rawPhone = phoneNumber.replace(/\s+/g, "")
+    const fullPhone = `+225${rawPhone}`
+
+    try {
+      const response = await apiRequest("/compte/otp/verifier/", {
+        method: "POST",
+        body: JSON.stringify({
+          telephone: fullPhone,
+          otp_code: otp,
+        }),
+      })
+
+      setAuthToken(response.access)
+      setRefreshToken(response.refresh)
+      setUserType(response.type_compte)
+
+      toast.success("Connexion réussie !")
+      router.push("/dashboard")
+    } catch (error: any) {
+      toast.error(error.message || "Code OTP invalide.")
+    } finally {
+      setIsLoading(false)
+    }
   }
 
   const handleResendOTP = () => {
-    setTimeLeft(299)
     setOtp("")
+    handleSendOTP()
   }
 
   return (
@@ -131,10 +186,10 @@ export default function AuthPage() {
                     type="submit" 
                     size="lg" 
                     className="w-full bg-accent hover:bg-accent/90 text-accent-foreground"
-                    disabled={!phoneNumber}
+                    disabled={!phoneNumber || isLoading}
                   >
                     <Phone className="w-5 h-5 mr-2" />
-                    Recevoir mon code OTP
+                    {isLoading ? "Envoi..." : "Recevoir mon code OTP"}
                   </Button>
 
                   <p className="text-sm text-center text-muted-foreground">
@@ -193,9 +248,9 @@ export default function AuthPage() {
                     type="submit" 
                     size="lg" 
                     className="w-full bg-accent hover:bg-accent/90 text-accent-foreground"
-                    disabled={otp.length !== 6}
+                    disabled={otp.length !== 6 || isLoading}
                   >
-                    Vérifier mon code
+                    {isLoading ? "Vérification..." : "Vérifier mon code"}
                   </Button>
 
                   <button

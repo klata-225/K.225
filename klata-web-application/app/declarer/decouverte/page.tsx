@@ -10,6 +10,8 @@ import { Header } from "@/components/header"
 import { Footer } from "@/components/footer"
 import { DocumentTypeSelector, type DocumentType } from "@/components/document-type-card"
 import { Upload, ArrowRight, Check } from "lucide-react"
+import { apiRequest } from "@/lib/api"
+import { toast } from "sonner"
 
 export default function DeclarerDecouvertePage() {
   const router = useRouter()
@@ -21,6 +23,7 @@ export default function DeclarerDecouvertePage() {
     lieuDecouverte: "",
   })
   const [uploadedFile, setUploadedFile] = useState<File | null>(null)
+  const [isLoading, setIsLoading] = useState(false)
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -28,9 +31,48 @@ export default function DeclarerDecouvertePage() {
     }
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    router.push("/paiement/declaration")
+    if (!selectedType) return
+    setIsLoading(true)
+
+    try {
+      // 1. Résolution dynamique du type de document
+      const typesResponse = await apiRequest("/document/types/")
+      const types = Array.isArray(typesResponse) ? typesResponse : (typesResponse.results || [])
+      const codeNom = selectedType.replace("-", "_").toUpperCase()
+      const typeObj = types.find((t: any) => t.nom === codeNom)
+
+      if (!typeObj) {
+        throw new Error("Type de document invalide ou non supporté.")
+      }
+
+      // 2. Préparation du FormData (Multipart)
+      const data = new FormData()
+      data.append("type_document", String(typeObj.id))
+      data.append("numero_document", formData.numeroDocument)
+      data.append("nom_sur_document", formData.nomVisible)
+      data.append("date_decouverte", formData.dateDecouverte)
+      data.append("lieu_decouverte", formData.lieuDecouverte)
+      if (uploadedFile) {
+        data.append("photo_document", uploadedFile)
+      }
+
+      // 3. Appel de l'API
+      const response = await apiRequest("/document/decouvertes/", {
+        method: "POST",
+        body: data,
+      })
+
+      toast.success("Déclaration enregistrée avec succès !")
+      
+      // Redirection vers le paiement de la déclaration
+      router.push(`/paiement/declaration?id=${response.id}`)
+    } catch (error: any) {
+      toast.error(error.message || "Erreur lors de l'enregistrement de la déclaration.")
+    } finally {
+      setIsLoading(false)
+    }
   }
 
   return (
@@ -162,9 +204,9 @@ export default function DeclarerDecouvertePage() {
                 type="submit" 
                 size="lg" 
                 className="w-full bg-accent hover:bg-accent/90 text-accent-foreground"
-                disabled={!selectedType}
+                disabled={!selectedType || isLoading}
               >
-                Continuer vers le paiement
+                {isLoading ? "Enregistrement..." : "Continuer vers le paiement"}
                 <ArrowRight className="w-5 h-5 ml-2" />
               </Button>
             </form>

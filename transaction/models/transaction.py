@@ -31,6 +31,22 @@ class Transaction(StandardModel):
         verbose_name='Inventeur',
         related_name='transactions_decouverte'
     )
+    declaration_perte = models.ForeignKey(
+        'document.DeclarationPerte',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        verbose_name='Déclaration de perte',
+        related_name='transactions'
+    )
+    declaration_decouverte = models.ForeignKey(
+        'document.DeclarationDecouverte',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        verbose_name='Déclaration de découverte',
+        related_name='transactions'
+    )
 
     # Montants fixés par TypeDocument
     montant_recompense = models.DecimalField(

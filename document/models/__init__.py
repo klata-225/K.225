@@ -1,3 +1,3 @@
-from .import trouver
-from .import perdu
-from .import type_document
+from .trouver import DeclarationDecouverte
+from .perdu import DeclarationPerte
+from .type_document import TypeDocument

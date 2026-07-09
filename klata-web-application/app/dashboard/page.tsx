@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -13,6 +13,7 @@ import {
   IdCard, 
   BookOpen, 
   Car, 
+  CreditCard,
   MapPin, 
   Calendar,
   CheckCircle,
@@ -20,88 +21,8 @@ import {
   XCircle,
   Eye
 } from "lucide-react"
-
-const declarations = [
-  {
-    id: 1,
-    type: "cni",
-    icon: IdCard,
-    status: "correspondance",
-    statusLabel: "Correspondance trouvée",
-    date: "15 Jan 2024",
-    location: "Cocody, Abidjan",
-    name: "KOUASSI Aya Marie",
-  },
-  {
-    id: 2,
-    type: "passeport",
-    icon: BookOpen,
-    status: "attente",
-    statusLabel: "En attente",
-    date: "10 Jan 2024",
-    location: "Plateau, Abidjan",
-    name: "KONE Ibrahim",
-  },
-  {
-    id: 3,
-    type: "permis",
-    icon: Car,
-    status: "confirme",
-    statusLabel: "Confirmé",
-    date: "5 Jan 2024",
-    location: "Yopougon, Abidjan",
-    name: "TRAORE Fatou",
-  },
-  {
-    id: 4,
-    type: "cni",
-    icon: IdCard,
-    status: "cloture",
-    statusLabel: "Clôturé",
-    date: "28 Dec 2023",
-    location: "Marcory, Abidjan",
-    name: "DIALLO Moussa",
-  },
-]
-
-const notifications = [
-  {
-    id: 1,
-    title: "Correspondance trouvée !",
-    message: "Un document correspondant à votre recherche a été trouvé.",
-    time: "Il y a 2 heures",
-    unread: true,
-    icon: CheckCircle,
-    iconColor: "text-[#10B981]",
-  },
-  {
-    id: 2,
-    title: "Vérification en attente",
-    message: "L'inventeur doit confirmer que c'est bien votre document.",
-    time: "Il y a 5 heures",
-    unread: true,
-    icon: Clock,
-    iconColor: "text-[#F59E0B]",
-  },
-  {
-    id: 3,
-    title: "Échange confirmé",
-    message: "Le rendez-vous au commissariat a été fixé.",
-    time: "Hier",
-    unread: false,
-    icon: CheckCircle,
-    iconColor: "text-primary",
-  },
-  {
-    id: 4,
-    title: "Déclaration expirée",
-    message: "Votre déclaration de passeport a expiré après 30 jours.",
-    time: "Il y a 3 jours",
-    unread: false,
-    icon: XCircle,
-    iconColor: "text-muted-foreground",
-  },
-]
+import { apiRequest, getUserType } from "@/lib/api"
+import { toast } from "sonner"
 
 const statusColors: Record<string, string> = {
   attente: "bg-[#F59E0B]/10 text-[#F59E0B] border-[#F59E0B]/20",
@@ -111,13 +32,104 @@ const statusColors: Record<string, string> = {
 }
 
 export default function DashboardPage() {
-  const [unreadCount] = useState(2)
-  const userName = "Aya"
-  const userType = "PERDANT"
+  const [declarations, setDeclarations] = useState<any[]>([])
+  const [notifications, setNotifications] = useState<any[]>([])
+  const [unreadCount, setUnreadCount] = useState(0)
+  const [userType, setUserTypeState] = useState<string>("PERDANT")
+  const [isLoading, setIsLoading] = useState(true)
 
-  const markAllAsRead = () => {
-    // Handle mark all as read
+  useEffect(() => {
+    const type = getUserType() || "PERDANT"
+    setUserTypeState(type)
+
+    const fetchData = async () => {
+      try {
+        const endpoint = type === "INVENTEUR" ? "/document/decouvertes/" : "/document/pertes/"
+        const decsResponse = await apiRequest(endpoint)
+        const decs = Array.isArray(decsResponse) ? decsResponse : (decsResponse.results || [])
+        setDeclarations(decs)
+
+        const notifsResponse = await apiRequest("/notification/")
+        const notifs = Array.isArray(notifsResponse) ? notifsResponse : (notifsResponse.results || [])
+        setNotifications(notifs)
+
+        const unread = notifs.filter((n: any) => !n.is_read).length
+        setUnreadCount(unread)
+      } catch (error) {
+        console.error("Erreur de chargement du dashboard :", error)
+      } finally {
+        setIsLoading(false)
+      }
+    }
+
+    fetchData()
+  }, [])
+
+  const markAllAsRead = async () => {
+    try {
+      await apiRequest("/notification/tout_marquer_lu/", { method: "POST" })
+      setNotifications(prev => prev.map(n => ({ ...n, is_read: true })))
+      setUnreadCount(0)
+      toast.success("Toutes les notifications ont été marquées comme lues.")
+    } catch (error: any) {
+      toast.error(error.message || "Erreur de mise à jour.")
+    }
   }
+
+  const getIcon = (typeCode: string) => {
+    switch (typeCode?.toUpperCase()) {
+      case "CNI": return IdCard
+      case "PASSEPORT": return BookOpen
+      case "PERMIS": return Car
+      case "CARTE_BANCAIRE": return CreditCard
+      default: return IdCard
+    }
+  }
+
+  const getStatusInfo = (status: string, isInventeur: boolean) => {
+    if (isInventeur) {
+      switch (status) {
+        case "en_attente": return { label: "En attente de correspondance", color: "attente" }
+        case "matche": return { label: "Correspondance trouvée", color: "correspondance" }
+        case "cloture": return { label: "Clôturé", color: "cloture" }
+        default: return { label: status, color: "cloture" }
+      }
+    } else {
+      switch (status) {
+        case "en_recherche": return { label: "En recherche de correspondance", color: "attente" }
+        case "match_trouve": return { label: "Correspondance trouvée", color: "correspondance" }
+        case "en_verification": return { label: "En vérification", color: "confirme" }
+        case "confirme": return { label: "Confirmé", color: "confirme" }
+        case "cloture": return { label: "Clôturé", color: "cloture" }
+        default: return { label: status, color: "cloture" }
+      }
+    }
+  }
+
+  const getNotifIconInfo = (typeNotif: string) => {
+    switch (typeNotif) {
+      case "MATCH": return { icon: CheckCircle, color: "text-[#10B981]" }
+      case "SEQUESTRE": return { icon: Clock, color: "text-[#F59E0B]" }
+      case "RDV": return { icon: Clock, color: "text-[#F59E0B]" }
+      case "PAIEMENT": case "CONFIRMATION": case "LIBERATION":
+        return { icon: CheckCircle, color: "text-primary" }
+      default:
+        return { icon: Bell, color: "text-muted-foreground" }
+    }
+  }
+
+  const formatDate = (dateStr: string) => {
+    if (!dateStr) return "N/A"
+    try {
+      const d = new Date(dateStr)
+      return d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })
+    } catch {
+      return dateStr
+    }
+  }
+
+  const userName = userType === "INVENTEUR" ? "Inventeur" : "Perdant"
+
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -163,81 +175,123 @@ export default function DashboardPage() {
 
             {/* Declarations Tab */}
             <TabsContent value="declarations" className="space-y-4">
-              {declarations.map((declaration) => (
-                <Card key={declaration.id} className="p-4">
-                  <div className="flex items-start gap-4">
-                    <div className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
-                      <declaration.icon className="w-6 h-6 text-primary" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-start justify-between gap-2 mb-2">
-                        <div>
-                          <p className="font-semibold text-foreground truncate">
-                            {declaration.name}
-                          </p>
-                          <Badge 
-                            variant="outline" 
-                            className={`text-xs mt-1 ${statusColors[declaration.status]}`}
-                          >
-                            {declaration.statusLabel}
-                          </Badge>
+              {isLoading ? (
+                <div className="text-center py-8 text-muted-foreground">Chargement des déclarations...</div>
+              ) : declarations.length === 0 ? (
+                <div className="text-center py-12 border border-dashed rounded-lg">
+                  <p className="text-muted-foreground">Aucune déclaration enregistrée pour le moment.</p>
+                  <Button asChild className="mt-4 bg-accent hover:bg-accent/90 text-accent-foreground">
+                    <Link href={userType === "INVENTEUR" ? "/declarer/decouverte" : "/rechercher"}>
+                      Créer une déclaration
+                    </Link>
+                  </Button>
+                </div>
+              ) : (
+                declarations.map((declaration) => {
+                  const IconComp = getIcon(declaration.type_document_detail?.nom)
+                  const name = declaration.nom_proprietaire || declaration.nom_sur_document
+                  const statusInfo = getStatusInfo(declaration.statut, userType === "INVENTEUR")
+                  const dateStr = formatDate(declaration.date_perte || declaration.date_decouverte)
+                  const location = declaration.lieu_perte || declaration.lieu_decouverte
+
+                  return (
+                    <Card key={declaration.id} className="p-4">
+                      <div className="flex items-start gap-4">
+                        <div className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
+                          <IconComp className="w-6 h-6 text-primary" />
                         </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-start justify-between gap-2 mb-2">
+                            <div>
+                              <p className="font-semibold text-foreground truncate">
+                                {name}
+                              </p>
+                              <Badge 
+                                variant="outline" 
+                                className={`text-xs mt-1 ${statusColors[statusInfo.color] || "bg-muted text-muted-foreground"}`}
+                              >
+                                {statusInfo.label}
+                              </Badge>
+                            </div>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+                            <span className="flex items-center gap-1">
+                              <Calendar className="w-4 h-4" />
+                              {dateStr}
+                            </span>
+                            <span className="flex items-center gap-1">
+                              <MapPin className="w-4 h-4" />
+                              {location}
+                            </span>
+                          </div>
+                        </div>
+                        {(declaration.statut === "match_trouve" || declaration.statut === "matche") && (
+                          <Button asChild size="sm" className="bg-accent hover:bg-accent/90 text-accent-foreground flex-shrink-0">
+                            <Link href={`/verification?id=${declaration.id}`}>
+                              <Eye className="w-4 h-4 mr-1" />
+                              Vérifier
+                            </Link>
+                          </Button>
+                        )}
+                        {(declaration.statut === "en_verification" || declaration.statut === "confirme") && (
+                          <Button asChild size="sm" className="bg-accent hover:bg-accent/90 text-accent-foreground flex-shrink-0">
+                            <Link href={`/rendez-vous?id=${declaration.id}`}>
+                              <Eye className="w-4 h-4 mr-1" />
+                              Rendez-vous
+                            </Link>
+                          </Button>
+                        )}
                       </div>
-                      <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-                        <span className="flex items-center gap-1">
-                          <Calendar className="w-4 h-4" />
-                          {declaration.date}
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <MapPin className="w-4 h-4" />
-                          {declaration.location}
-                        </span>
-                      </div>
-                    </div>
-                    {declaration.status === "correspondance" && (
-                      <Button asChild size="sm" className="bg-accent hover:bg-accent/90 text-accent-foreground flex-shrink-0">
-                        <Link href="/verification">
-                          <Eye className="w-4 h-4 mr-1" />
-                          Voir
-                        </Link>
-                      </Button>
-                    )}
-                  </div>
-                </Card>
-              ))}
+                    </Card>
+                  )
+                })
+              )}
             </TabsContent>
 
             {/* Notifications Tab */}
             <TabsContent value="notifications" className="space-y-4">
               <div className="flex justify-end">
-                <Button variant="ghost" size="sm" onClick={markAllAsRead}>
+                <Button variant="ghost" size="sm" onClick={markAllAsRead} disabled={unreadCount === 0}>
                   Tout marquer comme lu
                 </Button>
               </div>
-              {notifications.map((notification) => (
-                <Card 
-                  key={notification.id} 
-                  className={`p-4 ${notification.unread ? "border-accent/50 bg-accent/5" : ""}`}
-                >
-                  <div className="flex items-start gap-3">
-                    {notification.unread && (
-                      <div className="w-2 h-2 rounded-full bg-accent flex-shrink-0 mt-2" />
-                    )}
-                    <notification.icon className={`w-5 h-5 flex-shrink-0 mt-0.5 ${notification.iconColor}`} />
-                    <div className="flex-1 min-w-0">
-                      <p className={`font-medium ${notification.unread ? "text-foreground" : "text-muted-foreground"}`}>
-                        {notification.title}
-                      </p>
-                      <p className="text-sm text-muted-foreground mt-0.5">
-                        {notification.message}
-                      </p>
-                      <p className="text-xs text-muted-foreground mt-2">
-                        {notification.time}
-                      </p>
-                    </div>
-                  </div>
-                </Card>
-              ))}
+              {isLoading ? (
+                <div className="text-center py-8 text-muted-foreground">Chargement des notifications...</div>
+              ) : notifications.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  Aucune notification pour le moment.
+                </div>
+              ) : (
+                notifications.map((notification) => {
+                  const notifInfo = getNotifIconInfo(notification.type_notif)
+                  const NotifIcon = notifInfo.icon
+
+                  return (
+                    <Card 
+                      key={notification.id} 
+                      className={`p-4 ${!notification.is_read ? "border-accent/50 bg-accent/5" : ""}`}
+                    >
+                      <div className="flex items-start gap-3">
+                        {!notification.is_read && (
+                          <div className="w-2 h-2 rounded-full bg-accent flex-shrink-0 mt-2" />
+                        )}
+                        <NotifIcon className={`w-5 h-5 flex-shrink-0 mt-0.5 ${notifInfo.color}`} />
+                        <div className="flex-1 min-w-0">
+                          <p className={`font-medium ${!notification.is_read ? "text-foreground" : "text-muted-foreground"}`}>
+                            {notification.titre}
+                          </p>
+                          <p className="text-sm text-muted-foreground mt-0.5">
+                            {notification.message}
+                          </p>
+                          <p className="text-xs text-muted-foreground mt-2">
+                            {formatDate(notification.created_at)}
+                          </p>
+                        </div>
+                      </div>
+                    </Card>
+                  )
+                })
+              )}
             </TabsContent>
           </Tabs>
         </div>

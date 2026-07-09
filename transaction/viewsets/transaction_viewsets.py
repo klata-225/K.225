@@ -49,7 +49,7 @@ class TransactionViewSet(viewsets.ModelViewSet):
 
         transaction.lien_paiement = lien_paiement
         transaction.reference_genius = reference
-        transaction.statut = 'en_sequestre'
+        # Le statut reste 'en_attente' jusqu'à la confirmation de Genius Pay
         transaction.save()
 
         return Response({
