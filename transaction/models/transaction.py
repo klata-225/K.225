@@ -88,5 +88,37 @@ class Transaction(StandardModel):
         verbose_name="Date de libération"
     )
 
+    def clean(self):
+        if self.pk:
+            try:
+                old = Transaction.objects.get(pk=self.pk)
+                
+                # 1. State Machine Validation
+                valid_transitions = {
+                    'en_attente': ['en_attente', 'en_sequestre', 'echoue'],
+                    'en_sequestre': ['en_sequestre', 'libere', 'rembourse'],
+                    'libere': ['libere'],
+                    'rembourse': ['rembourse'],
+                    'echoue': ['echoue'],
+                }
+                if old.statut != self.statut:
+                    if self.statut not in valid_transitions.get(old.statut, []):
+                        from django.core.exceptions import ValidationError
+                        raise ValidationError(f"Transition invalide de {old.statut} vers {self.statut}.")
+                
+                # 2. Immutable amounts once payment is in progress or done
+                if old.statut in ['en_sequestre', 'libere', 'rembourse']:
+                    if (old.montant_recompense != self.montant_recompense or 
+                        old.commission_klata != self.commission_klata or 
+                        old.montant_inventeur != self.montant_inventeur):
+                        from django.core.exceptions import ValidationError
+                        raise ValidationError("Les montants ne peuvent plus être modifiés une fois le paiement initié.")
+            except Transaction.DoesNotExist:
+                pass
+
+    def save(self, *args, **kwargs):
+        self.clean()
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return f"Transaction {self.montant_recompense} FCFA — {self.statut}"

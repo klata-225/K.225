@@ -3,6 +3,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
+from rest_framework.throttling import ScopedRateThrottle
 from compte.models.compte import Compte
 
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -18,6 +19,8 @@ class OTPViewSet(viewsets.ViewSet):
     Gère l'envoi et la vérification de l'OTP.
     """
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'otp_burst'
     
     @action(detail=False, methods=['post'])
     def envoyer(self, request):

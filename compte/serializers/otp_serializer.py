@@ -27,15 +27,7 @@ class EnvoiOTPSerializer(serializers.Serializer):
 class VerificationOTPSerializer(serializers.Serializer):
     """
     Reçoit le téléphone + code OTP.
-    Vérifie le code et crée le compte.
+    Vérifie le code.
     """
     telephone = serializers.CharField(max_length=20)
     otp_code = serializers.CharField(max_length=6)
-    type_compte = serializers.ChoiceField(
-        choices=['INVENTEUR', 'PERDANT']
-    )
-    ville = serializers.CharField(
-        max_length=100,
-        required=False,
-        allow_blank=True
-    )

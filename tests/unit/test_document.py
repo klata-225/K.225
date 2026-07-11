@@ -1,4 +1,4 @@
-from django.test import TestCase
+from tests.base_testcase import BaseTestCase
 from django.contrib.auth import get_user_model
 from document.models.type_document import TypeDocument
 from document.models.perdu import DeclarationPerte
@@ -9,7 +9,9 @@ from datetime import date
 
 User = get_user_model()
 
-class MatchingEngineTestCase(TestCase):
+import time
+
+class MatchingEngineTestCase(BaseTestCase):
     def setUp(self):
         # Création des utilisateurs
         self.perdant = User.objects.create_user(username='perdant', password='testpassword')
@@ -50,6 +52,7 @@ class MatchingEngineTestCase(TestCase):
             lieu_perte="Plateau"
         )
         
+        time.sleep(0.5)
         # Recharger depuis la base
         perte.refresh_from_db()
         decouverte.refresh_from_db()
@@ -100,6 +103,7 @@ class MatchingEngineTestCase(TestCase):
             lieu_decouverte="Marcory"
         )
         
+        time.sleep(0.5)
         # Recharger
         perte.refresh_from_db()
         decouverte.refresh_from_db()
