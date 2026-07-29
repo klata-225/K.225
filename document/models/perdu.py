@@ -55,12 +55,6 @@ class DeclarationPerte(StandardModel):
         max_length=200,
         verbose_name="Lieu de naissance"
     )
-    taille_approx = models.CharField(
-        max_length=10,
-        blank=True,
-        verbose_name="Taille approximative (ex: 1m75)"
-    )
-
     # Contexte de la perte
     date_perte = models.DateField(
         verbose_name="Date de perte"
@@ -73,7 +67,6 @@ class DeclarationPerte(StandardModel):
         blank=True,
         verbose_name="Description complémentaire"
     )
-
     statut = models.CharField(
         max_length=20,
         choices=STATUT_CHOICES,
