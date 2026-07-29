@@ -25,6 +25,7 @@ class Compte(AbstractUser):
         null=True,
         verbose_name="Numéro de téléphone"
     )
+    
     type_compte = models.CharField(
         max_length=20,
         choices=TYPE_CHOICES,
@@ -36,11 +37,23 @@ class Compte(AbstractUser):
         blank=True,
         verbose_name="Ville"
     )
-    photo_profil = models.ImageField(
-        upload_to='profils/',
+    adresse = models.CharField(
+        max_length=100,
         blank=True,
-        null=True,
-        verbose_name="Photo de profil"
+        verbose_name="Commune ou Adresse"
+    
+    )
+    piece_identite_recto = models.ImageField(
+    upload_to='pieces_identite/',
+    blank=True,
+    null=True,
+    verbose_name="Pièce d'identité recto"
+    )
+    piece_identite_verso = models.ImageField(
+    upload_to='pieces_identite/',
+    blank=True,
+    null=True,
+    verbose_name="Pièce d'identité verso"
     )
     otp_code = models.CharField(
         max_length=6,
