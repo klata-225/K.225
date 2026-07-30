@@ -15,14 +15,13 @@ class Compte(AbstractUser):
         ('PERDANT',   'Perdant'),
     ]
 
-    USERNAME_FIELD = 'username'
+    USERNAME_FIELD = 'telephone'
     REQUIRED_FIELDS = []
 
-    telephone = models.CharField(
+    telephone = forms.CharField(
         max_length=20,
         unique=True,
         blank=True,
-        null=True,
         verbose_name="Numéro de téléphone"
     )
     
