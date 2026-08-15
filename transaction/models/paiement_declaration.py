@@ -16,8 +16,8 @@ class PaiementDeclaration(StandardModel):
 
     STATUT_CHOICES = [
         ('en_attente', 'En attente'),
-        ('paye',       'Payé ✅'),
-        ('echoue',     'Échoué ❌'),
+        ('paye',       'Payé '),
+        ('echoue',     'Échoué '),
         ('rembourse',  'Remboursé'),
     ]
 

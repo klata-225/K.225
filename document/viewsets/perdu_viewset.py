@@ -47,7 +47,7 @@ class DeclarationPerteViewSet(viewsets.ModelViewSet):
         type_document_val = request.data.get('type_document')
         nom_proprietaire = request.data.get('nom_proprietaire')
         numero_document = request.data.get('numero_document')
-
+        
         if not type_document_val or (not nom_proprietaire and not numero_document):
             return Response({
                 'erreur': 'Veuillez renseigner le type de document et au moins le nom ou le numéro.'

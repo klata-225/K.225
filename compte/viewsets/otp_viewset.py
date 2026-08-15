@@ -5,7 +5,8 @@ from drf_yasg.utils import swagger_auto_schema
 from drf_yasg import openapi
 from rest_framework.throttling import ScopedRateThrottle
 from compte.models.compte import Compte
-
+import os
+from django.conf import settings
 from rest_framework_simplejwt.tokens import RefreshToken
 from compte.models.compte import Compte
 from compte.serializers.otp_serializer import (
@@ -55,8 +56,7 @@ class OTPViewSet(viewsets.ViewSet):
         # africastalking.send_sms(telephone, f"Votre code KLATA : {otp}")
 
         # En développement → on retourne le code directement sous condition de DEBUG/EXPOSE_OTP
-        import os
-        from django.conf import settings
+
         
         response_data = {
             'message': f'Code OTP envoyé au {telephone}',

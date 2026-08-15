@@ -11,10 +11,10 @@ class Transaction(StandardModel):
 
     STATUT_CHOICES = [
         ('en_attente',   'En attente de paiement'),
-        ('en_sequestre', 'En séquestre 🔒'),
-        ('libere',       'Libéré à l\'inventeur ✅'),
+        ('en_sequestre', 'En séquestre '),
+        ('libere',       'Libéré à l\'inventeur '),
         ('rembourse',    'Remboursé au perdant'),
-        ('echoue',       'Échoué ❌'),
+        ('echoue',       'Échoué '),
     ]
 
     perdant = models.ForeignKey(
