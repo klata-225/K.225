@@ -1,0 +1,1 @@
+from backend.notification.viewsets.notification_viewets import NotificationViewSet
