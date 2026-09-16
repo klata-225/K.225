@@ -1,0 +1,20 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  /* Institutional Deep Navy Blue Palette */
+  --color-indigo-50: #F0F4FC;
+  --color-indigo-100: #DFE8F7;
+  --color-indigo-200: #C3D5F0;
+  --color-indigo-300: #99B9E7;
+  --color-indigo-400: #6698DB;
+  --color-indigo-500: #1A53A1;
+  --color-indigo-600: #0A2463; /* KLATA Navy */
+  --color-indigo-700: #081C4F;
+  --color-indigo-800: #06153B;
+  --color-indigo-900: #040E27;
+  --color-indigo-950: #020713;
+}
