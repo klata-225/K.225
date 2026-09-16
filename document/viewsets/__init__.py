@@ -1,3 +1,0 @@
-from document.viewsets.type_document_viewset import TypeDocumentViewSet
-from document.viewsets.trouver_viewset import DeclarationDecouverteViewSet
-from document.viewsets.perdu_viewset import DeclarationPerteViewSet
