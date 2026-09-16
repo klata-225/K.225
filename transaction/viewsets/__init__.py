@@ -1,3 +1,0 @@
-from transaction.viewsets.declaration_paiement_viewsets import PaiementDeclarationViewSet
-from transaction.viewsets.transaction_viewsets import TransactionViewSet
-from transaction.viewsets.webhook_viewsets import WebhookViewSet

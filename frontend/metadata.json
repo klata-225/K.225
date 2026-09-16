@@ -1,0 +1,6 @@
+{
+  "name": "KLATA",
+  "description": "Plateforme tiers de confiance en Côte d'Ivoire pour la restitution sécurisée de documents égarés avec récompenses par séquestre.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
