@@ -1,0 +1,3 @@
+from backend.document.serializers.type_document_sz_ import TypeDocumentSerializer
+from backend.document.serializers.trouver_serializer import DeclarationDecouverteSerializer
+from backend.document.serializers.perdu_serializer import DeclarationPerteSerializer
