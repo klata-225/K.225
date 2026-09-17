@@ -1,146 +1,123 @@
 import React, { useState } from 'react';
-import { motion } from 'motion/react';
-import { Search, ShieldAlert, CreditCard, Gift, PhoneCall, CheckCircle, FilePlus, Coins, ShieldCheck, HeartHandshake } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { Search, CreditCard, KeyRound, BadgeCheck, FilePlus, BellRing, Landmark, Wallet } from 'lucide-react';
+import SectionHeader from './ui/SectionHeader';
+import Reveal from './ui/Reveal';
+
+type RoleTab = 'PERDANT' | 'INVENTEUR';
+
+const STEPS: Record<RoleTab, { icon: React.ElementType; title: string; desc: string }[]> = {
+  PERDANT: [
+    {
+      icon: Search,
+      title: 'Cherchez ou déclarez',
+      desc: "Recherchez le nom inscrit sur la pièce. Pas encore signalée ? Déclarez la perte gratuitement, vous serez alerté dès qu'elle apparaît.",
+    },
+    {
+      icon: CreditCard,
+      title: 'Consignez la récompense',
+      desc: "Payez par Mobile Money (Wave, Orange Money, MTN MoMo). L'argent reste bloqué par KLATA.",
+    },
+    {
+      icon: KeyRound,
+      title: 'Recevez votre code de retrait',
+      desc: "Dès que la pièce est déposée au commissariat, vous recevez l'adresse et votre code. Vous avez 48 h pour y aller.",
+    },
+    {
+      icon: BadgeCheck,
+      title: 'Récupérez votre pièce',
+      desc: "L'officier vérifie la pièce et votre code, puis valide la restitution. La récompense est alors versée à l'inventeur.",
+    },
+  ],
+  INVENTEUR: [
+    {
+      icon: FilePlus,
+      title: 'Déclarez la découverte',
+      desc: "Nom visible, type de pièce et lieu. L'activation coûte 100 FCFA, même pour un lot de plusieurs pièces.",
+    },
+    {
+      icon: BellRing,
+      title: 'Soyez notifié',
+      desc: 'Vous êtes prévenu quand le propriétaire réclame la pièce et consigne la récompense.',
+    },
+    {
+      icon: Landmark,
+      title: 'Déposez au commissariat',
+      desc: "Remettez la pièce à l'officier de garde d'un commissariat partenaire et photographiez le reçu de dépôt.",
+    },
+    {
+      icon: Wallet,
+      title: 'Encaissez la récompense',
+      desc: 'Une fois la pièce rendue à son propriétaire, 90 % de la récompense vous est versée par Mobile Money.',
+    },
+  ],
+};
 
 export default function HowItWorks() {
-  const [activeRole, setActiveRole] = useState<'PERDANT' | 'INVENTEUR'>('PERDANT');
+  const [activeRole, setActiveRole] = useState<RoleTab>('PERDANT');
+  const isLoser = activeRole === 'PERDANT';
 
-  const perdantSteps = [
-    {
-      icon: <FilePlus className="w-6 h-6 text-rose-500" />,
-      title: '1. Déclarez la perte',
-      desc: 'Saisissez le type de document et le nom figurant dessus pour lancer la recherche intelligente.',
-    },
-    {
-      icon: <Search className="w-6 h-6 text-rose-500" />,
-      title: '2. Matching instantané',
-      desc: 'Notre algorithme croise immédiatement vos données avec les déclarations des inventeurs.',
-    },
-    {
-      icon: <CreditCard className="w-6 h-6 text-rose-500" />,
-      title: '3. Séquestre de la récompense',
-      desc: 'Payez la récompense via Genius Pay. Les fonds sont bloqués en toute sécurité par la plateforme.',
-    },
-    {
-      icon: <PhoneCall className="w-6 h-6 text-rose-500" />,
-      title: '4. Validation au commissariat',
-      desc: 'Rendez-vous avec le code que la plateforme va vous donner pour une validation au commissariat partenaire afin de récupérer votre pièce.',
-    },
-    {
-      icon: <CheckCircle className="w-6 h-6 text-rose-500" />,
-      title: '5. Libération des fonds',
-      desc: 'Une fois le code validé par l\'officier au commissariat, cela confirme la restitution et libère instantanément les fonds séquestrés.',
-    }
-  ];
-
-  const inventeurSteps = [
-    {
-      icon: <Search className="w-6 h-6 text-emerald-500" />,
-      title: '1. Déclarez la découverte',
-      desc: 'Indiquez le nom visible, le type de pièce et le lieu de découverte pour aider le propriétaire.',
-    },
-    {
-      icon: <Coins className="w-6 h-6 text-emerald-500" />,
-      title: '2. Activez l\'annonce',
-      desc: 'Réglez un droit forfaitaire de 100 FCFA. Ce paiement unique permet d\'activer toutes vos découvertes.',
-    },
-    {
-      icon: <ShieldCheck className="w-6 h-6 text-emerald-500" />,
-      title: '3. Mise en relation',
-      desc: 'Dès qu\'un propriétaire réclame la pièce et séquestre les fonds, vous êtes notifié pour échanger.',
-    },
-    {
-      icon: <HeartHandshake className="w-6 h-6 text-emerald-500" />,
-      title: '4. Validation au commissariat',
-      desc: 'Rendez-vous avec le code que la plateforme va donner pour une validation au commissariat, ce qui libérera les fonds.',
-    },
-    {
-      icon: <Gift className="w-6 h-6 text-emerald-500" />,
-      title: '5. Encaissez la récompense',
-      desc: 'La validation officielle par l\'officier de police à l\'aide du code de dépôt libère automatiquement vos gains vers votre compte.',
-    }
-  ];
-
-  const currentSteps = activeRole === 'PERDANT' ? perdantSteps : inventeurSteps;
+  const tabClass = (role: RoleTab) =>
+    `min-h-11 px-4 sm:px-6 rounded-xl text-sm font-semibold transition-all cursor-pointer whitespace-nowrap ${
+      activeRole === role ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+    }`;
 
   return (
-    <section className="py-16 bg-slate-50 border-y border-slate-100" id="how-it-works-section">
+    <section className="py-20 sm:py-24 bg-white" id="how-it-works-section">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        
-        {/* Header */}
-        <div className="text-center max-w-3xl mx-auto space-y-4">
-          <h2 className="text-3xl font-black text-slate-900 tracking-tight">
-            Comment fonctionne <span className="text-indigo-600">KLATA ?</span>
-          </h2>
-          <p className="text-slate-600 font-medium">
-            Une interface simple pensée pour une sécurité absolue et des interactions physiques cordiales.
-          </p>
+        <Reveal>
+          <SectionHeader
+            eyebrow="Comment ça marche"
+            title="Quatre étapes, aucune rencontre risquée"
+            description="Que vous ayez perdu ou trouvé une pièce, le parcours est simple et encadré."
+          />
+        </Reveal>
 
-          {/* Role Switcher */}
-          <div className="inline-flex p-1 bg-slate-200/60 rounded-2xl border border-slate-200 max-w-full">
-            <button
-              onClick={() => setActiveRole('PERDANT')}
-              className={`px-3 sm:px-6 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${
-                activeRole === 'PERDANT'
-                  ? 'bg-white text-rose-600 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-              id="role-switch-perdant"
-            >
+        <div className="mt-8 flex justify-center">
+          <div className="inline-flex p-1 bg-slate-100 rounded-2xl" role="tablist" aria-label="Choisir votre situation">
+            <button role="tab" aria-selected={isLoser} onClick={() => setActiveRole('PERDANT')} className={tabClass('PERDANT')} id="role-switch-perdant">
               <span className="hidden xs:inline">J'ai perdu un document</span>
               <span className="xs:hidden">J'ai perdu</span>
             </button>
-            <button
-              onClick={() => setActiveRole('INVENTEUR')}
-              className={`px-3 sm:px-6 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${
-                activeRole === 'INVENTEUR'
-                  ? 'bg-white text-emerald-600 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-              id="role-switch-inventeur"
-            >
+            <button role="tab" aria-selected={!isLoser} onClick={() => setActiveRole('INVENTEUR')} className={tabClass('INVENTEUR')} id="role-switch-inventeur">
               <span className="hidden xs:inline">J'ai trouvé un document</span>
               <span className="xs:hidden">J'ai trouvé</span>
             </button>
           </div>
         </div>
 
-        {/* Steps Grid */}
-        <div className="mt-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6 relative" id="steps-container">
-          {currentSteps.map((step, idx) => (
-            <div
-              key={idx}
-              className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition-all flex flex-col justify-between"
-            >
-              <div className="space-y-4">
-                <div className={`p-3 rounded-xl inline-block ${
-                  activeRole === 'PERDANT' ? 'bg-rose-50' : 'bg-emerald-50'
-                }`}>
-                  {step.icon}
+        <AnimatePresence mode="wait">
+          <motion.ol
+            key={activeRole}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.25 }}
+            className="relative mt-12 grid grid-cols-1 lg:grid-cols-4 gap-8 lg:gap-6"
+            id="steps-container"
+          >
+            {/* Ligne de liaison entre les étapes (verticale sur mobile, horizontale sur desktop) */}
+            <span className="absolute left-6 top-6 bottom-24 w-px bg-slate-200 lg:hidden" aria-hidden="true" />
+            <span className="hidden lg:block absolute top-6 left-[12.5%] right-[12.5%] h-px bg-slate-200" aria-hidden="true" />
+
+            {STEPS[activeRole].map(({ icon: Icon, title, desc }, idx) => (
+              <li key={title} className="relative flex lg:flex-col lg:items-center gap-5 lg:gap-4 lg:text-center">
+                <span
+                  className={`relative z-10 w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ring-8 ring-white ${
+                    isLoser ? 'bg-accent-50 text-accent-700' : 'bg-emerald-50 text-emerald-700'
+                  }`}
+                >
+                  <Icon className="w-5 h-5" aria-hidden="true" />
+                </span>
+                <div className="space-y-1.5 pt-1 lg:pt-0">
+                  <p className="text-xs font-semibold text-slate-500">Étape {idx + 1}</p>
+                  <h3 className="font-semibold text-slate-900">{title}</h3>
+                  <p className="text-sm text-slate-600 leading-relaxed">{desc}</p>
                 </div>
-                <h4 className="font-bold text-slate-800 text-sm leading-snug">{step.title}</h4>
-                <p className="text-xs text-slate-500 leading-relaxed">{step.desc}</p>
-              </div>
-
-              {idx < 4 && (
-                <div className="hidden lg:block absolute top-1/2 -translate-y-1/2 right-0 w-4 h-4 text-slate-300">
-                  {/* Just representing visual connector through margins/flex */}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-
-        {/* Visual Notice */}
-        <div className="mt-10 p-4 bg-indigo-50 border border-indigo-100 rounded-2xl flex flex-col sm:flex-row items-center gap-3 max-w-4xl mx-auto">
-          <div className="p-2 bg-indigo-100 text-indigo-700 rounded-lg shrink-0">
-            <ShieldCheck className="w-5 h-5" />
-          </div>
-          <p className="text-xs text-indigo-800 text-center sm:text-left font-medium">
-            <strong>Garantie Anti-Arnaque :</strong> L'inventeur ne reçoit jamais la récompense avant que le perdant ait physiquement validé avoir récupéré son document authentique. De même, le perdant ne peut pas récupérer sa pièce sans fournir le code de libération.
-          </p>
-        </div>
-
+              </li>
+            ))}
+          </motion.ol>
+        </AnimatePresence>
       </div>
     </section>
   );

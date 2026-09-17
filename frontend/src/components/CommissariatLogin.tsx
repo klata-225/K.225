@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
-import { Shield, Lock, Eye, EyeOff, User, Building, BadgeCheck, HelpCircle, ArrowLeft } from 'lucide-react';
+import { Lock, Eye, EyeOff, ArrowLeft, ArrowRight, AlertCircle, FileSignature, ShieldCheck, History } from 'lucide-react';
+import Logo, { LogoMark, LogoWatermark } from './ui/Logo';
+import Button from './ui/Button';
+import { Field, inputClass } from './declaration/formKit';
 
 interface AgentInfo {
   name: string;
@@ -13,6 +16,37 @@ interface CommissariatLoginProps {
   onBackToHome?: () => void;
 }
 
+const GRADES = [
+  'Commissaire Principal',
+  'Commissaire de Police',
+  'Officier de Police',
+  'Lieutenant de Police',
+  'Sergent-Chef de Police',
+  'Sergent de Police',
+];
+
+const COMMISSARIATS = [
+  '12ème Arrondissement - Cocody (Deux Plateaux)',
+  '1er Arrondissement - Plateau (Abidjan Centre)',
+  '4ème Arrondissement - Zone 4 (Marcory)',
+  '8ème Arrondissement - Cocody (Cité Rouge)',
+  '30ème Arrondissement - Yopougon (Attié)',
+  "Commissariat de Police de l'Aéroport (Port-Bouët)",
+  'Commissariat Central de Bouaké',
+  'Commissariat Central de Yamoussoukro',
+];
+
+const GUARANTEES = [
+  { icon: FileSignature, title: 'Chaque acte est signé', text: "Dépôt et restitution sont horodatés au nom de l'agent de garde." },
+  { icon: ShieldCheck, title: 'Fonds bloqués par KLATA', text: 'La récompense ne part qu\'après votre validation au guichet.' },
+  { icon: History, title: 'Registre consultable', text: 'Les pièces consignées de votre poste restent accessibles à tout moment.' },
+];
+
+const DEMO_AGENTS: AgentInfo[] = [
+  { name: 'Koffi Tyson', matricule: '552.109', grade: 'Commissaire de Police', station: '12ème Arrondissement - Cocody (Deux Plateaux)' },
+  { name: 'Mariam Diallo', matricule: '604.831', grade: 'Lieutenant de Police', station: '1er Arrondissement - Plateau (Abidjan Centre)' },
+];
+
 export default function CommissariatLogin({ onLoginSuccess, onBackToHome }: CommissariatLoginProps) {
   const [matricule, setMatricule] = useState('');
   const [name, setName] = useState('');
@@ -20,285 +54,222 @@ export default function CommissariatLogin({ onLoginSuccess, onBackToHome }: Comm
   const [station, setStation] = useState('12ème Arrondissement - Cocody (Deux Plateaux)');
   const [pin, setPin] = useState('');
   const [showPin, setShowPin] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<{ field: 'matricule' | 'name' | 'pin'; message: string } | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
-  const GRADES = [
-    'Commissaire Principal',
-    'Commissaire de Police',
-    'Officier de Police',
-    'Lieutenant de Police',
-    'Sergent-Chef de Police',
-    'Sergent de Police'
-  ];
+  const signIn = (agent: AgentInfo) => {
+    setIsLoading(true);
+    // Vérification simulée auprès du réseau de sécurité
+    setTimeout(() => {
+      setIsLoading(false);
+      onLoginSuccess(agent);
+    }, 1000);
+  };
 
-  const COMMISSARIATS = [
-    '12ème Arrondissement - Cocody (Deux Plateaux)',
-    '1er Arrondissement - Plateau (Abidjan Centre)',
-    '4ème Arrondissement - Zone 4 (Marcory)',
-    '8ème Arrondissement - Cocody (Cité Rouge)',
-    '30ème Arrondissement - Yopougon (Attié)',
-    'Commissariat de Police de l\'Aéroport (Port-Bouët)',
-    'Commissariat Central de Bouaké',
-    'Commissariat Central de Yamoussoukro'
-  ];
+  const fail = (field: 'matricule' | 'name' | 'pin', message: string) => {
+    setError({ field, message });
+    document.getElementById(`agent-${field}`)?.focus();
+  };
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
+    if (!matricule.trim()) return fail('matricule', 'Saisissez votre matricule de police.');
+    if (!name.trim()) return fail('name', 'Renseignez vos nom et prénoms.');
+    if (pin.length < 4) return fail('pin', 'Le code PIN doit comporter au moins 4 chiffres.');
 
-    if (!matricule.trim()) {
-      setError('Veuillez saisir votre matricule de police.');
-      return;
-    }
-
-    if (!name.trim()) {
-      setError('Veuillez renseigner votre Nom et Prénoms.');
-      return;
-    }
-
-    if (!pin || pin.length < 4) {
-      setError('Le code PIN de sécurité doit comporter au moins 4 chiffres.');
-      return;
-    }
-
-    setIsLoading(true);
-
-    // Simulate official security network verification
-    setTimeout(() => {
-      setIsLoading(false);
-      onLoginSuccess({
-        name: name.trim(),
-        matricule: matricule.trim(),
-        grade,
-        station
-      });
-    }, 1200);
-  };
-
-  const handleQuickDemoLogin = (preset: { name: string; matricule: string; grade: string; station: string }) => {
-    setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
-      onLoginSuccess(preset);
-    }, 800);
+    setError(null);
+    signIn({ name: name.trim(), matricule: matricule.trim(), grade, station });
   };
 
   return (
-    <div className="max-w-md mx-auto bg-white rounded-2xl sm:rounded-3xl border border-slate-200 shadow-xl sm:shadow-2xl overflow-hidden animate-fade-in relative">
-      {/* Côte d'Ivoire national flag accent line at top (Orange, White, Green) */}
-      <div className="h-2 flex w-full">
-        <div className="bg-[#FF8C00] h-full flex-1" /> {/* Orange */}
-        <div className="bg-white h-full flex-1" /> {/* White */}
-        <div className="bg-[#009E60] h-full flex-1" /> {/* Green */}
-      </div>
+    <div className="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-12 bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden animate-fade-in">
+      {/* Colonne institutionnelle */}
+      <aside className="relative lg:col-span-5 bg-indigo-900 text-white p-6 sm:p-8 lg:p-10 overflow-hidden">
+        <LogoWatermark className="hidden lg:block -bottom-10 -right-12" size="w-64 h-64" opacity={0.06} />
 
-      <div className="p-5 sm:p-8 space-y-5 sm:space-y-6">
-        {/* Header Logo & Seal */}
-        <div className="text-center space-y-2.5 sm:space-y-3">
-          <div className="mx-auto w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 shadow-inner">
-            <Shield className="w-7 h-7 sm:w-8 sm:h-8" />
-          </div>
-          
-          <div className="space-y-1">
-            <span className="text-[10px] font-black uppercase tracking-widest text-[#FF8C00] block">
-              RÉPUBLIQUE DE CÔTE D'IVOIRE
-            </span>
-            <span className="text-[9px] font-bold text-slate-500 uppercase tracking-wider block">
-              MINISTÈRE DE L'INTÉRIEUR ET DE LA SÉCURITÉ
-            </span>
-            <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
-              Portail d'Accès Commissariats
-            </h2>
-            <p className="text-xs text-slate-500 max-w-xs mx-auto leading-relaxed">
-              Identification requise pour l'enregistrement et la décharge officielle de pièces administratives perdues ou trouvées.
-            </p>
-          </div>
+        <div className="relative flex items-center justify-between gap-4">
+          <Logo tone="dark" />
+          <span className="flex h-6 w-9 rounded-sm overflow-hidden shrink-0 ring-1 ring-white/20" aria-label="Côte d'Ivoire">
+            <span className="flex-1 bg-[#FF8C00]" />
+            <span className="flex-1 bg-white" />
+            <span className="flex-1 bg-[#009E60]" />
+          </span>
         </div>
 
-        {/* Status indicator banner */}
-        <div className="bg-indigo-50/50 border border-indigo-100/80 rounded-2xl p-3 flex items-center gap-3">
-          <div className="p-1.5 rounded-lg bg-indigo-500 text-white shrink-0">
-            <Lock className="w-3.5 h-3.5" />
-          </div>
-          <div className="text-left">
-            <span className="text-[10px] font-black uppercase text-indigo-700 block">Accès Réglementé</span>
-            <p className="text-[10px] text-indigo-900/70 font-medium">
-              Chaque acte d'enregistrement ou de restitution physique de document est tracé et signé numériquement par l'agent de garde.
-            </p>
-          </div>
+        <div className="relative mt-8 lg:mt-12 space-y-3">
+          <p className="text-xs font-semibold uppercase tracking-wider text-accent-300">
+            République de Côte d'Ivoire · Ministère de l'Intérieur
+          </p>
+          <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight leading-tight">
+            Portail des commissariats partenaires
+          </h1>
+          <p className="text-sm text-indigo-100/75 leading-relaxed">
+            Réservé aux agents de garde habilités, pour enregistrer un dépôt et valider la restitution d'une pièce consignée.
+          </p>
         </div>
 
-        {/* Error Message */}
+        <ul className="relative mt-8 space-y-4 lg:mt-10">
+          {GUARANTEES.map(({ icon: Icon, title, text }) => (
+            <li key={title} className="flex gap-3">
+              <span className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center shrink-0">
+                <Icon className="w-4 h-4" aria-hidden="true" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold">{title}</span>
+                <span className="block text-xs text-indigo-100/70 leading-relaxed">{text}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+
+        {onBackToHome && (
+          <button
+            type="button"
+            onClick={onBackToHome}
+            className="relative mt-8 inline-flex items-center gap-2 min-h-11 text-sm font-medium text-indigo-100 hover:text-white cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+            Retour au site
+          </button>
+        )}
+      </aside>
+
+      {/* Formulaire */}
+      <div className="lg:col-span-7 p-6 sm:p-8 lg:p-10">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 className="text-xl font-semibold text-slate-900">Identification de l'agent</h2>
+            <p className="mt-1 text-sm text-slate-600">Vos informations apparaîtront sur chaque acte signé.</p>
+          </div>
+          <LogoMark className="w-9 h-9 shrink-0 lg:hidden" title="KLATA" />
+        </div>
+
         {error && (
-          <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs font-semibold text-left animate-shake">
-            {error}
-          </div>
+          <p className="mt-5 flex items-start gap-2.5 p-3.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-sm animate-shake" role="alert">
+            <AlertCircle className="w-5 h-5 shrink-0 text-rose-600" aria-hidden="true" />
+            {error.message}
+          </p>
         )}
 
-        {/* Form */}
-        <form onSubmit={handleLogin} className="space-y-4 text-left">
-          {/* Matricule */}
-          <div className="space-y-1.5">
-            <label className="text-xs font-extrabold text-slate-700 uppercase tracking-wider block">
-              Matricule de Police (Identifiant)
-            </label>
-            <div className="relative">
-              <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
-                <User className="w-4 h-4" />
-              </span>
+        <form onSubmit={handleLogin} noValidate className="mt-6 space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Field id="agent-matricule" label="Matricule" required>
               <input
-                type="text"
+                id="agent-matricule"
                 value={matricule}
-                onChange={(e) => setMatricule(e.target.value)}
-                placeholder="Ex: 552.109"
-                className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:bg-white transition-all text-slate-950"
+                onChange={e => {
+                  setMatricule(e.target.value);
+                  setError(null);
+                }}
+                placeholder="552.109"
+                autoComplete="off"
+                aria-invalid={error?.field === 'matricule'}
+                className={`${inputClass(error?.field === 'matricule')} font-mono`}
               />
-            </div>
-          </div>
+            </Field>
 
-          {/* Nom et Prénoms */}
-          <div className="space-y-1.5">
-            <label className="text-xs font-extrabold text-slate-700 uppercase tracking-wider block">
-              Nom & Prénoms de l'Officier
-            </label>
-            <div className="relative">
-              <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
-                <BadgeCheck className="w-4 h-4" />
-              </span>
+            <Field id="agent-name" label="Nom et prénoms" required>
               <input
-                type="text"
+                id="agent-name"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Ex: Lieutenant Kouakou Tyson"
-                className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:bg-white transition-all text-slate-950"
+                onChange={e => {
+                  setName(e.target.value);
+                  setError(null);
+                }}
+                placeholder="Kouakou Tyson"
+                autoComplete="name"
+                aria-invalid={error?.field === 'name'}
+                className={inputClass(error?.field === 'name')}
               />
-            </div>
+            </Field>
           </div>
 
-          {/* Grade */}
-          <div className="space-y-1.5">
-            <label className="text-xs font-extrabold text-slate-700 uppercase tracking-wider block">
-              Grade Administratif
-            </label>
-            <select
-              value={grade}
-              onChange={(e) => setGrade(e.target.value)}
-              className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:bg-white transition-all text-slate-950"
-            >
-              {GRADES.map((g) => (
-                <option key={g} value={g}>{g}</option>
+          <Field id="agent-grade" label="Grade" required>
+            <select id="agent-grade" value={grade} onChange={e => setGrade(e.target.value)} className={inputClass()}>
+              {GRADES.map(g => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
               ))}
             </select>
-          </div>
+          </Field>
 
-          {/* Commissariat */}
-          <div className="space-y-1.5">
-            <label className="text-xs font-extrabold text-slate-700 uppercase tracking-wider block">
-              Commissariat d'Affectation
-            </label>
-            <div className="relative">
-              <select
-                value={station}
-                onChange={(e) => setStation(e.target.value)}
-                className="w-full pl-3 pr-8 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:bg-white transition-all text-slate-950 appearance-none"
-              >
-                {COMMISSARIATS.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-              <span className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 pointer-events-none">
-                <Building className="w-4 h-4" />
-              </span>
-            </div>
-          </div>
+          <Field id="agent-station" label="Commissariat d'affectation" required>
+            <select id="agent-station" value={station} onChange={e => setStation(e.target.value)} className={inputClass()}>
+              {COMMISSARIATS.map(c => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </Field>
 
-          {/* PIN */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-extrabold text-slate-700 uppercase tracking-wider block">
-                Code PIN de Securité
-              </label>
-              <span className="text-[10px] text-slate-400 font-medium">Pour démo: libre (ex: 1234)</span>
-            </div>
+          <Field id="agent-pin" label="Code PIN" required hint="4 chiffres minimum. En démonstration, n'importe quel code fonctionne.">
             <div className="relative">
-              <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
-                <Lock className="w-4 h-4" />
+              <span className="absolute inset-y-0 left-0 pl-4 flex items-center text-slate-400 pointer-events-none">
+                <Lock className="w-4 h-4" aria-hidden="true" />
               </span>
               <input
+                id="agent-pin"
                 type={showPin ? 'text' : 'password'}
-                value={pin}
-                onChange={(e) => setPin(e.target.value)}
-                placeholder="••••"
+                inputMode="numeric"
                 maxLength={8}
-                className="w-full pl-10 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold tracking-widest focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:bg-white transition-all text-slate-950"
+                value={pin}
+                onChange={e => {
+                  setPin(e.target.value);
+                  setError(null);
+                }}
+                placeholder="••••"
+                autoComplete="current-password"
+                aria-invalid={error?.field === 'pin'}
+                className={`${inputClass(error?.field === 'pin')} pl-11 pr-12 tracking-[0.3em]`}
               />
               <button
                 type="button"
-                onClick={() => setShowPin(!showPin)}
-                className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 transition-all cursor-pointer"
+                onClick={() => setShowPin(v => !v)}
+                className="absolute inset-y-0 right-0 px-4 flex items-center text-slate-500 hover:text-slate-900 cursor-pointer"
+                aria-label={showPin ? 'Masquer le code' : 'Afficher le code'}
               >
-                {showPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                {showPin ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
               </button>
             </div>
-          </div>
+          </Field>
 
-          {/* Submit Button */}
-          <button
-            type="submit"
-            disabled={isLoading}
-            className="w-full mt-4 py-3 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-400 text-white font-extrabold text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg shadow-indigo-600/15 cursor-pointer flex items-center justify-center gap-2"
-          >
+          <Button type="submit" size="lg" className="w-full" disabled={isLoading} id="commissariat-login-btn">
             {isLoading ? (
               <>
-                <svg className="animate-spin h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                </svg>
-                <span>Vérification d'habilitation...</span>
+                <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" aria-hidden="true" />
+                Vérification de l'habilitation…
               </>
             ) : (
-              <span>S'authentifier sur le réseau</span>
+              <>
+                Accéder au guichet
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </>
             )}
-          </button>
+          </Button>
         </form>
 
-        {/* Demo Fast presets */}
-        <div className="border-t border-slate-100 pt-5 space-y-3">
-          <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-            <HelpCircle className="w-3.5 h-3.5 text-indigo-400" />
-            <span>Simuler un profil d'agent de garde (Test)</span>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => handleQuickDemoLogin({
-                name: 'Koffi Tyson',
-                matricule: '552.109',
-                grade: 'Commissaire de Police',
-                station: '12ème Arrondissement - Cocody (Deux Plateaux)'
-              })}
-              disabled={isLoading}
-              className="p-2.5 text-left border border-indigo-100 hover:border-indigo-300 hover:bg-indigo-50/30 rounded-xl transition-all cursor-pointer text-xs"
-            >
-              <strong className="text-slate-800 block text-[11px] font-bold">Commissaire Koffi</strong>
-              <span className="text-[10px] text-slate-500 font-medium">Matricule: 552.109 • Cocody</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleQuickDemoLogin({
-                name: 'Mariam Diallo',
-                matricule: '604.831',
-                grade: 'Lieutenant de Police',
-                station: '1er Arrondissement - Plateau (Abidjan Centre)'
-              })}
-              disabled={isLoading}
-              className="p-2.5 text-left border border-indigo-100 hover:border-indigo-300 hover:bg-indigo-50/30 rounded-xl transition-all cursor-pointer text-xs"
-            >
-              <strong className="text-slate-800 block text-[11px] font-bold">Lieutenant Diallo</strong>
-              <span className="text-[10px] text-slate-500 font-medium">Matricule: 604.831 • Plateau</span>
-            </button>
+        <div className="mt-8 pt-6 border-t border-slate-200">
+          <p className="text-xs font-semibold text-slate-500">Démonstration : entrer avec un profil d'agent</p>
+          <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {DEMO_AGENTS.map(agent => (
+              <button
+                key={agent.matricule}
+                type="button"
+                disabled={isLoading}
+                onClick={() => signIn(agent)}
+                className="flex items-center justify-between gap-3 p-3 min-h-14 rounded-xl border border-slate-200 text-left hover:border-indigo-300 hover:bg-indigo-50/40 transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-slate-900 truncate">{agent.name}</span>
+                  <span className="block text-xs text-slate-500 truncate">
+                    {agent.matricule} · {agent.station.split(' - ')[1] ?? agent.station}
+                  </span>
+                </span>
+                <ArrowRight className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
+              </button>
+            ))}
           </div>
         </div>
       </div>

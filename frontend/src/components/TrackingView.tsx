@@ -276,7 +276,7 @@ export default function TrackingView({
                     </div>
                     <button
                       type="button"
-                      onClick={() => setActiveSection('declare')}
+                      onClick={() => setActiveSection('declare-lost')}
                       className="inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black rounded-xl uppercase tracking-wider cursor-pointer"
                     >
                       Déclarer ma perte

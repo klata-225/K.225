@@ -137,7 +137,7 @@ export default function LoserDashboard({
 
         <div className="flex gap-3">
           <button
-            onClick={() => setActiveSection('declare')}
+            onClick={() => setActiveSection('declare-lost')}
             className="px-5 py-3 bg-rose-500 hover:bg-rose-600 active:scale-95 text-white font-bold text-xs rounded-2xl shadow-lg shadow-rose-100 transition-all cursor-pointer"
           >
             Déclarer une nouvelle perte
@@ -689,7 +689,7 @@ export default function LoserDashboard({
               <div className="p-8 text-center text-slate-400 text-xs space-y-3">
                 <p>Vous n'avez pas de déclaration de perte active.</p>
                 <button
-                  onClick={() => setActiveSection('declare')}
+                  onClick={() => setActiveSection('declare-lost')}
                   className="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-xs rounded-lg transition-colors cursor-pointer"
                 >
                   Déclarer une perte

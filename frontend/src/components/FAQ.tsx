@@ -1,101 +1,82 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { HelpCircle, ChevronDown, ShieldCheck, Wallet, RefreshCw, Landmark } from 'lucide-react';
+import { Plus } from 'lucide-react';
+import SectionHeader from './ui/SectionHeader';
+import Reveal from './ui/Reveal';
 
 interface FAQItem {
   question: string;
   answer: string;
-  icon: React.ReactNode;
-  category: string;
+  category: 'séquestre' | 'récompense' | 'general';
 }
 
-export default function FAQ() {
+const FAQ_ITEMS: FAQItem[] = [
+  {
+    category: 'séquestre',
+    question: "Qu'est-ce que le séquestre KLATA ?",
+    answer: "C'est un tiers de confiance. Quand un inventeur a retrouvé votre pièce, vous versez la récompense sur un compte sécurisé. L'argent y reste bloqué et n'est versé à l'inventeur qu'après validation de la restitution par un officier, dans un commissariat partenaire.",
+  },
+  {
+    category: 'general',
+    question: 'Déclarer une perte est-il payant ?',
+    answer: "Non. La déclaration de perte et la recherche de correspondance sont gratuites. Vous ne payez la récompense qu'une fois qu'un inventeur a signalé votre pièce et que la correspondance est confirmée.",
+  },
+  {
+    category: 'séquestre',
+    question: 'Comment se passe la restitution au commissariat ?',
+    answer: "L'inventeur dépose la pièce auprès de l'officier de garde d'un commissariat partenaire. Vous recevez alors l'adresse et votre code de retrait, et vous avez 48 h pour vous y rendre. L'officier vérifie la pièce et votre code, puis valide la restitution : la récompense est libérée. Vous n'avez jamais besoin de rencontrer l'inventeur.",
+  },
+  {
+    category: 'séquestre',
+    question: "Et si la pièce n'est pas déposée ou n'est pas la mienne ?",
+    answer: "La récompense consignée vous est intégralement recréditée sur votre compte Mobile Money. L'inventeur ne touche rien sans la validation de l'officier.",
+  },
+  {
+    category: 'récompense',
+    question: 'Comment la récompense est-elle calculée ?',
+    answer: "Elle est fixe et volontairement accessible : par exemple 5 000 FCFA pour une CNI ou 10 000 FCFA pour un passeport. L'inventeur reçoit 90 % par Mobile Money (Wave, Orange Money ou MTN MoMo), les 10 % restants financent le séquestre et le service. Les tarifs sont réduits si vous avez perdu plusieurs documents.",
+  },
+  {
+    category: 'récompense',
+    question: "Pourquoi l'inventeur paie-t-il 100 FCFA ?",
+    answer: 'Ce petit montant filtre les fausses annonces. Il est payé une seule fois, même pour plusieurs pièces trouvées ensemble (un portefeuille, par exemple).',
+  },
+];
+
+const CATEGORIES = [
+  { id: 'all', label: 'Toutes' },
+  { id: 'séquestre', label: 'Sécurité' },
+  { id: 'récompense', label: 'Récompense' },
+];
+
+interface FAQProps {
+  onOpenTerms?: () => void;
+}
+
+export default function FAQ({ onOpenTerms }: FAQProps) {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [selectedCategory, setSelectedCategory] = useState('all');
 
-  const faqItems: FAQItem[] = [
-    {
-      category: 'séquestre',
-      icon: <ShieldCheck className="w-5 h-5 text-indigo-600" />,
-      question: "Qu'est-ce que le système de séquestre (escrow) de KLATA ?",
-      answer: "Le séquestre KLATA est un tiers de confiance numérique. Lorsque vous déclarez avoir perdu une pièce d'identité et qu'un inventeur la retrouve, vous versez le montant de la récompense sur un compte transitoire sécurisé. Les fonds restent bloqués de manière inviolable et ne sont reversés à l'inventeur que lorsque la restitution physique a été certifiée conforme par un officier de police dans un commissariat partenaire."
-    },
-    {
-      category: 'récompense',
-      icon: <Wallet className="w-5 h-5 text-emerald-600" />,
-      question: "Comment la récompense est-elle calculée et reversée à l'inventeur ?",
-      answer: "Pour éviter de pénaliser le propriétaire de la pièce perdue, le montant de la récompense est volontairement fixé à un niveau très bas et socialement accessible (ex. seulement 5 000 FCFA pour une CNI, ou 10 000 FCFA pour un Passeport ou une Carte Bancaire). Lors de la restitution certifiée en commissariat, l'inventeur reçoit automatiquement sa part majoritaire nette directement sur son compte mobile money (Wave, Orange Money ou MTN MoMo), le reliquat servant à couvrir la sécurisation du séquestre et le fonctionnement de KLATA."
-    },
-    {
-      category: 'séquestre',
-      icon: <Landmark className="w-5 h-5 text-indigo-600" />,
-      question: "Comment se déroule la restitution physique dans le commissariat ?",
-      answer: "Pour éradiquer tout risque de racket, d'agression ou de chantage, la rencontre se fait obligatoirement dans un commissariat de police partenaire. L'inventeur s'y présente avec le document trouvé et son code de dépôt. Le propriétaire s'y présente avec son code de libération. L'officier de garde vérifie visuellement la correspondance de la pièce d'identité et valide l'échange dans son interface, ce qui libère instantanément l'argent bloqué."
-    },
-    {
-      category: 'séquestre',
-      icon: <RefreshCw className="w-5 h-5 text-amber-600" />,
-      question: "Que se passe-t-il si l'inventeur ne vient pas ou si le document n'est pas le mien ?",
-      answer: "C'est la force du séquestre KLATA : si l'inventeur ne se présente pas au rendez-vous convenu ou si la pièce présentée est frauduleuse, les fonds consignés vous sont intégralement recrédités sur votre compte mobile money. L'inventeur ne peut absolument pas toucher un seul franc sans la validation matérielle par l'officier de police."
-    },
-    {
-      category: 'récompense',
-      icon: <Wallet className="w-5 h-5 text-emerald-600" />,
-      question: "Pourquoi l'inventeur doit-il s'acquitter d'un droit forfaitaire de 100 FCFA ?",
-      answer: "Ce micro-paiement de 100 FCFA lors du dépôt d'une annonce de découverte (que ce soit pour une CNI, un Passeport, un Permis de Conduire ou une Carte Bancaire) sert de filtre anti-spam très efficace pour confirmer le sérieux du signalement. De plus, si vous trouvez plusieurs documents ensemble (comme un portefeuille contenant plusieurs pièces d'identité), la déclaration en groupe vaut également 100 FCFA au total, sans aucun surcoût !"
-    },
-    {
-      category: 'general',
-      icon: <HelpCircle className="w-5 h-5 text-slate-600" />,
-      question: "Le service de recherche de documents est-il payant pour les perdants ?",
-      answer: "Non, l'enregistrement d'une perte de pièce d'identité et la mise en correspondance automatique (matching) sont 100% gratuits. Vous n'effectuez aucun versement de récompense avant qu'un inventeur sérieux n'ait physiquement déclaré et déposé votre pièce dans un de nos commissariats relais."
-    }
-  ];
-
-  const categories = [
-    { id: 'all', label: 'Toutes les questions' },
-    { id: 'séquestre', label: 'Séquestre & Sécurité' },
-    { id: 'récompense', label: 'Récompenses & Mobile Money' }
-  ];
-
-  const filteredItems = faqItems.filter(
-    item => selectedCategory === 'all' || item.category === selectedCategory
-  );
-
-  const toggleAccordion = (index: number) => {
-    setOpenIndex(openIndex === index ? null : index);
-  };
+  const filteredItems = FAQ_ITEMS.filter(item => selectedCategory === 'all' || item.category === selectedCategory);
 
   return (
-    <section className="py-16 bg-white border-b border-slate-100" id="faq-section">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        
-        {/* Section Header */}
-        <div className="text-center space-y-4 mb-10">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-indigo-50 text-indigo-800 border border-indigo-200/50 text-[10px] font-black rounded-full uppercase tracking-wider shadow-sm">
-            <HelpCircle className="w-3.5 h-3.5" /> Questions fréquentes
-          </span>
-          <h2 className="text-3xl font-black text-slate-900 tracking-tight">
-            Des réponses claires pour une <span className="text-indigo-600">confiance totale</span>
-          </h2>
-          <p className="text-sm text-slate-500 font-medium max-w-2xl mx-auto">
-            Comment fonctionne le paiement bloqué ? Comment garantit-on l'échange physique ? Découvrez les coulisses de la sécurité citoyenne de KLATA.
-          </p>
-        </div>
+    <section className="py-20 sm:py-24 bg-white" id="faq-section">
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+        <Reveal>
+          <SectionHeader eyebrow="Questions fréquentes" title="Tout ce qu'il faut savoir" />
+        </Reveal>
 
-        {/* Category Filters */}
-        <div className="flex flex-wrap justify-center gap-2 mb-8">
-          {categories.map(cat => (
+        <div className="mt-8 flex flex-wrap justify-center gap-2">
+          {CATEGORIES.map(cat => (
             <button
               key={cat.id}
               onClick={() => {
                 setSelectedCategory(cat.id);
-                setOpenIndex(0); // Reset accordion to first item of new filter
+                setOpenIndex(0);
               }}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer ${
-                selectedCategory === cat.id
-                  ? 'bg-slate-900 text-white shadow-sm'
-                  : 'bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900'
+              aria-pressed={selectedCategory === cat.id}
+              className={`min-h-10 px-4 rounded-full text-sm font-medium transition-colors cursor-pointer ${
+                selectedCategory === cat.id ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
               id={`faq-cat-filter-${cat.id}`}
             >
@@ -104,60 +85,36 @@ export default function FAQ() {
           ))}
         </div>
 
-        {/* Accordions list */}
-        <div className="space-y-4" id="faq-accordions-container">
+        <div className="mt-8 divide-y divide-slate-200 border-y border-slate-200" id="faq-accordions-container">
           {filteredItems.map((item, idx) => {
             const isOpen = openIndex === idx;
             return (
-              <div
-                key={idx}
-                className={`border rounded-2xl transition-all duration-300 ${
-                  isOpen
-                    ? 'border-indigo-100 bg-gradient-to-br from-indigo-50/20 to-white shadow-sm'
-                    : 'border-slate-100 hover:border-slate-200 bg-white'
-                }`}
-                id={`faq-item-${idx}`}
-              >
-                {/* Accordion Trigger */}
-                <button
-                  onClick={() => toggleAccordion(idx)}
-                  className="w-full text-left p-5 flex items-start gap-4 cursor-pointer focus:outline-none"
-                  aria-expanded={isOpen}
-                >
-                  <div className={`p-2.5 rounded-xl shrink-0 ${
-                    isOpen ? 'bg-indigo-50 text-indigo-600' : 'bg-slate-50 text-slate-400'
-                  }`}>
-                    {item.icon}
-                  </div>
-                  <div className="flex-grow pt-0.5">
-                    <h3 className={`text-sm sm:text-base font-extrabold transition-colors leading-snug ${
-                      isOpen ? 'text-indigo-950' : 'text-slate-800'
-                    }`}>
-                      {item.question}
-                    </h3>
-                  </div>
-                  <div className="shrink-0 pt-1">
-                    <ChevronDown
-                      className={`w-5 h-5 text-slate-400 transition-transform duration-300 ${
-                        isOpen ? 'transform rotate-180 text-indigo-600' : ''
-                      }`}
+              <div key={item.question} id={`faq-item-${idx}`}>
+                <h3>
+                  <button
+                    onClick={() => setOpenIndex(isOpen ? null : idx)}
+                    className="w-full flex items-center justify-between gap-4 py-5 text-left cursor-pointer group"
+                    aria-expanded={isOpen}
+                    aria-controls={`faq-panel-${idx}`}
+                  >
+                    <span className="font-semibold text-slate-900 group-hover:text-indigo-600 transition-colors">{item.question}</span>
+                    <Plus
+                      className={`w-5 h-5 shrink-0 text-slate-500 transition-transform duration-300 ${isOpen ? 'rotate-45 text-indigo-600' : ''}`}
+                      aria-hidden="true"
                     />
-                  </div>
-                </button>
-
-                {/* Accordion Content */}
+                  </button>
+                </h3>
                 <AnimatePresence initial={false}>
                   {isOpen && (
                     <motion.div
+                      id={`faq-panel-${idx}`}
                       initial={{ height: 0, opacity: 0 }}
                       animate={{ height: 'auto', opacity: 1 }}
                       exit={{ height: 0, opacity: 0 }}
                       transition={{ duration: 0.2, ease: 'easeInOut' }}
                       className="overflow-hidden"
                     >
-                      <div className="px-5 pb-5 pl-[62px] text-xs sm:text-sm text-slate-600 leading-relaxed font-medium">
-                        {item.answer}
-                      </div>
+                      <p className="pb-5 pr-9 text-slate-600 leading-relaxed">{item.answer}</p>
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -166,28 +123,14 @@ export default function FAQ() {
           })}
         </div>
 
-        {/* Contact/Support notice */}
-        <div className="mt-12 p-6 bg-slate-50 border border-slate-100 rounded-3xl text-center space-y-3 max-w-xl mx-auto">
-          <p className="text-xs text-slate-500 font-semibold leading-relaxed">
-            Vous avez d'autres questions sur nos commissariats de police relais ou sur l'intégration des API Mobile Money ?
+        {onOpenTerms && (
+          <p className="mt-10 text-center text-sm text-slate-600">
+            Une autre question ?{' '}
+            <button onClick={onOpenTerms} className="font-semibold text-indigo-600 hover:text-indigo-800 underline underline-offset-2 cursor-pointer">
+              Consultez les conditions générales
+            </button>
           </p>
-          <button
-            onClick={() => {
-              const root = document.getElementById('app-root-container');
-              if (root) {
-                // Smooth scroll to footer which contains info or handle contact action
-                const footer = document.getElementById('main-footer');
-                if (footer) {
-                  footer.scrollIntoView({ behavior: 'smooth' });
-                }
-              }
-            }}
-            className="inline-flex items-center gap-1 text-xs font-black text-indigo-600 hover:text-indigo-800 cursor-pointer"
-          >
-            Consulter nos partenaires légaux & supports →
-          </button>
-        </div>
-
+        )}
       </div>
     </section>
   );

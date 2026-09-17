@@ -1,403 +1,358 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { 
-  FileText, 
-  MapPin, 
-  FileCheck, 
-  Copy, 
-  Check, 
-  Loader2, 
-  AlertCircle, 
-  Info,
-  Shield,
-  ArrowRight,
-  Plus
-} from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { Copy, Check, ArrowRight, IdCard, MapPin, UserRound } from 'lucide-react';
+import Button from './ui/Button';
+import { Field, inputClass } from './declaration/formKit';
+import { POPULAR_CITIES } from '../data';
 
-// Props pour le composant DepotForm
-interface DepotFormProps {
-  onDepositSuccess?: (depositData: { id: string; codeDepot: string; docName: string; ownerName: string }) => void;
-}
-
-// 1. Composant réutilisable CodeDisplay
-interface CodeDisplayProps {
+export interface NewDeposit {
   code: string;
+  docType: string;
+  docNumber: string;
+  ownerName: string;
+  foundPlace: string;
+  foundDate: string;
+  condition: string;
+  depositorName: string;
+  depositorPhone: string;
 }
 
-export function CodeDisplay({ code }: CodeDisplayProps) {
+interface DepotFormProps {
+  onDepositSuccess?: (deposit: NewDeposit) => void;
+  /** Ouvre le registre sur la pièce qui vient d'être enregistrée */
+  onGoToRegister?: () => void;
+  /** Poste de l'agent connecté */
+  station?: string;
+}
+
+const DOC_TYPES = ['CNI', 'Passeport', 'Permis de conduire', 'Carte bancaire', 'Carte CMU', 'Autre document'];
+const CONDITIONS = ['Bon état', 'Légèrement abîmée', 'Très abîmée'];
+
+type FormValues = {
+  docType: string;
+  docName: string;
+  ownerName: string;
+  foundPlace: string;
+  foundDate: string;
+  condition: string;
+  depositorName: string;
+  depositorPhone: string;
+};
+
+const today = () => new Date().toISOString().split('T')[0];
+
+const EMPTY: FormValues = {
+  docType: 'CNI',
+  docName: '',
+  ownerName: '',
+  foundPlace: '',
+  foundDate: today(),
+  condition: 'Bon état',
+  depositorName: '',
+  depositorPhone: '',
+};
+
+/** Code de dépôt à remettre au citoyen. */
+export function CodeDisplay({ code }: { code: string }) {
   const [copied, setCopied] = useState(false);
 
-  const handleCopy = async () => {
+  const copy = async () => {
     try {
       await navigator.clipboard.writeText(code);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch (err) {
-      console.error("Erreur lors de la copie :", err);
+    } catch {
+      // presse-papiers indisponible : le code reste sélectionnable
     }
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0, scale: 0.95 }}
-      animate={{ opacity: 1, scale: 1 }}
-      className="bg-slate-800 border border-slate-700 rounded-2xl p-4 sm:p-6 text-center space-y-3.5 sm:space-y-4 max-w-md mx-auto"
-    >
-      <div className="space-y-1">
-        <span className="text-[10px] uppercase tracking-widest font-extrabold text-indigo-400 font-mono">
-          CODE NUMÉRIQUE DE DÉPÔT GÉNÉRÉ
-        </span>
-        <h4 className="text-xs text-slate-300 font-medium">
-          Remettez ce code numérique de dépôt à l'inventeur citoyen.
-        </h4>
-      </div>
-
-      <div className="relative flex items-center justify-between bg-slate-900 p-3 sm:p-4 rounded-xl border border-slate-700 gap-2 sm:gap-4">
-        <span className="text-base sm:text-xl md:text-2xl font-black text-emerald-400 font-mono tracking-wider select-all break-all text-left">
-          {code}
-        </span>
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="p-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-lg transition-colors border border-slate-700 cursor-pointer flex items-center gap-1.5 shrink-0"
-          title="Copier le code"
-        >
-          {copied ? (
-            <>
-              <Check className="w-4 h-4 text-emerald-400" />
-              <span className="text-[10px] font-bold text-emerald-400">Copié</span>
-            </>
-          ) : (
-            <>
-              <Copy className="w-4 h-4 text-indigo-400" />
-              <span className="text-[10px] font-bold text-slate-300">Copier</span>
-            </>
-          )}
-        </button>
-      </div>
-
-      <p className="text-[10px] text-slate-400 leading-relaxed font-medium">
-        Ce code servira de clé de rapprochement cryptographique bilatéral. Conservez-le précieusement.
-      </p>
-    </motion.div>
+    <div className="p-5 bg-slate-50 border border-slate-200 rounded-2xl text-center">
+      <p className="text-sm text-slate-600">Code de dépôt</p>
+      <p className="mt-2 font-mono text-4xl sm:text-5xl font-semibold tracking-[0.15em] text-slate-900 select-all break-all">{code}</p>
+      <Button variant="secondary" onClick={copy} className="mt-4">
+        {copied ? (
+          <>
+            <Check className="w-4 h-4 text-emerald-600" aria-hidden="true" />
+            Copié
+          </>
+        ) : (
+          <>
+            <Copy className="w-4 h-4" aria-hidden="true" />
+            Copier
+          </>
+        )}
+      </Button>
+    </div>
   );
 }
 
-// 2. Composant Principal DepotForm
-export default function DepotForm({ onDepositSuccess }: DepotFormProps) {
-  // Champs du formulaire conformes aux spécifications
-  const [docType, setDocType] = useState('CNI');
-  const [docName, setDocName] = useState('');
-  const [ownerName, setOwnerName] = useState('');
-  const [commissariatId, setCommissariatId] = useState('commissariat-cocody');
-  const [declarationLink, setDeclarationLink] = useState('');
-  const [description, setDescription] = useState('');
-  const [foundPlace, setFoundPlace] = useState('');
-
-  // États du flux API & UX
+export default function DepotForm({ onDepositSuccess, onGoToRegister, station = '12ème Arrondissement - Cocody (Deux Plateaux)' }: DepotFormProps) {
+  const [values, setValues] = useState<FormValues>(EMPTY);
+  const [errors, setErrors] = useState<Partial<Record<keyof FormValues, string>>>({});
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [successCode, setSuccessCode] = useState<string | null>(null);
 
-  // Soumission du dépôt physique par l'agent
+  const set = (key: keyof FormValues, value: string) => {
+    setValues(prev => ({ ...prev, [key]: value }));
+    setErrors(prev => {
+      if (!prev[key]) return prev;
+      const { [key]: _removed, ...rest } = prev;
+      return rest;
+    });
+  };
+
+  const validate = () => {
+    const e: Partial<Record<keyof FormValues, string>> = {};
+    if (!values.docName.trim()) e.docName = "Indiquez le numéro ou l'intitulé.";
+    if (!values.ownerName.trim()) e.ownerName = 'Indiquez le nom inscrit sur la pièce.';
+    if (!values.foundPlace.trim()) e.foundPlace = 'Indiquez où la pièce a été trouvée.';
+    if (!values.foundDate) e.foundDate = 'Indiquez la date.';
+    else if (values.foundDate > today()) e.foundDate = 'La date ne peut pas être dans le futur.';
+    if (!values.depositorName.trim()) e.depositorName = 'Indiquez le nom du déposant.';
+    const digits = values.depositorPhone.replace(/\D/g, '');
+    if (!digits) e.depositorPhone = 'Indiquez son numéro.';
+    else if (digits.length < 8) e.depositorPhone = 'Numéro incomplet.';
+    return e;
+  };
+
+  const finish = (code: string) => {
+    setSuccessCode(code);
+    setIsLoading(false);
+    onDepositSuccess?.({
+      code,
+      docType: values.docType,
+      docNumber: values.docName,
+      ownerName: values.ownerName,
+      foundPlace: values.foundPlace,
+      foundDate: values.foundDate,
+      condition: values.condition,
+      depositorName: values.depositorName,
+      depositorPhone: values.depositorPhone,
+    });
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    setSuccessCode(null);
-
-    if (!docName.trim()) {
-      setError("Veuillez renseigner l'intitulé ou le numéro du document.");
+    const found = validate();
+    if (Object.keys(found).length > 0) {
+      setErrors(found);
+      document.getElementById(`depot-${Object.keys(found)[0]}`)?.focus();
       return;
     }
 
     setIsLoading(true);
+    const payload = {
+      document_id: values.docType,
+      commissariat_id: station,
+      description:
+        `Nom: ${values.ownerName}. Titre: ${values.docName}. Lieu: ${values.foundPlace}. ` +
+        `Trouvée le: ${values.foundDate}. État: ${values.condition}. ` +
+        `Déposant: ${values.depositorName} (${values.depositorPhone}).`,
+    };
 
     try {
-      // Préparation du payload
-      const payload = {
-        document_id: docType,
-        commissariat_id: commissariatId,
-        description: `Nom: ${ownerName}. Titre: ${docName}. Lieu: ${foundPlace}. Décl. Liée: ${declarationLink}. Obs: ${description}`
-      };
-
-      // Appel de l'API Django REST Framework (POST /api/commissariat/depots/)
       const response = await fetch('/api/commissariat/depots/', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload)
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
       });
-
-      if (response.ok) {
-        const data = await response.json();
-        // Format retour attendu: { id, code_depot, statut, date_creation }
-        setSuccessCode(data.code_depot || 'KLT-DEP-' + Math.random().toString(36).substr(2, 6).toUpperCase());
-        
-        if (onDepositSuccess) {
-          onDepositSuccess({
-            id: data.id || `dep-${Date.now()}`,
-            codeDepot: data.code_depot || 'KLT-DEP-DEFAULT',
-            docName,
-            ownerName
-          });
-        }
-      } else {
-        // Fallback simulation locale intelligente pour démo et tests autonomes
-        throw new Error("L'API n'a pas pu être jointe. Simulation hors-ligne active.");
-      }
-    } catch (err: any) {
-      console.warn("API Call fallback active :", err.message);
-      
-      // Simulation locale en cas d'absence d'API Django active
-      setTimeout(() => {
-        const fallbackCode = `${Math.floor(100000 + Math.random() * 900000)}`;
-        setSuccessCode(fallbackCode);
-        setIsLoading(false);
-
-        if (onDepositSuccess) {
-          onDepositSuccess({
-            id: `dep-${Date.now()}`,
-            codeDepot: fallbackCode,
-            docName,
-            ownerName: ownerName || 'Inconnu'
-          });
-        }
-      }, 1200);
-      return;
+      if (!response.ok) throw new Error('API injoignable');
+      const data = await response.json();
+      finish(data.code_depot || `${Math.floor(100000 + Math.random() * 900000)}`);
+    } catch {
+      // Simulation locale quand l'API Django n'est pas disponible
+      setTimeout(() => finish(`${Math.floor(100000 + Math.random() * 900000)}`), 1000);
     }
-
-    setIsLoading(false);
   };
 
-  const handleReset = () => {
-    setDocName('');
-    setOwnerName('');
-    setFoundPlace('');
-    setDeclarationLink('');
-    setDescription('');
+  const reset = () => {
+    setValues({ ...EMPTY, foundDate: today() });
+    setErrors({});
     setSuccessCode(null);
-    setError(null);
+  };
+
+  const sectionTitle = (icon: React.ElementType, title: string) => {
+    const Icon = icon;
+    return (
+      <div className="flex items-center gap-2.5">
+        <span className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+          <Icon className="w-4 h-4" aria-hidden="true" />
+        </span>
+        <h3 className="font-semibold text-slate-900">{title}</h3>
+      </div>
+    );
   };
 
   return (
-    <div className="max-w-2xl mx-auto bg-white border border-slate-200 rounded-2xl sm:rounded-3xl overflow-hidden shadow-sm text-left">
-      {/* Header Formulaire */}
-      <div className="p-4 sm:p-6 bg-slate-900 border-b border-slate-800 text-white">
-        <div className="space-y-1">
-          <div className="flex items-center gap-1.5">
-            <Shield className="w-4 h-4 text-indigo-400 shrink-0" />
-            <span className="text-[10px] uppercase tracking-widest font-mono font-bold text-indigo-400">
-              Guichet Agent de Garde
+    <div className="max-w-2xl bg-white border border-slate-200 rounded-3xl p-5 sm:p-8 text-left">
+      <AnimatePresence mode="wait">
+        {successCode ? (
+          <motion.div key="success" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="text-center">
+            <span className="mx-auto w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
+              <Check className="w-6 h-6" aria-hidden="true" />
             </span>
-          </div>
-          <h3 className="text-base sm:text-lg font-black tracking-tight">
-            Enregistrement d'un Dépôt Physique
-          </h3>
-          <p className="text-xs text-slate-400 font-medium leading-relaxed">
-            Saisie réglementaire d'un document d'identité national déposé par un citoyen.
-          </p>
-        </div>
-      </div>
+            <h2 className="mt-4 text-xl font-semibold text-slate-900">Dépôt enregistré</h2>
+            <p className="mt-1 text-slate-600">Remettez ce code au déposant.</p>
 
-      <div className="p-4 sm:p-6">
-        <AnimatePresence mode="wait">
-          {successCode ? (
-            <motion.div
-              key="success-state"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              className="space-y-6 py-6"
-            >
-              <div className="flex flex-col items-center text-center space-y-2">
-                <div className="w-12 h-12 bg-emerald-50 rounded-full flex items-center justify-center border border-emerald-100">
-                  <FileCheck className="w-6 h-6 text-emerald-600" />
-                </div>
-                <h4 className="font-black text-slate-800 text-base">
-                  Dépôt Enregistré avec Succès
-                </h4>
-                <p className="text-xs text-slate-500 max-w-sm">
-                  Le document a été indexé et l'enveloppe de consignation physique scellée.
-                </p>
-              </div>
-
-              {/* Affichage du code généré */}
+            <div className="mt-6">
               <CodeDisplay code={successCode} />
+            </div>
 
-              <div className="flex justify-center pt-4">
-                <button
-                  type="button"
-                  onClick={handleReset}
-                  className="px-5 py-2.5 bg-slate-105 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-all cursor-pointer flex items-center gap-2 border border-slate-200"
-                >
-                  <Plus className="w-4 h-4" /> Enregistrer un autre document
-                </button>
-              </div>
-            </motion.div>
-          ) : (
-            <motion.form
-              key="form-state"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onSubmit={handleSubmit}
-              className="space-y-5"
-            >
-              {error && (
-                <div className="p-3 bg-amber-55/10 border border-amber-200 rounded-xl text-xs text-amber-850 font-semibold flex items-start gap-2">
-                  <AlertCircle className="w-4.5 h-4.5 text-amber-500 shrink-0 mt-0.5" />
-                  <p>{error}</p>
-                </div>
-              )}
+            <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Button size="lg" onClick={() => onGoToRegister?.()}>
+                Voir dans le registre
+              </Button>
+              <Button variant="secondary" size="lg" onClick={reset}>
+                Nouveau dépôt
+              </Button>
+            </div>
+          </motion.div>
+        ) : (
+          <motion.form key="form" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onSubmit={handleSubmit} noValidate className="space-y-8">
+            {/* La pièce */}
+            <section className="space-y-4">
+              {sectionTitle(IdCard, 'La pièce déposée')}
 
-              {/* Type de Document */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
-                    Nature du document
-                  </label>
-                  <select
-                    value={docType}
-                    onChange={(e) => setDocType(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 outline-none focus:bg-white focus:ring-1 focus:ring-indigo-500 transition-all"
-                  >
-                    <option value="CNI">Carte Nationale d'Identité (CNI)</option>
-                    <option value="PASSEPORT">Passeport Biométrique</option>
-                    <option value="PERMIS">Permis de Conduire</option>
-                    <option value="ATT_IDENTITE">Attestation d'Identité</option>
-                    <option value="AUTRE">Autre document administratif</option>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Field id="depot-docType" label="Type de pièce" required>
+                  <select id="depot-docType" value={values.docType} onChange={e => set('docType', e.target.value)} className={inputClass()}>
+                    {DOC_TYPES.map(t => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
                   </select>
-                </div>
+                </Field>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
-                    Intitulé / N° du document <span className="text-indigo-600">*</span>
-                  </label>
+                <Field id="depot-docName" label="Numéro de la pièce" required error={errors.docName}>
                   <input
-                    type="text"
-                    required
-                    value={docName}
-                    onChange={(e) => setDocName(e.target.value)}
-                    placeholder="Ex: CNI N° CI0092482"
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 placeholder-slate-400 outline-none focus:bg-white focus:ring-1 focus:ring-indigo-500 transition-all"
+                    id="depot-docName"
+                    value={values.docName}
+                    onChange={e => set('docName', e.target.value)}
+                    placeholder="CI0092482"
+                    aria-invalid={!!errors.docName}
+                    className={`${inputClass(!!errors.docName)} font-mono`}
                   />
-                </div>
-              </div>
+                </Field>
 
-              {/* Informations du propriétaire */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
-                    Nom complet du Titulaire (si visible)
-                  </label>
+                <Field id="depot-ownerName" label="Nom inscrit sur la pièce" required error={errors.ownerName} className="sm:col-span-2">
                   <input
-                    type="text"
-                    value={ownerName}
-                    onChange={(e) => setOwnerName(e.target.value)}
-                    placeholder="Ex: Kouamé Konan Yao"
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 placeholder-slate-400 outline-none focus:bg-white focus:ring-1 focus:ring-indigo-500 transition-all"
+                    id="depot-ownerName"
+                    value={values.ownerName}
+                    onChange={e => set('ownerName', e.target.value)}
+                    placeholder="Kouamé Konan Yao"
+                    autoComplete="off"
+                    aria-invalid={!!errors.ownerName}
+                    className={inputClass(!!errors.ownerName)}
                   />
-                </div>
+                </Field>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
-                    Lieu présumé de découverte
-                  </label>
-                  <div className="relative">
-                    <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
-                      <MapPin className="w-4 h-4" />
-                    </span>
-                    <input
-                      type="text"
-                      value={foundPlace}
-                      onChange={(e) => setFoundPlace(e.target.value)}
-                      placeholder="Ex: Plateau, près de la gare Sotra"
-                      className="w-full pl-9 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 placeholder-slate-400 outline-none focus:bg-white focus:ring-1 focus:ring-indigo-500 transition-all"
-                    />
+                <Field id="depot-condition" label="État de la pièce" required className="sm:col-span-2">
+                  <div className="grid grid-cols-3 gap-2">
+                    {CONDITIONS.map(c => (
+                      <button
+                        key={c}
+                        type="button"
+                        role="radio"
+                        aria-checked={values.condition === c}
+                        onClick={() => set('condition', c)}
+                        className={`min-h-12 px-2 rounded-xl border text-sm font-medium cursor-pointer transition-colors ${
+                          values.condition === c ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {c}
+                      </button>
+                    ))}
                   </div>
-                </div>
+                </Field>
               </div>
+            </section>
 
-              {/* Lien vers Déclaration de Perte */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
-                  Lien ou Référence de la Déclaration de Perte (Optionnel)
-                </label>
-                <div className="relative">
-                  <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
-                    <FileText className="w-4 h-4" />
-                  </span>
+            {/* Découverte */}
+            <section className="space-y-4">
+              {sectionTitle(MapPin, 'Où et quand elle a été trouvée')}
+
+              <div className="grid grid-cols-1 sm:grid-cols-5 gap-4">
+                <Field id="depot-foundPlace" label="Lieu" required error={errors.foundPlace} className="sm:col-span-3">
                   <input
-                    type="text"
-                    value={declarationLink}
-                    onChange={(e) => setDeclarationLink(e.target.value)}
-                    placeholder="Ex: https://klata.ci/tracking/DEC-92842A ou Réf DEC-92842A"
-                    className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 placeholder-slate-400 outline-none focus:bg-white focus:ring-1 focus:ring-indigo-500 transition-all"
+                    id="depot-foundPlace"
+                    list="depot-cities"
+                    value={values.foundPlace}
+                    onChange={e => set('foundPlace', e.target.value)}
+                    placeholder="Plateau, près de la gare Sotra"
+                    aria-invalid={!!errors.foundPlace}
+                    className={inputClass(!!errors.foundPlace)}
                   />
-                </div>
-              </div>
+                  <datalist id="depot-cities">
+                    {[...new Set(POPULAR_CITIES)].map(city => (
+                      <option key={city} value={city} />
+                    ))}
+                  </datalist>
+                </Field>
 
-              {/* Commissariat de Dépôt */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
-                  Commissariat d'indexation physique
-                </label>
-                <select
-                  value={commissariatId}
-                  onChange={(e) => setCommissariatId(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 outline-none focus:bg-white focus:ring-1 focus:ring-indigo-500 transition-all"
-                >
-                  <option value="commissariat-cocody">12ème Arrondissement - Cocody (Deux Plateaux)</option>
-                  <option value="commissariat-plateau">1er Arrondissement - Plateau</option>
-                  <option value="commissariat-treichville">2ème Arrondissement - Treichville</option>
-                  <option value="commissariat-yopougon">16ème Arrondissement - Yopougon</option>
-                </select>
+                <Field id="depot-foundDate" label="Date" required error={errors.foundDate} className="sm:col-span-2">
+                  <input
+                    id="depot-foundDate"
+                    type="date"
+                    max={today()}
+                    value={values.foundDate}
+                    onChange={e => set('foundDate', e.target.value)}
+                    aria-invalid={!!errors.foundDate}
+                    className={inputClass(!!errors.foundDate)}
+                  />
+                </Field>
               </div>
+            </section>
 
-              {/* Description & Observations */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
-                  Observations supplémentaires (État physique, détails)
-                </label>
-                <textarea
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  rows={3}
-                  placeholder="Ex: Légères rayures sur le verso, CNI valide jusqu'en 2028."
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 placeholder-slate-400 outline-none focus:bg-white focus:ring-1 focus:ring-indigo-500 transition-all resize-none"
-                />
+            {/* Déposant */}
+            <section className="space-y-4">
+              {sectionTitle(UserRound, 'Le citoyen qui dépose')}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Field id="depot-depositorName" label="Nom complet" required error={errors.depositorName}>
+                  <input
+                    id="depot-depositorName"
+                    value={values.depositorName}
+                    onChange={e => set('depositorName', e.target.value)}
+                    placeholder="Amadou Diallo"
+                    autoComplete="off"
+                    aria-invalid={!!errors.depositorName}
+                    className={inputClass(!!errors.depositorName)}
+                  />
+                </Field>
+
+                <Field id="depot-depositorPhone" label="Téléphone" required error={errors.depositorPhone} hint="Pour le versement de sa récompense.">
+                  <input
+                    id="depot-depositorPhone"
+                    type="tel"
+                    inputMode="tel"
+                    value={values.depositorPhone}
+                    onChange={e => set('depositorPhone', e.target.value)}
+                    placeholder="07 45 21 11 89"
+                    aria-invalid={!!errors.depositorPhone}
+                    className={`${inputClass(!!errors.depositorPhone)} font-mono`}
+                  />
+                </Field>
               </div>
+            </section>
 
-              <div className="p-3 bg-indigo-50 border border-indigo-100 rounded-xl flex items-start gap-2.5 text-xs text-indigo-950 font-semibold leading-relaxed">
-                <Info className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
-                <span>
-                  L'enregistrement valide immédiatement le dépôt physique et prépare le code d'échange sécurisé cryptographiquement.
-                </span>
-              </div>
-
-              {/* Bouton d'action */}
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full py-3.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-md shadow-indigo-100 flex items-center justify-center gap-2 cursor-pointer"
-              >
-                {isLoading ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Génération du code de dépôt...</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Valider le dépôt physique</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </>
-                )}
-              </button>
-            </motion.form>
-          )}
-        </AnimatePresence>
-      </div>
+            <Button type="submit" size="lg" className="w-full" disabled={isLoading}>
+              {isLoading ? (
+                <>
+                  <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" aria-hidden="true" />
+                  Enregistrement…
+                </>
+              ) : (
+                <>
+                  Enregistrer le dépôt
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </>
+              )}
+            </Button>
+          </motion.form>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

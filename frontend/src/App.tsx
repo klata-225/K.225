@@ -4,11 +4,12 @@
  */
 
 import React, { useState } from 'react';
+import { AnimatePresence } from 'motion/react';
 import Navbar from './components/Navbar';
-import Hero from './components/Hero';
+import HomePage from './pages/HomePage';
+import Logo from './components/ui/Logo';
 import HowItWorks from './components/HowItWorks';
 import PricingGrid from './components/PricingGrid';
-import FAQ from './components/FAQ';
 import DeclarationForm from './components/DeclarationForm';
 import OTPAuthModal from './components/OTPAuthModal';
 import InventorDashboard from './components/InventorDashboard';
@@ -20,7 +21,16 @@ import AgentValidationPanel from './components/AgentValidationPanel';
 import RestitutionConfirmation from './components/RestitutionConfirmation';
 import AgentDashboard from './components/AgentDashboard';
 import CommissariatLogin from './components/CommissariatLogin';
-import TermsOfServiceModal from './components/TermsOfServiceModal';
+import CommissariatShell from './components/commissariat/CommissariatShell';
+import StationsRail from './components/commissariat/StationsRail';
+import { INITIAL_ALERTS, UrgentRequest } from './components/commissariat/alerts';
+import AlertsPanel from './components/commissariat/AlertsPanel';
+import RegisterTable from './components/commissariat/RegisterTable';
+import DepositDetail from './components/commissariat/DepositDetail';
+import { CommissariatTab } from './components/commissariat/CommissariatShell';
+import { DepositRecord, INITIAL_DEPOSITS } from './components/commissariat/register';
+import LegalPage from './pages/LegalPage';
+import { LegalTab, legalTabFromHash, setLegalHash } from './content/legal';
 import TermsConsentBanner from './components/TermsConsentBanner';
 import { User, Role, DeclarationPerte, DeclarationDecouverte, Demande, Testimonial } from './types';
 import { DOCUMENT_CONFIGS, getDocumentPricing, INITIAL_LOSS_DECLARATIONS, INITIAL_FOUND_DECLARATIONS, INITIAL_TESTIMONIALS } from './data';
@@ -28,21 +38,48 @@ import { ShieldCheck, ArrowRight, HeartHandshake, UserPlus, Info, PlusCircle, Ch
 
 export default function App() {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
-  const [activeSection, setActiveSection] = useState<string>('home');
+  const initialLegalTab = legalTabFromHash(window.location.hash);
+  const [activeSection, setActiveSection] = useState<string>(initialLegalTab ? 'legal' : 'home');
   const [isOtpOpen, setIsOtpOpen] = useState(false);
   const [otpDefaultRole, setOtpDefaultRole] = useState<Role>('PERDANT');
   const [pendingDirectClaimId, setPendingDirectClaimId] = useState<string | null>(null);
-  const [isTermsOpen, setIsTermsOpen] = useState(false);
-  const [termsInitialTab, setTermsInitialTab] = useState<'cgu' | 'privacy' | 'antifraud'>('cgu');
+  const [legalTab, setLegalTab] = useState<LegalTab>(initialLegalTab ?? 'cgu');
+  const [legalReturnSection, setLegalReturnSection] = useState('home');
+
+  const changeLegalTab = (tab: LegalTab) => {
+    setLegalTab(tab);
+    setLegalHash(tab);
+  };
+
+  const openLegalPage = (tab: LegalTab = 'cgu') => {
+    changeLegalTab(tab);
+    if (activeSection !== 'legal') setLegalReturnSection(activeSection);
+    setActiveSection('legal');
+    window.scrollTo({ top: 0 });
+  };
 
   // États pour la simulation du workflow Commissariat
   const [commissariatAgent, setCommissariatAgent] = useState<{ name: string; matricule: string; grade: string; station: string } | null>(null);
   const [commissariatStep, setCommissariatStep] = useState<'validation' | 'cloture'>('validation');
-  const [commissariatTab, setCommissariatTab] = useState<'dashboard' | 'depot' | 'workflow'>('dashboard');
+  const [commissariatTab, setCommissariatTab] = useState<CommissariatTab>('dashboard');
   const [demoCode, setDemoCode] = useState('7B9E3A');
   const [demoDocName, setDemoDocName] = useState("Carte Nationale d'Identité");
   const [demoOwnerName, setDemoOwnerName] = useState('Kouamé Konan Yao');
   const [demoDate, setDemoDate] = useState('');
+  const [urgentAlerts, setUrgentAlerts] = useState<UrgentRequest[]>(INITIAL_ALERTS);
+  const [deposits, setDeposits] = useState<DepositRecord[]>(INITIAL_DEPOSITS);
+  const [registerQuery, setRegisterQuery] = useState('');
+  const [openedDeposit, setOpenedDeposit] = useState<DepositRecord | null>(null);
+  const [lastDepositId, setLastDepositId] = useState<string | null>(null);
+  const [guichetPrefill, setGuichetPrefill] = useState('');
+
+  // Ouvre le guichet de remise sur une pièce précise du registre
+  const handOverDeposit = (deposit: DepositRecord) => {
+    setOpenedDeposit(null);
+    setGuichetPrefill(deposit.code);
+    setCommissariatStep('validation');
+    setCommissariatTab('workflow');
+  };
 
   // Declarations states
   const [lossDeclarations, setLossDeclarations] = useState<DeclarationPerte[]>(INITIAL_LOSS_DECLARATIONS);
@@ -171,9 +208,17 @@ export default function App() {
 
   // Redirect logged-in INVENTEUR and PERDANT away from general public pages (home, how-it-works, pricing)
   React.useEffect(() => {
-    if (currentUser?.role === 'INVENTEUR' && activeSection !== 'dashboard' && activeSection !== 'escrow') {
+    if (activeSection === 'legal') return;
+    if (legalTabFromHash(window.location.hash)) setLegalHash(null);
+    if (currentUser?.role === 'INVENTEUR' && activeSection !== 'dashboard' && activeSection !== 'escrow' && activeSection !== 'declare-found') {
       setActiveSection('dashboard');
-    } else if (currentUser?.role === 'PERDANT' && activeSection !== 'loser-dashboard' && activeSection !== 'declare' && activeSection !== 'tracking') {
+    } else if (
+      currentUser?.role === 'PERDANT' &&
+      activeSection !== 'loser-dashboard' &&
+      activeSection !== 'declare-lost' &&
+      activeSection !== 'declare-found' &&
+      activeSection !== 'tracking'
+    ) {
       setActiveSection('loser-dashboard');
     }
   }, [currentUser?.role, activeSection]);
@@ -299,12 +344,17 @@ export default function App() {
       }
     }
 
+    // Après connexion depuis une page de déclaration, on y reste
+    if (activeSection === 'declare-found' || activeSection === 'declare-lost') {
+      return;
+    }
+
     if (user.role === 'INVENTEUR') {
       setActiveSection('dashboard');
     } else if (user.role === 'PERDANT') {
       setActiveSection('loser-dashboard');
     } else if (activeSection === 'home') {
-      setActiveSection('declare');
+      setActiveSection('declare-lost');
     }
   };
 
@@ -336,11 +386,13 @@ export default function App() {
     setFoundDeclarations(prev => [declaration, ...prev]);
   };
 
+  const isStandalonePage = activeSection === 'commissariat' || activeSection === 'declare-lost' || activeSection === 'declare-found';
+
   return (
     <div className="min-h-screen bg-slate-50 font-sans text-slate-800 flex flex-col selection:bg-indigo-100 selection:text-indigo-900" id="app-root-container">
       
       {/* Navbar component (hidden in Espace Commissariat) */}
-      {activeSection !== 'commissariat' && (
+      {!isStandalonePage && (
         <Navbar
           currentUser={currentUser}
           onLogout={handleLogout}
@@ -355,45 +407,29 @@ export default function App() {
       {/* Main Content Layout with soft fades */}
       <main className="flex-grow">
         {activeSection === 'home' && (
-          <div className="animate-fade-in" id="view-home">
-            <Hero
+          <div className="animate-fade-in">
+            <HomePage
               onTriggerAuth={handleTriggerAuth}
               setActiveSection={setActiveSection}
               lossDeclarations={lossDeclarations}
               foundDeclarations={foundDeclarations}
               testimonials={testimonials}
-              currentUser={currentUser}
               onDirectClaim={handleDirectClaim}
+              onOpenTerms={() => openLegalPage('cgu')}
             />
-            
-            {/* Visual highlight metrics section */}
-            <section className="py-8 bg-white border-y border-slate-100">
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
-                  <div>
-                    <strong className="block text-2xl sm:text-3xl font-black text-indigo-600 font-mono">100%</strong>
-                    <span className="text-xs font-bold text-slate-700">Sécurisé & Garanti</span>
-                  </div>
-                  <div>
-                    <strong className="block text-2xl sm:text-3xl font-black text-emerald-600 font-mono">&lt; 24h</strong>
-                    <span className="text-xs font-bold text-slate-700">Délai moyen de match</span>
-                  </div>
-                  <div>
-                    <strong className="block text-2xl sm:text-3xl font-black text-slate-900 font-mono">100 FCFA</strong>
-                    <span className="text-xs font-bold text-slate-700">Frais d'annonce unique</span>
-                  </div>
-                  <div>
-                    <strong className="block text-2xl sm:text-3xl font-black text-amber-500 font-mono">Wave / OM</strong>
-                    <span className="text-xs font-bold text-slate-700">Paiements sécurisés</span>
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            <HowItWorks />
-            <PricingGrid />
-            <FAQ />
           </div>
+        )}
+
+        {activeSection === 'legal' && (
+          <LegalPage
+            tab={legalTab}
+            onTabChange={changeLegalTab}
+            onBack={() => {
+              setLegalHash(null);
+              setActiveSection(legalReturnSection);
+              window.scrollTo({ top: 0 });
+            }}
+          />
         )}
 
         {activeSection === 'how-it-works' && (
@@ -421,9 +457,14 @@ export default function App() {
           </div>
         )}
 
-        {activeSection === 'declare' && (
+        {(activeSection === 'declare-lost' || activeSection === 'declare-found') && (
           <div className="animate-fade-in" id="view-declare">
             <DeclarationForm
+              mode={activeSection === 'declare-found' ? 'INVENTEUR' : 'PERDANT'}
+              onBack={() => {
+                setActiveSection(currentUser?.role === 'PERDANT' ? 'loser-dashboard' : 'home');
+                window.scrollTo({ top: 0 });
+              }}
               currentUser={currentUser}
               onTriggerAuth={handleTriggerAuth}
               onAddLossDeclaration={handleAddLossDeclaration}
@@ -462,272 +503,187 @@ export default function App() {
         )}
 
         {activeSection === 'commissariat' && (
-          <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-6 sm:space-y-8 animate-fade-in text-left" id="view-commissariat">
+          <div className="animate-fade-in text-left" id="view-commissariat">
             {!commissariatAgent ? (
-              <CommissariatLogin 
-                onLoginSuccess={(agent) => setCommissariatAgent(agent)} 
-              />
-            ) : (
-              <>
-                {/* Bannière d'en-tête */}
-                <div className="bg-slate-950 rounded-2xl sm:rounded-3xl p-5 sm:p-8 text-white relative overflow-hidden border border-slate-800 shadow-xl">
-                  <div className="absolute right-0 top-0 translate-x-10 -translate-y-10 w-96 h-96 bg-indigo-600/10 rounded-full blur-3xl pointer-events-none" />
-                  <div className="absolute left-0 bottom-0 -translate-x-10 translate-y-10 w-96 h-96 bg-emerald-500/5 rounded-full blur-3xl pointer-events-none" />
-                  
-                  <div className="relative space-y-4">
-                    <span className="px-3 py-1 bg-indigo-500/15 text-indigo-400 border border-indigo-500/20 text-[10px] font-mono font-bold tracking-widest uppercase rounded-full inline-block">
-                      Module Ministériel & Sécurisé
-                    </span>
-
-                    <div className="space-y-1">
-                      <h2 className="text-xl sm:text-3xl font-black tracking-tight text-white leading-tight">
-                        Espace d'Échange & Commissariats CI
-                      </h2>
-                      <p className="text-xs sm:text-sm text-slate-400 font-medium max-w-2xl leading-relaxed">
-                        Interface professionnelle de dépôt, de rapprochement et de restitution sécurisée de pièces d'identité administratives consignées en Côte d'Ivoire.
-                      </p>
-                    </div>
-
-                    {/* Active agent session block */}
-                    <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-4 border-t border-slate-800/80">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400 shrink-0">
-                          <Shield className="w-5 h-5" />
-                        </div>
-                        <div className="min-w-0">
-                          <span className="text-[9px] uppercase font-bold text-[#FF8C00] block tracking-wider truncate">Session Active • {commissariatAgent.station}</span>
-                          <strong className="text-xs sm:text-sm font-black text-white block truncate">{commissariatAgent.grade} {commissariatAgent.name}</strong>
-                          <span className="text-[11px] sm:text-xs text-slate-400 font-mono">(N° Matr. {commissariatAgent.matricule})</span>
-                        </div>
-                      </div>
-                      <button
-                        onClick={() => setCommissariatAgent(null)}
-                        className="px-4 py-2.5 bg-slate-900 border border-slate-800 hover:border-rose-500/30 hover:bg-rose-500/5 hover:text-rose-400 text-xs text-slate-300 font-extrabold uppercase tracking-wider rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 shrink-0 w-full sm:w-auto"
-                      >
-                        <LogOut className="w-3.5 h-3.5" />
-                        <span>Se Déconnecter</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-            {/* Onglets de Navigation de l'Espace Commissariat */}
-            <div className="overflow-x-auto no-scrollbar border-b border-slate-200">
-              <div className="flex flex-nowrap min-w-full gap-1 sm:gap-2 pb-0.5">
-                <button
-                  onClick={() => setCommissariatTab('dashboard')}
-                  className={`py-2.5 sm:py-3 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-wider border-b-2 transition-all cursor-pointer shrink-0 whitespace-nowrap ${
-                    commissariatTab === 'dashboard'
-                      ? 'border-indigo-600 text-indigo-600'
-                      : 'border-transparent text-slate-500 hover:text-slate-800'
-                  }`}
-                >
-                  Tableau de bord Agent
-                </button>
-                <button
-                  onClick={() => setCommissariatTab('depot')}
-                  className={`py-2.5 sm:py-3 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-wider border-b-2 transition-all cursor-pointer shrink-0 whitespace-nowrap ${
-                    commissariatTab === 'depot'
-                      ? 'border-indigo-600 text-indigo-600'
-                      : 'border-transparent text-slate-500 hover:text-slate-800'
-                  }`}
-                >
-                  Enregistrer un Dépôt Physique
-                </button>
-                <button
-                  onClick={() => setCommissariatTab('workflow')}
-                  className={`py-2.5 sm:py-3 px-4 sm:px-6 text-xs sm:text-sm font-black uppercase tracking-wider border-b-2 transition-all cursor-pointer shrink-0 whitespace-nowrap ${
-                    commissariatTab === 'workflow'
-                      ? 'border-indigo-600 text-indigo-600'
-                      : 'border-transparent text-slate-500 hover:text-slate-800'
-                  }`}
-                >
-                  Guichet de Restitution
-                </button>
-              </div>
-            </div>
-
-            {/* Contenu selon l'onglet actif */}
-            {commissariatTab === 'dashboard' && (
-              <div className="animate-fade-in">
-                <AgentDashboard />
-              </div>
-            )}
-
-            {commissariatTab === 'depot' && (
-              <div className="animate-fade-in space-y-6">
-                <div className="p-4 bg-slate-50 border border-slate-200 rounded-3xl text-xs text-slate-600 space-y-1">
-                  <span className="font-extrabold uppercase text-[10px] text-indigo-600 block">Enregistrement au Commissariat</span>
-                  <p className="font-medium">
-                    Lorsqu'un inventeur ou citoyen dépose une pièce d'identité physique trouvée, l'agent de service utilise ce formulaire pour enregistrer les détails officiels de la pièce administrative. La validation génère un code numérique cryptographique unique que l'inventeur pourra renseigner ou transmettre pour confirmer la garde légitime de l'objet.
-                  </p>
-                </div>
-                <DepotForm 
-                  onDepositSuccess={(data) => {
-                    handleUpdateDemande({
-                      isDeposited: true,
-                      commissariatName: "12ème Arrondissement - Cocody (Deux Plateaux)",
-                      commissariatAddress: "Boulevard Latrille, face au supermarché Sococé, Abidjan",
-                      depositCode: data.codeDepot,
-                      retrievalCode: data.codeDepot,
-                      inventeurCode: data.codeDepot,
-                      perdantCode: data.codeDepot,
-                      depositedAtDate: new Date().toLocaleDateString('fr-FR'),
-                      depositedAtTime: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace('h', ':'),
-                      depositedAtDay: "Aujourd'hui",
-                      depositDeadlineDate: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toLocaleDateString('fr-FR'),
-                      depositDeadlineDay: 'Sous 48h'
-                    });
-                    setDemoCode(data.codeDepot);
-                    setDemoDocName(data.docName);
-                    setDemoOwnerName(data.ownerName || 'Kouamé Konan Yao');
-                  }} 
+              <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-10">
+                <CommissariatLogin
+                  onLoginSuccess={(agent) => setCommissariatAgent(agent)}
+                  onBackToHome={() => {
+                    setActiveSection('home');
+                    window.scrollTo({ top: 0 });
+                  }}
                 />
               </div>
-            )}
+            ) : (
+              <CommissariatShell
+                tab={commissariatTab}
+                onTabChange={(tab) => {
+                  setCommissariatTab(tab);
+                  if (tab === 'workflow') setCommissariatStep('validation');
+                }}
+                agent={commissariatAgent}
+                onLogout={() => setCommissariatAgent(null)}
+                panels={<StationsRail />}
+              >
+                {commissariatTab === 'dashboard' && (
+                  <AgentDashboard
+                    deposits={deposits}
+                    alerts={urgentAlerts}
+                    highlightId={lastDepositId}
+                    onOpenDeposit={setOpenedDeposit}
+                    onHandOver={handOverDeposit}
+                    onGoToRegister={() => setCommissariatTab('register')}
+                    onGoToDepot={() => setCommissariatTab('depot')}
+                    setAlerts={setUrgentAlerts}
+                    mobilePanels={<StationsRail tone="light" />}
+                  />
+                )}
 
-            {commissariatTab === 'workflow' && (
-              <div className="space-y-6 animate-fade-in">
-                {/* Rappel du code de démo généré pour faciliter le test à l'utilisateur */}
-                <div className="p-4 bg-slate-900 border border-slate-800 text-white rounded-3xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4 text-xs shadow-md">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2 text-indigo-400 font-extrabold uppercase tracking-wider text-[10px]">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                      <span>Mode Démo & Test d'Échange</span>
-                    </div>
-                    <p className="text-xs text-slate-300 font-medium max-w-xl">
-                      Lorsqu'un perdant se présente au guichet du commissariat, il fournit son code numérique reçu. L'agent n'a qu'à saisir ce code pour charger les informations de la pièce et générer le QR code d'échange de décharge physique.
-                    </p>
-                  </div>
-                  <div className="flex flex-col items-start md:items-end bg-slate-950 p-3 rounded-xl border border-slate-800 shrink-0">
-                    <span className="text-[9px] uppercase tracking-wider text-slate-500 font-bold block mb-1">Dernier code généré :</span>
-                    <strong className="font-mono text-emerald-400 font-black text-sm select-all">
-                      {demoCode}
-                    </strong>
-                    <span className="text-[9px] text-indigo-400 font-semibold block mt-0.5">
-                      {demoDocName} ({demoOwnerName})
-                    </span>
-                  </div>
-                </div>
+                {commissariatTab === 'register' && (
+                  <RegisterTable
+                    deposits={deposits}
+                    query={registerQuery}
+                    onQueryChange={setRegisterQuery}
+                    onOpen={setOpenedDeposit}
+                    onHandOver={handOverDeposit}
+                    highlightId={lastDepositId}
+                  />
+                )}
 
-                {/* Rendu dynamique du Guichet de Validation selon le step courant */}
-                <div className="py-2">
-                  {commissariatStep === 'validation' ? (
-                    <div className="animate-fade-in">
-                      <AgentValidationPanel 
-                        demandes={demandes}
-                        setDemandes={setDemandes}
-                        onRestituted={(data) => {
-                          setDemoDocName(data.docName);
-                          setDemoDate(data.dateRestitution);
-                          setCommissariatStep('cloture');
-                        }}
-                      />
-                    </div>
+                {commissariatTab === 'depot' && (
+                  <DepotForm
+                    station={commissariatAgent.station}
+                    onGoToRegister={() => setCommissariatTab('register')}
+                    onDepositSuccess={(deposit) => {
+                      const record: DepositRecord = {
+                        ...deposit,
+                        id: `dep-${Date.now()}`,
+                        depositedAt: new Date().toISOString(),
+                        agent: commissariatAgent.name,
+                        status: 'en_garde',
+                      };
+                      setDeposits((prev) => [record, ...prev]);
+                      setLastDepositId(record.id);
+                      setRegisterQuery('');
+
+                      handleUpdateDemande({
+                        isDeposited: true,
+                        commissariatName: commissariatAgent.station,
+                        commissariatAddress: "Boulevard Latrille, face au supermarché Sococé, Abidjan",
+                        depositCode: deposit.code,
+                        retrievalCode: deposit.code,
+                        inventeurCode: deposit.code,
+                        perdantCode: deposit.code,
+                        depositedAtDate: new Date().toLocaleDateString('fr-FR'),
+                        depositedAtTime: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace('h', ':'),
+                        depositedAtDay: "Aujourd'hui",
+                        depositDeadlineDate: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toLocaleDateString('fr-FR'),
+                        depositDeadlineDay: 'Sous 48h'
+                      });
+                      setDemoCode(deposit.code);
+                      setDemoDocName(deposit.docType);
+                      setDemoOwnerName(deposit.ownerName);
+                    }}
+                  />
+                )}
+
+                {commissariatTab === 'workflow' && (
+                  commissariatStep === 'validation' ? (
+                    <AgentValidationPanel
+                      prefillCode={guichetPrefill}
+                      demandes={demandes}
+                      setDemandes={setDemandes}
+                      onRestituted={(data) => {
+                        setDeposits((prev) =>
+                          prev.map((d) =>
+                            d.code.toUpperCase() === data.code
+                              ? { ...d, status: 'restituee', retrievedAt: new Date().toISOString() }
+                              : d
+                          )
+                        );
+                        setGuichetPrefill('');
+                        setDemoDocName(data.docName);
+                        setDemoDate(data.dateRestitution);
+                        setCommissariatStep('cloture');
+                      }}
+                    />
                   ) : (
-                    <div className="animate-fade-in">
-                      <RestitutionConfirmation 
-                        docName={demoDocName}
-                        dateRestitution={demoDate || new Date().toLocaleString('fr-FR')}
-                        onClose={() => {
-                          setCommissariatStep('validation');
-                        }}
-                      />
-                    </div>
-                  )}
-                </div>
-              </div>
+                    <RestitutionConfirmation
+                      docName={demoDocName}
+                      dateRestitution={demoDate || new Date().toLocaleString('fr-FR')}
+                      onClose={() => {
+                        setCommissariatStep('validation');
+                        setCommissariatTab('register');
+                      }}
+                    />
+                  )
+                )}
+              </CommissariatShell>
             )}
-          </>
-        )}
+
+            <AnimatePresence>
+              {openedDeposit && (
+                <DepositDetail deposit={openedDeposit} onClose={() => setOpenedDeposit(null)} onHandOver={handOverDeposit} />
+              )}
+            </AnimatePresence>
           </div>
         )}
-
 
       </main>
 
-      {/* Footer bar */}
-      <footer className="bg-slate-900 text-slate-400 py-12 border-t border-slate-800" id="main-footer">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            <div className="space-y-4">
-              <div className="flex items-center gap-2.5">
-                <div className="flex items-center justify-center w-8 h-8 bg-indigo-600 rounded-lg text-white">
-                  <span className="text-xs font-black tracking-tight select-none">KL</span>
-                </div>
-                <span className="text-lg font-black text-white tracking-tight">KLATA<span className="text-[#E05C1A]">.</span></span>
-              </div>
-              <p className="text-xs leading-relaxed text-slate-400">
-                La plateforme citoyenne et tiers de confiance de référence pour la restitution sécurisée de pièces d'identité et documents égarés.
+      {/* Footer bar (masqué dans l'espace commissariat) */}
+      {!isStandalonePage && (
+      <footer className="bg-indigo-900 text-indigo-100/70" id="main-footer">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-10">
+            <div className="md:col-span-5 space-y-4">
+              <Logo tone="dark" />
+              <p className="text-sm leading-relaxed max-w-sm">
+                Le tiers de confiance pour restituer en sécurité les pièces d'identité et documents égarés en Côte d'Ivoire.
               </p>
             </div>
-            
-            <div>
-              <h4 className="text-xs font-bold text-white uppercase tracking-wider mb-4">Légal & Sécurité</h4>
-              <ul className="space-y-2 text-xs">
-                <li>
-                  <button 
-                    onClick={() => {
-                      setTermsInitialTab('privacy');
-                      setIsTermsOpen(true);
-                    }}
-                    className="hover:text-white transition-colors cursor-pointer text-left"
-                    id="footer-link-privacy"
-                  >
-                    Charte Protection APDP-CI
-                  </button>
-                </li>
-                <li>
-                  <button 
-                    onClick={() => {
-                      setTermsInitialTab('cgu');
-                      setIsTermsOpen(true);
-                    }}
-                    className="hover:text-white transition-colors cursor-pointer text-left"
-                    id="footer-link-cgu"
-                  >
-                    Conditions Générales (CGU)
-                  </button>
-                </li>
-                <li>
-                  <button 
-                    onClick={() => {
-                      setTermsInitialTab('antifraud');
-                      setIsTermsOpen(true);
-                    }}
-                    className="hover:text-white transition-colors cursor-pointer text-left"
-                    id="footer-link-antifraud"
-                  >
-                    Politique Anti-Fraude (Art. 385)
-                  </button>
-                </li>
+
+            <div className="md:col-span-4">
+              <h2 className="text-sm font-semibold text-white mb-4">Légal & sécurité</h2>
+              <ul className="space-y-1 text-sm">
+                {([
+                  ['privacy', 'Charte de protection APDP-CI', 'footer-link-privacy'],
+                  ['cgu', "Conditions générales d'utilisation", 'footer-link-cgu'],
+                  ['antifraud', 'Politique anti-fraude (Art. 385)', 'footer-link-antifraud'],
+                ] as const).map(([tab, label, id]) => (
+                  <li key={tab}>
+                    <button
+                      onClick={() => openLegalPage(tab)}
+                      className="min-h-9 hover:text-white transition-colors cursor-pointer text-left"
+                      id={id}
+                    >
+                      {label}
+                    </button>
+                  </li>
+                ))}
               </ul>
             </div>
 
-            <div>
-              <h4 className="text-xs font-bold text-white uppercase tracking-wider mb-4">Projet KLATA</h4>
-              <p className="text-xs text-slate-500 mb-4">
-                Développé avec soin pour garantir l'intérêt citoyen, la civilité et la protection des données de nos utilisateurs.
-              </p>
-              <div className="border-t border-slate-800/60 pt-3">
-                <span className="text-[10px] font-black uppercase tracking-wider text-indigo-400 block mb-1">Administration</span>
-                <button
-                  onClick={() => {
-                    setActiveSection('commissariat');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className="text-xs text-slate-300 hover:text-indigo-300 font-bold transition-all cursor-pointer"
-                >
-                  Espace Commissariat
-                </button>
-              </div>
-              <p className="text-[10px] text-slate-600 mt-4">
-                © 2026 KLATA Inc. Tous droits réservés.
-              </p>
+            <div className="md:col-span-3">
+              <h2 className="text-sm font-semibold text-white mb-4">Administration</h2>
+              <button
+                onClick={() => {
+                  setActiveSection('commissariat');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="min-h-9 text-sm hover:text-white transition-colors cursor-pointer"
+              >
+                Espace Commissariat
+              </button>
             </div>
           </div>
+
+          <p className="mt-12 pt-6 border-t border-white/10 text-xs text-indigo-100/50">
+            © 2026 KLATA. Tous droits réservés.
+          </p>
         </div>
       </footer>
+      )}
 
       {/* OTP Authentication Modal popup */}
       <OTPAuthModal
@@ -737,20 +693,8 @@ export default function App() {
         defaultRole={otpDefaultRole}
       />
 
-      {/* Conditions Générales d'Utilisation (CGU) & Légal Modal */}
-      <TermsOfServiceModal
-        isOpen={isTermsOpen}
-        onClose={() => setIsTermsOpen(false)}
-        initialTab={termsInitialTab}
-      />
-
       {/* Bannière de Consentement d'accueil (CGU) */}
-      <TermsConsentBanner
-        onOpenFullTerms={(tab) => {
-          if (tab) setTermsInitialTab(tab);
-          setIsTermsOpen(true);
-        }}
-      />
+      {activeSection !== 'legal' && <TermsConsentBanner onOpenFullTerms={openLegalPage} />}
 
     </div>
   );

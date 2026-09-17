@@ -158,7 +158,7 @@ export const INITIAL_TESTIMONIALS = [
     name: 'Awa Coulibaly',
     role: 'INVENTEUR' as const,
     documentName: "Carte Nationale d'Identité (CNI)",
-    content: "J'ai trouvé une CNI par terre au marché d'Adjamé. En la déclarant sur Klata, le propriétaire m'a récompensé de 3 000 FCFA. J'ai déposé le document au commissariat et j'ai reçu mes fonds instantanément sur Wave.",
+    content: "J'ai trouvé une CNI par terre au marché d'Adjamé. En la déclarant sur Klata, le propriétaire m'a récompensé de 4 500 FCFA. J'ai déposé le document au commissariat et j'ai reçu mes fonds instantanément sur Wave.",
     rating: 5,
     date: '15/07/2026',
     avatarUrl: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Awa'

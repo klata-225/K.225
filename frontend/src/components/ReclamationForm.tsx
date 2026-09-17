@@ -12,6 +12,7 @@ import {
   ArrowRight,
   Info
 } from 'lucide-react';
+import { LogoMark } from './ui/Logo';
 
 // Interface pour les données retournées par l'API
 interface CommissariatData {
@@ -136,6 +137,7 @@ export default function ReclamationForm({ onReclamationValidated }: ReclamationF
             Entrez le code de dépôt communiqué par l'inventeur pour localiser votre document.
           </p>
         </div>
+        <LogoMark className="w-9 h-9 shrink-0 ml-4" primary="#FFFFFF" accent="#EE7D4A" title="KLATA" />
       </div>
 
       <div className="p-6">

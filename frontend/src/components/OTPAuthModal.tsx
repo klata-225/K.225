@@ -1,7 +1,11 @@
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { Phone, ShieldCheck, ArrowRight, X, Clock, RefreshCw, Upload, CreditCard, Camera, UserCheck, MapPin, Home, Building2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { ArrowLeft, ArrowRight, X, Check, Sparkles, AlertCircle, Smartphone, ShieldCheck, Gift } from 'lucide-react';
 import { User, Role } from '../types';
+import { POPULAR_CITIES } from '../data';
+import Button from './ui/Button';
+import { LogoMark } from './ui/Logo';
+import { Field, inputClass, PhotoSlot } from './declaration/formKit';
 
 interface OTPAuthModalProps {
   isOpen: boolean;
@@ -10,640 +14,613 @@ interface OTPAuthModalProps {
   defaultRole: Role;
 }
 
+type Mode = 'login' | 'register';
+type Errors = Record<string, string>;
+
+const REGISTER_STEPS = [
+  { label: 'Identité', title: 'Comment vous appelez-vous ?', hint: 'Comme sur votre pièce d’identité.' },
+  { label: 'Contact', title: 'Où vous joindre ?', hint: 'Votre numéro sert à vous identifier et à recevoir la récompense.' },
+  { label: 'Vérification', title: 'Votre pièce d’identité', hint: 'Elle reste privée, jamais publiée.' },
+];
+
+const ROLE_PITCH: Record<string, { badge: string; lines: { icon: React.ElementType; text: string }[] }> = {
+  INVENTEUR: {
+    badge: 'Espace inventeur',
+    lines: [
+      { icon: Gift, text: 'Recevez la récompense par Mobile Money.' },
+      { icon: ShieldCheck, text: 'Aucune rencontre : tout passe par le commissariat.' },
+    ],
+  },
+  PERDANT: {
+    badge: 'Espace propriétaire',
+    lines: [
+      { icon: Smartphone, text: 'Suivez vos pièces déclarées en temps réel.' },
+      { icon: ShieldCheck, text: 'Votre récompense reste bloquée jusqu’à la remise.' },
+    ],
+  },
+};
+
 export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultRole }: OTPAuthModalProps) {
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<Mode>('login');
+  const [step, setStep] = useState(0); // étapes d'inscription
+  const [onOtp, setOnOtp] = useState(false);
+
   const [phoneNumber, setPhoneNumber] = useState('');
-  
-  // Registration fields
-  const [lastName, setLastName] = useState('');
   const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [city, setCity] = useState('Abidjan');
   const [address, setAddress] = useState('');
   const [rectoPhoto, setRectoPhoto] = useState<string | null>(null);
   const [versoPhoto, setVersoPhoto] = useState<string | null>(null);
 
-  const [step, setStep] = useState<'phone' | 'otp'>('phone');
   const [otpCode, setOtpCode] = useState(['', '', '', '', '', '']);
-  const [timer, setTimer] = useState(300); // 5 minutes (300s)
+  const [timer, setTimer] = useState(300);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState('');
-  const [infoMessage, setInfoMessage] = useState('');
+  const [errors, setErrors] = useState<Errors>({});
+  const [notice, setNotice] = useState('');
+
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const pitch = ROLE_PITCH[defaultRole] ?? ROLE_PITCH.PERDANT;
 
   useEffect(() => {
-    let interval: NodeJS.Timeout;
-    if (step === 'otp' && timer > 0) {
-      interval = setInterval(() => {
-        setTimer((prev) => prev - 1);
-      }, 1000);
-    }
+    if (!onOtp || timer <= 0) return;
+    const interval = setInterval(() => setTimer(t => t - 1), 1000);
     return () => clearInterval(interval);
-  }, [step, timer]);
+  }, [onOtp, timer]);
 
-  // Reset all states when modal is closed to prevent retaining previous session's details
+  // Remise à zéro à la fermeture
   useEffect(() => {
-    if (!isOpen) {
-      setPhoneNumber('');
-      setLastName('');
-      setFirstName('');
-      setCity('Abidjan');
-      setAddress('');
-      setRectoPhoto(null);
-      setVersoPhoto(null);
-      setStep('phone');
-      setOtpCode(['', '', '', '', '', '']);
-      setTimer(300);
-      setIsSubmitting(false);
-      setError('');
-      setInfoMessage('');
-      setAuthMode('login');
-    }
+    if (isOpen) return;
+    setMode('login');
+    setStep(0);
+    setOnOtp(false);
+    setPhoneNumber('');
+    setFirstName('');
+    setLastName('');
+    setCity('Abidjan');
+    setAddress('');
+    setRectoPhoto(null);
+    setVersoPhoto(null);
+    setOtpCode(['', '', '', '', '', '']);
+    setTimer(300);
+    setIsSubmitting(false);
+    setErrors({});
+    setNotice('');
   }, [isOpen]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    if (isOpen) window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
-  const handleRectoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setRectoPhoto(reader.result as string);
-        setError('');
-      };
-      reader.readAsDataURL(file);
+  const clear = (key: string) =>
+    setErrors(prev => {
+      if (!prev[key]) return prev;
+      const { [key]: _removed, ...rest } = prev;
+      return rest;
+    });
+
+  const focusHeading = () => requestAnimationFrame(() => headingRef.current?.focus({ preventScroll: true }));
+
+  const validate = (): Errors => {
+    const e: Errors = {};
+    if (mode === 'login') {
+      if (phoneNumber.replace(/\D/g, '').length < 8) e.phone = 'Numéro incomplet.';
+      return e;
     }
+    if (step === 0) {
+      if (!firstName.trim()) e.firstName = 'Indiquez votre prénom.';
+      if (!lastName.trim()) e.lastName = 'Indiquez votre nom.';
+    }
+    if (step === 1) {
+      if (phoneNumber.replace(/\D/g, '').length < 8) e.phone = 'Numéro incomplet.';
+      if (!address.trim()) e.address = 'Indiquez votre quartier ou adresse.';
+    }
+    if (step === 2) {
+      if (!rectoPhoto) e.recto = 'Ajoutez le recto.';
+      if (!versoPhoto) e.verso = 'Ajoutez le verso.';
+    }
+    return e;
   };
 
-  const handleVersoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setVersoPhoto(reader.result as string);
-        setError('');
-      };
-      reader.readAsDataURL(file);
-    }
-  };
-
-  const handleGenerateDemoID = () => {
-    setRectoPhoto('https://images.unsplash.com/photo-1554774853-aae0a22c8aa4?w=400&auto=format&fit=crop&q=60');
-    setVersoPhoto('https://images.unsplash.com/photo-1517486808906-6ca8b3f04846?w=400&auto=format&fit=crop&q=60');
-    setInfoMessage('Photos de pièce d\'identité (Recto & Verso) de démonstration générées !');
-    setTimeout(() => setInfoMessage(''), 3000);
-  };
-
-  const handleSendOTP = (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    setInfoMessage('');
-
-    if (!phoneNumber || phoneNumber.length < 8) {
-      setError('Veuillez entrer un numéro de téléphone valide.');
-      return;
-    }
-
-    if (authMode === 'register') {
-      if (!lastName.trim()) {
-        setError('Veuillez renseigner votre nom de famille.');
-        return;
-      }
-      if (!firstName.trim()) {
-        setError('Veuillez renseigner votre prénom.');
-        return;
-      }
-      if (!address.trim()) {
-        setError('Veuillez renseigner votre adresse de résidence.');
-        return;
-      }
-      if (!rectoPhoto || !versoPhoto) {
-        setError('Veuillez fournir le recto et le verso de votre pièce d\'identité.');
-        return;
-      }
-    }
-
+  const sendOtp = () => {
     setIsSubmitting(true);
-
     setTimeout(() => {
       setIsSubmitting(false);
-      setStep('otp');
+      setOnOtp(true);
       setTimer(300);
-      setInfoMessage('SMS envoyé ! Utilisez le code de démonstration : 123456');
-    }, 1000);
+      setNotice('SMS envoyé. Code de démonstration : 123456');
+      focusHeading();
+      setTimeout(() => document.getElementById('otp-0')?.focus(), 300);
+    }, 800);
   };
 
-  const handleOtpChange = (index: number, value: string) => {
-    if (isNaN(Number(value))) return;
-    const newOtp = [...otpCode];
-    newOtp[index] = value;
-    setOtpCode(newOtp);
-
-    // Auto-focus next input
-    if (value && index < 5) {
-      const nextInput = document.getElementById(`otp-${index + 1}`);
-      nextInput?.focus();
-    }
-  };
-
-  const handleOtpKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Backspace' && !otpCode[index] && index > 0) {
-      const prevInput = document.getElementById(`otp-${index - 1}`);
-      prevInput?.focus();
-    }
-  };
-
-  const handleVerifyOTP = (e: React.FormEvent) => {
+  const handleNext = (e: React.FormEvent) => {
     e.preventDefault();
-    const enteredCode = otpCode.join('');
-    if (enteredCode.length < 6) {
-      setError('Veuillez saisir le code à 6 chiffres.');
+    const found = validate();
+    if (Object.keys(found).length > 0) {
+      setErrors(found);
+      const first = Object.keys(found)[0];
+      document.getElementById(first === 'phone' ? 'auth-phone' : `auth-${first}`)?.focus();
+      return;
+    }
+    setErrors({});
+    if (mode === 'login' || step === REGISTER_STEPS.length - 1) {
+      sendOtp();
+      return;
+    }
+    setStep(s => s + 1);
+    focusHeading();
+  };
+
+  const setOtpDigit = (index: number, value: string) => {
+    if (value && isNaN(Number(value))) return;
+    const next = [...otpCode];
+    next[index] = value.slice(-1);
+    setOtpCode(next);
+    clear('otp');
+    if (value && index < 5) document.getElementById(`otp-${index + 1}`)?.focus();
+  };
+
+  const verifyOtp = (e: React.FormEvent) => {
+    e.preventDefault();
+    const code = otpCode.join('');
+    if (code.length < 6) {
+      setErrors({ otp: 'Saisissez les 6 chiffres.' });
       return;
     }
 
     setIsSubmitting(true);
-    setError('');
-
     setTimeout(() => {
       setIsSubmitting(false);
-      if (enteredCode === '123456' || enteredCode === '000000' || enteredCode.startsWith('123')) {
-        const finalFullName = authMode === 'register' 
-          ? `${firstName.trim()} ${lastName.trim()}`
-          : 'Yao Kouassi Stéphane'; // Default placeholder name for easy demo logins
-          
-        const mockUser: User = {
+      if (code === '123456' || code === '000000' || code.startsWith('123')) {
+        const fullName = mode === 'register' ? `${firstName.trim()} ${lastName.trim()}` : 'Yao Kouassi Stéphane';
+        onLoginSuccess({
           id: `user-${Date.now()}`,
           phone: phoneNumber,
           role: defaultRole,
-          fullName: finalFullName,
-          city: city,
+          fullName,
+          city,
           isVerified: true,
-          avatarUrl: `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(finalFullName)}`
-        };
-        onLoginSuccess(mockUser);
+          avatarUrl: `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(fullName)}`,
+        });
         onClose();
       } else {
-        setError('Code OTP incorrect ou expiré. Essayez avec le code "123456".');
+        setErrors({ otp: 'Code incorrect. Essayez 123456.' });
       }
-    }, 1200);
+    }, 1000);
   };
 
-  const formatTime = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
+  const loginAsDemo = (user: User) => {
+    onLoginSuccess(user);
+    onClose();
   };
 
-  const handleResend = () => {
-    setTimer(300);
-    setInfoMessage('Un nouveau code OTP a été simulé sur votre téléphone. Saisissez "123456".');
+  const formatTime = (seconds: number) => `${Math.floor(seconds / 60)}:${(seconds % 60).toString().padStart(2, '0')}`;
+
+  const goBack = () => {
+    setErrors({});
+    if (onOtp) {
+      setOnOtp(false);
+      return;
+    }
+    if (mode === 'register' && step > 0) setStep(s => s - 1);
   };
+
+  const canGoBack = onOtp || (mode === 'register' && step > 0);
+  const currentStep = REGISTER_STEPS[step];
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/65 backdrop-blur-sm flex justify-center items-start sm:items-center p-4">
+    <div
+      className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
+      onClick={onClose}
+      id="otp-auth-modal"
+    >
       <motion.div
-        initial={{ opacity: 0, scale: 0.95, y: 15 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95, y: 15 }}
-        className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-100 flex flex-col max-h-[90vh] overflow-y-auto my-auto"
-        id="otp-auth-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="auth-heading"
+        initial={{ opacity: 0, y: 32 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: 32 }}
+        transition={{ type: 'spring', stiffness: 320, damping: 32 }}
+        onClick={e => e.stopPropagation()}
+        className="w-full sm:max-w-md max-h-[92vh] flex flex-col bg-white rounded-t-3xl sm:rounded-3xl overflow-hidden"
       >
-        {/* Header (fixed) */}
-        <div className="p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50 shrink-0">
-          <div className="flex items-center gap-2">
-            <div className="p-2 bg-indigo-600 text-white rounded-lg">
-              <ShieldCheck className="w-5 h-5" id="otp-icon" />
-            </div>
-            <div>
-              <h3 className="font-bold text-slate-800">
-                Authentification Sécurisée
-              </h3>
-              <p className="text-xs text-slate-500">
-                {step === 'phone' ? (authMode === 'login' ? 'Connectez-vous à votre espace' : 'Inscrivez-vous en 1 minute') : 'Validation du numéro'}
-              </p>
-            </div>
-          </div>
+        {/* En-tête */}
+        <div className="relative shrink-0 px-6 pt-6 pb-5 bg-indigo-900 text-white">
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:bg-slate-200 rounded-lg transition-colors"
+            className="absolute top-4 right-4 p-2 text-indigo-100/70 hover:text-white rounded-lg cursor-pointer"
+            aria-label="Fermer"
             id="close-otp-modal"
           >
             <X className="w-5 h-5" />
           </button>
+
+          <div className="flex items-center gap-2.5">
+            <LogoMark className="w-9 h-9 shrink-0" primary="#FFFFFF" accent="#EE7D4A" title="KLATA" />
+            <span className="text-xs font-semibold text-accent-300 uppercase tracking-wider">{pitch.badge}</span>
+          </div>
+
+          <h2 id="auth-heading" ref={headingRef} tabIndex={-1} className="mt-3 font-display text-2xl font-semibold outline-none">
+            {onOtp ? 'Entrez votre code' : mode === 'login' ? 'Bon retour parmi nous' : 'Créez votre compte'}
+          </h2>
+          <p className="mt-1 text-sm text-indigo-100/75">
+            {onOtp ? `Code envoyé au ${phoneNumber}` : mode === 'login' ? 'Un code par SMS, sans mot de passe.' : 'Deux minutes suffisent.'}
+          </p>
+
+          {!onOtp && mode === 'login' && (
+            <ul className="mt-4 space-y-1.5">
+              {pitch.lines.map(({ icon: Icon, text }) => (
+                <li key={text} className="flex items-center gap-2 text-sm text-indigo-100/80">
+                  <Icon className="w-4 h-4 text-accent-300 shrink-0" aria-hidden="true" />
+                  {text}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {!onOtp && mode === 'register' && (
+            <ol className="mt-4 grid grid-cols-3 gap-2" aria-label="Progression">
+              {REGISTER_STEPS.map((s, i) => (
+                <li key={s.label} aria-current={i === step ? 'step' : undefined}>
+                  <span className={`block h-1.5 rounded-full ${i <= step ? 'bg-accent-500' : 'bg-white/20'}`} />
+                  <span className={`mt-1.5 block text-xs ${i === step ? 'text-white' : 'text-indigo-100/50'}`}>{s.label}</span>
+                </li>
+              ))}
+            </ol>
+          )}
         </div>
 
-        {/* Scrollable Form Body */}
-        <div className="overflow-y-auto p-6 flex-1">
-          {error && (
-            <div className="mb-4 p-3 bg-rose-50 text-rose-700 text-xs font-medium rounded-xl border border-rose-100" id="otp-error">
-              {error}
-            </div>
-          )}
-
-          {infoMessage && (
-            <div className="mb-4 p-3 bg-emerald-50 text-emerald-700 text-xs font-medium rounded-xl border border-emerald-100" id="otp-info">
-              {infoMessage}
-            </div>
-          )}
-
-          {/* Mode Tabs (Only visible when entering details) */}
-          {step === 'phone' && (
-            <div className="flex bg-slate-100 p-1 rounded-xl mb-6">
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode('login');
-                  setError('');
-                  setInfoMessage('');
-                }}
-                className={`flex-1 py-2 text-center text-xs font-bold rounded-lg transition-all ${
-                  authMode === 'login'
-                    ? 'bg-white text-indigo-600 shadow-sm'
-                    : 'text-slate-500 hover:text-slate-700'
-                }`}
-                id="tab-auth-login"
-              >
-                Connexion
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode('register');
-                  setError('');
-                  setInfoMessage('');
-                }}
-                className={`flex-1 py-2 text-center text-xs font-bold rounded-lg transition-all ${
-                  authMode === 'register'
-                    ? 'bg-white text-indigo-600 shadow-sm'
-                    : 'text-slate-500 hover:text-slate-700'
-                }`}
-                id="tab-auth-register"
-              >
-                Inscription
-              </button>
-            </div>
+        {/* Contenu */}
+        <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5">
+          {notice && (
+            <p className="mb-4 flex items-start gap-2.5 p-3 bg-indigo-50 text-indigo-900 rounded-xl text-sm">
+              <Sparkles className="w-4 h-4 shrink-0 mt-0.5 text-indigo-500" aria-hidden="true" />
+              {notice}
+            </p>
           )}
 
           <AnimatePresence mode="wait">
-            {step === 'phone' ? (
-              <motion.form
-                key="phone-step"
-                initial={{ opacity: 0, x: -10 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: 10 }}
-                onSubmit={handleSendOTP}
-                className="space-y-4"
-              >
-                {/* LOGIN FIELDS */}
-                {authMode === 'login' && (
-                  <div className="space-y-4">
-                    <div className="p-4 bg-slate-50 border border-slate-100 rounded-xl text-center space-y-2 mb-2">
-                      <p className="text-xs text-slate-500 leading-relaxed">
-                        Entrez votre numéro de téléphone pour recevoir un code d'authentification instantané.
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {/* REGISTER FIELDS */}
-                {authMode === 'register' && (
-                  <div className="space-y-4 animate-fade-in">
-                    {/* Nom & Prénom */}
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
-                          Prénom
-                        </label>
+            <motion.div
+              key={onOtp ? 'otp' : `${mode}-${step}`}
+              initial={{ opacity: 0, x: 12 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -12 }}
+              transition={{ duration: 0.18 }}
+            >
+              {onOtp ? (
+                <form onSubmit={verifyOtp} noValidate id="auth-form">
+                  <fieldset>
+                    <legend className="text-sm text-slate-600 mb-3">Les 6 chiffres reçus par SMS.</legend>
+                    <div className="flex justify-between gap-2" id="otp-inputs-container">
+                      {otpCode.map((digit, i) => (
                         <input
-                          type="text"
-                          required
-                          value={firstName}
-                          onChange={(e) => setFirstName(e.target.value)}
-                          placeholder="ex: Mamadou"
-                          className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all text-xs text-slate-800 outline-none font-medium"
-                          id="register-firstname"
+                          key={i}
+                          id={`otp-${i}`}
+                          inputMode="numeric"
+                          maxLength={1}
+                          value={digit}
+                          aria-label={`Chiffre ${i + 1}`}
+                          onChange={e => setOtpDigit(i, e.target.value)}
+                          onKeyDown={e => {
+                            if (e.key === 'Backspace' && !otpCode[i] && i > 0) document.getElementById(`otp-${i - 1}`)?.focus();
+                          }}
+                          className={`w-12 h-14 text-center font-mono text-2xl font-semibold rounded-xl border bg-white outline-none transition-all focus:ring-4 ${
+                            errors.otp ? 'border-rose-400 focus:ring-rose-100' : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-100'
+                          }`}
                         />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
-                          Nom de famille
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          value={lastName}
-                          onChange={(e) => setLastName(e.target.value)}
-                          placeholder="ex: Diallo"
-                          className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all text-xs text-slate-800 outline-none font-medium"
-                          id="register-lastname"
-                        />
-                      </div>
+                      ))}
                     </div>
+                  </fieldset>
 
-                    {/* Ville & Adresse */}
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
-                          Ville
-                        </label>
-                        <select
-                          value={city}
-                          onChange={(e) => setCity(e.target.value)}
-                          className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all text-xs text-slate-700 outline-none font-medium"
-                          id="register-city"
-                        >
-                          <option value="Abidjan">Abidjan</option>
-                          <option value="Yamoussoukro">Yamoussoukro</option>
-                          <option value="Bouaké">Bouaké</option>
-                          <option value="San-Pédro">San-Pédro</option>
-                          <option value="Korhogo">Korhogo</option>
-                          <option value="Daloa">Daloa</option>
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
-                          Adresse
-                        </label>
-                        <div className="relative">
-                          <div className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
-                            <Home className="w-3.5 h-3.5" />
-                          </div>
+                  {errors.otp && (
+                    <p className="mt-3 flex items-center gap-2 text-sm text-rose-700" role="alert">
+                      <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      {errors.otp}
+                    </p>
+                  )}
+
+                  <p className="mt-4 text-sm text-slate-600">
+                    {timer > 0 ? (
+                      <>Code valable {formatTime(timer)}</>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTimer(300);
+                          setNotice('Nouveau code envoyé. Saisissez 123456.');
+                        }}
+                        className="font-semibold text-indigo-600 hover:text-indigo-800 cursor-pointer"
+                      >
+                        Renvoyer le code
+                      </button>
+                    )}
+                  </p>
+                </form>
+              ) : mode === 'login' ? (
+                <form onSubmit={handleNext} noValidate id="auth-form">
+                  <Field id="auth-phone" label="Numéro de téléphone" required error={errors.phone}>
+                    <input
+                      id="auth-phone"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      value={phoneNumber}
+                      onChange={e => {
+                        setPhoneNumber(e.target.value);
+                        clear('phone');
+                      }}
+                      placeholder="07 01 02 03 04"
+                      className={`${inputClass(!!errors.phone)} font-mono text-lg`}
+                    />
+                  </Field>
+                </form>
+              ) : (
+                <form onSubmit={handleNext} noValidate id="auth-form">
+                  <h3 className="text-lg font-semibold text-slate-900">{currentStep.title}</h3>
+                  <p className="mt-1 text-sm text-slate-600">{currentStep.hint}</p>
+
+                  <div className="mt-5 space-y-4">
+                    {step === 0 && (
+                      <>
+                        <Field id="auth-firstName" label="Prénom" required error={errors.firstName}>
                           <input
-                            type="text"
-                            required
+                            id="auth-firstName"
+                            value={firstName}
+                            autoComplete="given-name"
+                            onChange={e => {
+                              setFirstName(e.target.value);
+                              clear('firstName');
+                            }}
+                            placeholder="Kouamé"
+                            className={inputClass(!!errors.firstName)}
+                          />
+                        </Field>
+                        <Field id="auth-lastName" label="Nom" required error={errors.lastName}>
+                          <input
+                            id="auth-lastName"
+                            value={lastName}
+                            autoComplete="family-name"
+                            onChange={e => {
+                              setLastName(e.target.value);
+                              clear('lastName');
+                            }}
+                            placeholder="Konan Yao"
+                            className={inputClass(!!errors.lastName)}
+                          />
+                        </Field>
+                      </>
+                    )}
+
+                    {step === 1 && (
+                      <>
+                        <Field id="auth-phone" label="Numéro de téléphone" required error={errors.phone}>
+                          <input
+                            id="auth-phone"
+                            type="tel"
+                            inputMode="tel"
+                            autoComplete="tel"
+                            value={phoneNumber}
+                            onChange={e => {
+                              setPhoneNumber(e.target.value);
+                              clear('phone');
+                            }}
+                            placeholder="07 01 02 03 04"
+                            className={`${inputClass(!!errors.phone)} font-mono text-lg`}
+                          />
+                        </Field>
+
+                        <Field id="auth-city" label="Ville" required>
+                          <select id="auth-city" value={city} onChange={e => setCity(e.target.value)} className={inputClass()}>
+                            {[...new Set(POPULAR_CITIES)].map(c => (
+                              <option key={c} value={c}>
+                                {c}
+                              </option>
+                            ))}
+                          </select>
+                        </Field>
+
+                        <Field id="auth-address" label="Quartier ou adresse" required error={errors.address}>
+                          <input
+                            id="auth-address"
                             value={address}
-                            onChange={(e) => setAddress(e.target.value)}
-                            placeholder="Quartier, Rue..."
-                            className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all text-xs text-slate-800 outline-none font-medium"
-                            id="register-address"
+                            onChange={e => {
+                              setAddress(e.target.value);
+                              clear('address');
+                            }}
+                            placeholder="Cocody, Riviera 3"
+                            className={inputClass(!!errors.address)}
+                          />
+                        </Field>
+                      </>
+                    )}
+
+                    {step === 2 && (
+                      <>
+                        <div className="grid grid-cols-2 gap-3">
+                          <PhotoSlot
+                            id="upload-recto-file"
+                            label="Recto"
+                            preview={rectoPhoto}
+                            error={errors.recto}
+                            onChange={url => {
+                              setRectoPhoto(url);
+                              clear('recto');
+                            }}
+                          />
+                          <PhotoSlot
+                            id="upload-verso-file"
+                            label="Verso"
+                            preview={versoPhoto}
+                            error={errors.verso}
+                            onChange={url => {
+                              setVersoPhoto(url);
+                              clear('verso');
+                            }}
                           />
                         </div>
-                      </div>
-                    </div>
-
-                    {/* Identité Recto / Verso */}
-                    <div className="space-y-2">
-                      <div className="flex justify-between items-center">
-                        <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                          Pièce d'identité officielle
-                        </label>
+                        <p className="text-xs text-slate-500">Photo nette, à plat. Vos numéros ne sont jamais affichés publiquement.</p>
                         <button
                           type="button"
-                          onClick={handleGenerateDemoID}
-                          className="text-[10px] font-bold text-indigo-600 hover:underline cursor-pointer"
+                          onClick={() => {
+                            setRectoPhoto('https://images.unsplash.com/photo-1554774853-aae0a22c8aa4?w=400&auto=format&fit=crop&q=60');
+                            setVersoPhoto('https://images.unsplash.com/photo-1517486808906-6ca8b3f04846?w=400&auto=format&fit=crop&q=60');
+                            setErrors({});
+                            setNotice('Photos de démonstration ajoutées.');
+                          }}
+                          className="min-h-11 text-sm font-medium text-indigo-600 hover:text-indigo-800 cursor-pointer"
                         >
-                          Simuler pièces démo
+                          Utiliser des photos de démonstration
                         </button>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-3">
-                        {/* Recto Upload */}
-                        <div className="relative group">
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={handleRectoChange}
-                            className="hidden"
-                            id="upload-recto-file"
-                          />
-                          <label
-                            htmlFor="upload-recto-file"
-                            className={`flex flex-col items-center justify-center p-3 h-24 border-2 border-dashed rounded-xl cursor-pointer transition-all ${
-                              rectoPhoto 
-                                ? 'border-emerald-400 bg-emerald-50/20' 
-                                : 'border-slate-200 hover:border-indigo-400 bg-slate-50/50 hover:bg-slate-50'
-                            }`}
-                          >
-                            {rectoPhoto ? (
-                              <div className="text-center">
-                                <img
-                                  src={rectoPhoto}
-                                  alt="ID Recto"
-                                  className="w-full h-16 object-cover rounded"
-                                  referrerPolicy="no-referrer"
-                                />
-                                <span className="text-[9px] text-emerald-600 font-bold block mt-1">Recto Chargé</span>
-                              </div>
-                            ) : (
-                              <div className="text-center space-y-1">
-                                <Camera className="w-5 h-5 mx-auto text-slate-400 group-hover:text-indigo-500" />
-                                <span className="text-[10px] font-bold text-slate-600 block">Recto (Face)</span>
-                                <span className="text-[8px] text-slate-400 block">Cliquez pour ajouter</span>
-                              </div>
-                            )}
-                          </label>
-                        </div>
-
-                        {/* Verso Upload */}
-                        <div className="relative group">
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={handleVersoChange}
-                            className="hidden"
-                            id="upload-verso-file"
-                          />
-                          <label
-                            htmlFor="upload-verso-file"
-                            className={`flex flex-col items-center justify-center p-3 h-24 border-2 border-dashed rounded-xl cursor-pointer transition-all ${
-                              versoPhoto 
-                                ? 'border-emerald-400 bg-emerald-50/20' 
-                                : 'border-slate-200 hover:border-indigo-400 bg-slate-50/50 hover:bg-slate-50'
-                            }`}
-                          >
-                            {versoPhoto ? (
-                              <div className="text-center">
-                                <img
-                                  src={versoPhoto}
-                                  alt="ID Verso"
-                                  className="w-full h-16 object-cover rounded"
-                                  referrerPolicy="no-referrer"
-                                />
-                                <span className="text-[9px] text-emerald-600 font-bold block mt-1">Verso Chargé</span>
-                              </div>
-                            ) : (
-                              <div className="text-center space-y-1">
-                                <Camera className="w-5 h-5 mx-auto text-slate-400 group-hover:text-indigo-500" />
-                                <span className="text-[10px] font-bold text-slate-600 block">Verso (Dos)</span>
-                                <span className="text-[8px] text-slate-400 block">Cliquez pour ajouter</span>
-                              </div>
-                            )}
-                          </label>
-                        </div>
-                      </div>
-                    </div>
+                      </>
+                    )}
                   </div>
-                )}
+                </form>
+              )}
+            </motion.div>
+          </AnimatePresence>
 
-                {/* COMMON PHONE FIELD */}
-                <div>
-                  <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
-                    Numéro de Téléphone
-                  </label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none text-slate-400">
-                      <Phone className="w-4 h-4" />
-                    </div>
-                    <input
-                      type="tel"
-                      required
-                      value={phoneNumber}
-                      onChange={(e) => setPhoneNumber(e.target.value)}
-                      placeholder="+225 07 01 02 03 04"
-                      className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all text-sm text-slate-800 outline-none font-mono font-medium"
-                      id="otp-phone-input"
-                    />
-                  </div>
-                  <p className="mt-1.5 text-[10px] text-slate-400">
-                    Sert d'identifiant unique pour sécuriser vos échanges et vous joindre.
-                  </p>
-                </div>
-
+          {/* Raccourcis de démonstration */}
+          {!onOtp && mode === 'login' && (
+            <div className="mt-6 pt-5 border-t border-slate-200">
+              <p className="text-xs font-semibold text-slate-500">Démonstration : entrer sans code</p>
+              <div className="mt-2 space-y-2">
                 <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="w-full flex items-center justify-center gap-2 px-5 py-3.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white font-semibold rounded-xl transition-all shadow-md shadow-indigo-200 cursor-pointer text-sm"
-                  id="submit-phone-btn"
+                  type="button"
+                  id="demo-inventeur-login-btn"
+                  onClick={() =>
+                    loginAsDemo({
+                      id: 'user-inventeur-demo',
+                      phone: '+225 01 02 03 04 05',
+                      role: 'INVENTEUR',
+                      fullName: 'Amadou Diallo',
+                      city: 'Abidjan',
+                      isVerified: true,
+                      avatarUrl: 'https://api.dicebear.com/7.x/bottts/svg?seed=AmadouDiallo',
+                    })
+                  }
+                  className="w-full flex items-center justify-between gap-3 p-3 min-h-14 rounded-xl border border-slate-200 text-left hover:border-emerald-300 hover:bg-emerald-50/40 transition-colors cursor-pointer"
                 >
-                  {isSubmitting ? 'Envoi en cours...' : 'Recevoir le code OTP'}
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-
-                <div className="relative flex py-3 items-center">
-                  <div className="flex-grow border-t border-slate-150"></div>
-                  <span className="flex-shrink mx-3 text-[10px] text-slate-400 font-extrabold uppercase tracking-wider">OU (DÉMO / TEST RAPIDE)</span>
-                  <div className="flex-grow border-t border-slate-150"></div>
-                </div>
-
-                <div className="space-y-2.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const demoUser: User = {
-                        id: 'user-inventeur-demo',
-                        phone: '+225 01 02 03 04 05',
-                        role: 'INVENTEUR',
-                        fullName: 'Amadou Diallo (Démo Inventeur)',
-                        city: 'Abidjan',
-                        isVerified: true,
-                        avatarUrl: 'https://api.dicebear.com/7.x/bottts/svg?seed=AmadouDiallo'
-                      };
-                      onLoginSuccess(demoUser);
-                      onClose();
-                    }}
-                    className="w-full py-3 px-4 bg-emerald-50 hover:bg-emerald-100/80 text-emerald-950 hover:text-emerald-900 border border-emerald-100 rounded-xl font-bold text-xs transition-all flex items-center justify-between cursor-pointer group"
-                    id="demo-inventeur-login-btn"
-                  >
-                    <div className="flex items-center gap-2.5 text-left">
-                      <div className="p-1.5 bg-emerald-600 text-white rounded-lg group-hover:scale-105 transition-transform shrink-0">
-                        <UserCheck className="w-3.5 h-3.5" />
-                      </div>
-                      <div>
-                        <span className="block font-black text-xs text-emerald-950">Espace Inventeur (Démo)</span>
-                        <span className="block text-[10px] text-slate-400 font-bold">Amadou Diallo (A déposé des documents)</span>
-                      </div>
-                    </div>
-                    <ArrowRight className="w-4 h-4 text-emerald-500 group-hover:translate-x-0.5 transition-transform shrink-0" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const demoUser: User = {
-                        id: 'user-perdant-demo',
-                        phone: '+225 07 45 21 11 89',
-                        role: 'PERDANT',
-                        fullName: 'Koffi Konan Jean-Pierre',
-                        city: 'Abidjan',
-                        isVerified: true,
-                        avatarUrl: 'https://api.dicebear.com/7.x/bottts/svg?seed=KoffiKonan'
-                      };
-                      onLoginSuccess(demoUser);
-                      onClose();
-                    }}
-                    className="w-full py-3 px-4 bg-rose-50 hover:bg-rose-100/80 text-rose-950 hover:text-rose-900 border border-rose-100 rounded-xl font-bold text-xs transition-all flex items-center justify-between cursor-pointer group"
-                    id="demo-perdant-login-btn"
-                  >
-                    <div className="flex items-center gap-2.5 text-left">
-                      <div className="p-1.5 bg-rose-500 text-white rounded-lg group-hover:scale-105 transition-transform shrink-0">
-                        <UserCheck className="w-3.5 h-3.5" />
-                      </div>
-                      <div>
-                        <span className="block font-black text-xs text-rose-950">Espace Propriétaire/Perdant (Démo)</span>
-                        <span className="block text-[10px] text-slate-400 font-bold">Koffi Konan Jean-Pierre (A perdu son permis)</span>
-                      </div>
-                    </div>
-                    <ArrowRight className="w-4 h-4 text-rose-500 group-hover:translate-x-0.5 transition-transform shrink-0" />
-                  </button>
-                </div>
-              </motion.form>
-            ) : (
-              <motion.form
-                key="otp-step"
-                initial={{ opacity: 0, x: -10 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: 10 }}
-                onSubmit={handleVerifyOTP}
-                className="space-y-6"
-              >
-                <div className="text-center">
-                  <p className="text-sm text-slate-600">
-                    Saisissez le code de validation envoyé au <strong className="text-slate-800">{phoneNumber}</strong>
-                  </p>
-                </div>
-
-                <div className="flex justify-center gap-2" id="otp-inputs-container">
-                  {otpCode.map((digit, index) => (
-                    <input
-                      key={index}
-                      id={`otp-${index}`}
-                      type="text"
-                      maxLength={1}
-                      value={digit}
-                      onChange={(e) => handleOtpChange(index, e.target.value)}
-                      onKeyDown={(e) => handleOtpKeyDown(index, e)}
-                      className="w-12 h-14 text-center text-xl font-bold bg-slate-50 border-2 border-slate-200 rounded-xl focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none transition-all text-slate-800"
-                    />
-                  ))}
-                </div>
-
-                <div className="flex items-center justify-between text-xs text-slate-500">
-                  <span className="flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5 text-slate-400" />
-                    Valide pendant : <strong className="text-indigo-600 font-mono">{formatTime(timer)}</strong>
+                  <span>
+                    <span className="block text-sm font-semibold text-slate-900">Amadou Diallo</span>
+                    <span className="block text-xs text-slate-500">Inventeur</span>
                   </span>
-
-                  <button
-                    type="button"
-                    onClick={handleResend}
-                    disabled={timer > 240}
-                    className="flex items-center gap-1 text-indigo-600 font-medium hover:underline disabled:text-slate-300 disabled:no-underline cursor-pointer"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    Renvoyer
-                  </button>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="w-full py-3.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white font-semibold rounded-xl transition-all shadow-md shadow-indigo-200 cursor-pointer text-sm"
-                  id="submit-otp-btn"
-                >
-                  {isSubmitting ? 'Vérification...' : 'Valider et continuer'}
+                  <ArrowRight className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => setStep('phone')}
-                  className="w-full text-center text-xs text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+                  id="demo-perdant-login-btn"
+                  onClick={() =>
+                    loginAsDemo({
+                      id: 'user-perdant-demo',
+                      phone: '+225 07 45 21 11 89',
+                      role: 'PERDANT',
+                      fullName: 'Koffi Konan Jean-Pierre',
+                      city: 'Abidjan',
+                      isVerified: true,
+                      avatarUrl: 'https://api.dicebear.com/7.x/bottts/svg?seed=KoffiKonan',
+                    })
+                  }
+                  className="w-full flex items-center justify-between gap-3 p-3 min-h-14 rounded-xl border border-slate-200 text-left hover:border-accent-300 hover:bg-accent-50/40 transition-colors cursor-pointer"
                 >
-                  Modifier le numéro de téléphone
+                  <span>
+                    <span className="block text-sm font-semibold text-slate-900">Koffi Konan Jean-Pierre</span>
+                    <span className="block text-xs text-slate-500">Propriétaire</span>
+                  </span>
+                  <ArrowRight className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
                 </button>
-              </motion.form>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Actions */}
+        <div className="shrink-0 border-t border-slate-200 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-3 bg-white">
+          <div className="flex items-center gap-3">
+            {canGoBack && (
+              <Button variant="ghost" size="lg" onClick={goBack} className="px-3" aria-label="Étape précédente">
+                <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              </Button>
             )}
-          </AnimatePresence>
+            <Button
+              type="submit"
+              form="auth-form"
+              size="lg"
+              className="flex-1"
+              disabled={isSubmitting}
+              id={onOtp ? 'submit-otp-btn' : 'submit-phone-btn'}
+            >
+              {isSubmitting ? (
+                <>
+                  <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" aria-hidden="true" />
+                  {onOtp ? 'Vérification…' : 'Envoi du code…'}
+                </>
+              ) : onOtp ? (
+                <>
+                  <Check className="w-4 h-4" aria-hidden="true" />
+                  Valider le code
+                </>
+              ) : mode === 'login' || step === REGISTER_STEPS.length - 1 ? (
+                <>
+                  Recevoir mon code
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </>
+              ) : (
+                <>
+                  Continuer
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </>
+              )}
+            </Button>
+          </div>
+
+          {!onOtp && (
+            <p className="text-center text-sm text-slate-600">
+              {mode === 'login' ? (
+                <>
+                  Pas encore de compte ?{' '}
+                  <button
+                    type="button"
+                    id="tab-auth-register"
+                    onClick={() => {
+                      setMode('register');
+                      setStep(0);
+                      setErrors({});
+                      focusHeading();
+                    }}
+                    className="font-semibold text-indigo-600 hover:text-indigo-800 cursor-pointer"
+                  >
+                    Créer mon compte
+                  </button>
+                </>
+              ) : (
+                <>
+                  Déjà inscrit ?{' '}
+                  <button
+                    type="button"
+                    id="tab-auth-login"
+                    onClick={() => {
+                      setMode('login');
+                      setErrors({});
+                      focusHeading();
+                    }}
+                    className="font-semibold text-indigo-600 hover:text-indigo-800 cursor-pointer"
+                  >
+                    Se connecter
+                  </button>
+                </>
+              )}
+            </p>
+          )}
         </div>
       </motion.div>
     </div>
   );
 }
-

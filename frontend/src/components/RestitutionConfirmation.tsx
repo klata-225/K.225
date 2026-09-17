@@ -9,6 +9,7 @@ import {
   Stamp,
   Printer
 } from 'lucide-react';
+import { LogoMark } from './ui/Logo';
 
 interface RestitutionConfirmationProps {
   docName: string;
@@ -44,6 +45,7 @@ export default function RestitutionConfirmation({
             Certificat numérique officiel de restitution de pièce administrative consignée en Côte d'Ivoire.
           </p>
         </div>
+        <LogoMark className="w-9 h-9 shrink-0 ml-4" primary="#FFFFFF" accent="#EE7D4A" title="KLATA" />
       </div>
 
       <div className="p-6 space-y-6">

@@ -1,23 +1,16 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Demande } from '../types';
 import { DOCUMENT_CONFIGS } from '../data';
-import { 
-  ShieldCheck, 
-  Search, 
-  QrCode, 
-  Loader2, 
-  AlertCircle, 
-  User, 
-  FileCheck2, 
-  CornerDownRight,
-  RefreshCw,
-  Clock
-} from 'lucide-react';
+import { AlertCircle, Check, ArrowRight } from 'lucide-react';
+import Button from './ui/Button';
+import { Field, inputClass } from './declaration/formKit';
 
 // Props pour AgentValidationPanel
 interface AgentValidationPanelProps {
-  onRestituted?: (restitutionData: { docName: string; dateRestitution: string }) => void;
+  /** Code pré-rempli depuis le registre */
+  prefillCode?: string;
+  onRestituted?: (restitutionData: { docName: string; dateRestitution: string; code: string }) => void;
   demandes?: Demande[];
   setDemandes?: React.Dispatch<React.SetStateAction<Demande[]>>;
 }
@@ -31,6 +24,15 @@ interface QRCodeRevealProps {
 
 export function QRCodeReveal({ qrCodeToken, qrCodeUrl, onScanConfirmed }: QRCodeRevealProps) {
   const [isSimulatingScan, setIsSimulatingScan] = useState(false);
+  // Le QR vient d'un service externe : sans réseau, on bascule sur le code à saisir
+  const [qrLoaded, setQrLoaded] = useState(false);
+  const [qrUnavailable, setQrUnavailable] = useState(false);
+
+  useEffect(() => {
+    if (qrLoaded) return;
+    const timer = setTimeout(() => setQrUnavailable(true), 6000);
+    return () => clearTimeout(timer);
+  }, [qrLoaded]);
 
   const handleSimulateScan = () => {
     setIsSimulatingScan(true);
@@ -42,69 +44,57 @@ export function QRCodeReveal({ qrCodeToken, qrCodeUrl, onScanConfirmed }: QRCode
 
   return (
     <motion.div
-      initial={{ opacity: 0, scale: 0.95, y: 15 }}
-      animate={{ opacity: 1, scale: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.95, y: -15 }}
-      transition={{ duration: 0.4, ease: "easeOut" }}
-      className="bg-slate-900 text-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-slate-800 text-center space-y-4 sm:space-y-5 max-w-sm mx-auto"
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3 }}
+      className="text-center"
     >
-      <div className="space-y-1">
-        <span className="px-3 py-1 bg-emerald-500/15 text-emerald-400 border border-emerald-500/20 text-[10px] font-mono font-bold tracking-widest uppercase rounded-full inline-block">
-          Génération Cryptographique Validée
-        </span>
-        <h4 className="text-sm font-black tracking-tight text-white pt-1.5">
-          QR Code de Restitution Sécurisée
-        </h4>
-        <p className="text-[10px] sm:text-xs text-slate-400 font-medium leading-relaxed">
-          L'usager doit scanner ce QR code via son appareil mobile pour apposer sa signature numérique de décharge.
-        </p>
-      </div>
-
-      {/* Box QR Code */}
-      <div className="relative bg-white p-3.5 sm:p-5 rounded-2xl inline-block border-4 border-indigo-500 mx-auto shadow-xl">
-        <img 
-          src={qrCodeUrl} 
-          alt="QR Code de décharge" 
-          className="w-36 h-36 sm:w-44 sm:h-44 object-contain mx-auto"
-          referrerPolicy="no-referrer"
-        />
-        <div className="absolute inset-0 bg-slate-950/5 pointer-events-none rounded-lg" />
-      </div>
-
-      <div className="space-y-3">
-        <div className="bg-slate-950 px-3 py-2 rounded-xl border border-slate-800 flex items-center justify-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse" />
-          <span className="text-[10px] font-mono text-slate-400">Token : </span>
-          <span className="text-[10px] font-mono text-indigo-400 font-bold select-all">{qrCodeToken}</span>
+      {qrUnavailable ? (
+        <div className="p-6 bg-slate-50 border border-slate-200 rounded-2xl">
+          <p className="text-sm text-slate-600">QR code indisponible. Dictez ce code au citoyen :</p>
+          <p className="mt-2 font-mono text-2xl font-semibold tracking-[0.15em] text-slate-900 select-all break-all">{qrCodeToken}</p>
         </div>
+      ) : (
+        <>
+          <div className="inline-block p-4 bg-white border border-slate-200 rounded-2xl">
+            <img
+              src={qrCodeUrl}
+              alt="QR code de décharge"
+              onLoad={() => setQrLoaded(true)}
+              onError={() => setQrUnavailable(true)}
+              className="w-40 h-40 sm:w-48 sm:h-48 object-contain"
+              referrerPolicy="no-referrer"
+            />
+          </div>
+          <p className="mt-3 text-sm text-slate-600">Le citoyen scanne ce code pour signer la décharge.</p>
+          <p className="mt-1 font-mono text-xs text-slate-400 select-all">{qrCodeToken}</p>
+        </>
+      )}
 
-        {/* Bouton de simulation de scan */}
-        <button
-          type="button"
-          onClick={handleSimulateScan}
-          disabled={isSimulatingScan}
-          className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-700 text-white text-xs font-black rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer border border-emerald-500/30"
-        >
-          {isSimulatingScan ? (
-            <>
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              <span>Simulation de scan par l'usager...</span>
-            </>
-          ) : (
-            <>
-              <QrCode className="w-4 h-4 text-emerald-200" />
-              <span>Confirmer le scan de l'usager (Démo)</span>
-            </>
-          )}
-        </button>
-      </div>
+      <Button variant="success" size="lg" className="mt-5 w-full" onClick={handleSimulateScan} disabled={isSimulatingScan}>
+        {isSimulatingScan ? (
+          <>
+            <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" aria-hidden="true" />
+            Signature en cours…
+          </>
+        ) : (
+          <>
+            <Check className="w-5 h-5" aria-hidden="true" />
+            Confirmer la remise
+          </>
+        )}
+      </Button>
     </motion.div>
   );
 }
 
 // 4. Composant Principal AgentValidationPanel
-export default function AgentValidationPanel({ onRestituted, demandes = [], setDemandes }: AgentValidationPanelProps) {
-  const [codeToValidate, setCodeToValidate] = useState('');
+export default function AgentValidationPanel({ prefillCode = '', onRestituted, demandes = [], setDemandes }: AgentValidationPanelProps) {
+  const [codeToValidate, setCodeToValidate] = useState(prefillCode);
+
+  useEffect(() => {
+    if (prefillCode) setCodeToValidate(prefillCode);
+  }, [prefillCode]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   
@@ -236,7 +226,8 @@ export default function AgentValidationPanel({ onRestituted, demandes = [], setD
         if (onRestituted) {
           onRestituted({
             docName: activeReclamation.document,
-            dateRestitution: data.date_restitution || new Date().toLocaleString('fr-FR')
+            dateRestitution: data.date_restitution || new Date().toLocaleString('fr-FR'),
+            code: codeToValidate.trim().toUpperCase()
           });
         }
       } else {
@@ -261,7 +252,8 @@ export default function AgentValidationPanel({ onRestituted, demandes = [], setD
       if (onRestituted) {
         onRestituted({
           docName: activeReclamation.document,
-          dateRestitution: new Date().toLocaleString('fr-FR')
+          dateRestitution: new Date().toLocaleString('fr-FR'),
+          code: codeToValidate.trim().toUpperCase()
         });
       }
     }
@@ -275,134 +267,71 @@ export default function AgentValidationPanel({ onRestituted, demandes = [], setD
   };
 
   return (
-    <div className="max-w-2xl mx-auto bg-white border border-slate-200 rounded-2xl sm:rounded-3xl overflow-hidden shadow-sm text-left">
-      {/* Header Guichet de Validation */}
-      <div className="p-4 sm:p-6 bg-slate-900 border-b border-slate-800 text-white">
-        <div className="space-y-1">
-          <div className="flex items-center gap-1.5">
-            <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span className="text-[10px] uppercase tracking-widest font-mono font-bold text-emerald-400">
-              Contrôle d'Identité & Guichet
-            </span>
-          </div>
-          <h3 className="text-base sm:text-lg font-black tracking-tight">
-            Guichet de Restitution Officielle
-          </h3>
-          <p className="text-xs text-slate-400 font-medium leading-relaxed">
-            Saisissez le code numérique de dépôt remis par l'usager. Cela chargera instantanément les détails de la pièce déclarée et générera son QR code de signature de décharge.
-          </p>
-        </div>
-      </div>
+    <div className="max-w-xl bg-white border border-slate-200 rounded-3xl p-5 sm:p-8 text-left">
+      <AnimatePresence mode="wait">
+        {!qrCodeData ? (
+          <motion.form key="code" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onSubmit={handleVerifyCode} noValidate>
+            <p className="text-slate-700">Demandez sa pièce d'identité au citoyen, puis saisissez son code.</p>
 
-      <div className="p-4 sm:p-6">
-        <AnimatePresence mode="wait">
-          {!qrCodeData ? (
-            <motion.form
-              key="verification-form"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onSubmit={handleVerifyCode}
-              className="space-y-5"
-            >
-              {error && (
-                <div className="p-3 bg-red-50 border border-red-100 rounded-xl text-xs text-red-800 font-semibold flex items-start gap-2">
-                  <AlertCircle className="w-4.5 h-4.5 text-red-500 shrink-0 mt-0.5" />
-                  <p>{error}</p>
-                </div>
+            {error && (
+              <p className="mt-5 flex items-start gap-2.5 p-3.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-sm" role="alert">
+                <AlertCircle className="w-5 h-5 shrink-0 text-rose-600" aria-hidden="true" />
+                {error}
+              </p>
+            )}
+
+            <div className="mt-5">
+              <Field id="guichet-code" label="Code présenté" required>
+                <input
+                  id="guichet-code"
+                  value={codeToValidate}
+                  onChange={(e) => {
+                    setCodeToValidate(e.target.value);
+                    setError(null);
+                  }}
+                  placeholder="884129"
+                  autoComplete="off"
+                  className={`${inputClass(!!error)} h-16 text-center font-mono text-2xl tracking-[0.25em] uppercase`}
+                />
+              </Field>
+            </div>
+
+            <Button type="submit" size="lg" className="mt-6 w-full" disabled={isLoading}>
+              {isLoading ? (
+                <>
+                  <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" aria-hidden="true" />
+                  Vérification…
+                </>
+              ) : (
+                <>
+                  Vérifier le code
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </>
               )}
+            </Button>
+          </motion.form>
+        ) : (
+          <motion.div key="qr" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl">
+              <p className="text-sm text-emerald-800">Dossier trouvé</p>
+              <p className="mt-0.5 text-lg font-semibold text-slate-900 leading-snug">{activeReclamation?.proprietaire || 'Propriétaire'}</p>
+              <p className="text-sm text-slate-700">{activeReclamation?.document || 'Pièce administrative'}</p>
+            </div>
 
-              {/* Code Input */}
-              <div className="space-y-2">
-                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                  Saisir le Code Présenté par l'Usager
-                </label>
-                <div className="relative">
-                  <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
-                    <Search className="w-4 h-4 text-slate-400" />
-                  </span>
-                  <input
-                    type="text"
-                    required
-                    value={codeToValidate}
-                    onChange={(e) => setCodeToValidate(e.target.value)}
-                    placeholder="Ex: 884129 ou 7B9E3A..."
-                    className="w-full pl-10 pr-3.5 py-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-black text-slate-800 placeholder-slate-400 outline-none focus:bg-white focus:ring-1 focus:ring-indigo-500 transition-all uppercase tracking-wider"
-                  />
-                </div>
-                <p className="text-[10px] text-slate-400 font-medium">
-                  L'agent doit demander le justificatif physique d'identité de l'usager avant de valider.
-                </p>
-              </div>
+            <div className="mt-6">
+              <QRCodeReveal qrCodeToken={qrCodeData.token} qrCodeUrl={qrCodeData.url} onScanConfirmed={handleConfirmScan} />
+            </div>
 
-              {/* Bouton d'action de contrôle */}
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full py-3.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-md shadow-indigo-100 flex items-center justify-center gap-2 cursor-pointer"
-              >
-                {isLoading ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Recherche de l'index physique et validation...</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Déverrouiller et Générer QR Code</span>
-                    <CornerDownRight className="w-4 h-4" />
-                  </>
-                )}
-              </button>
-            </motion.form>
-          ) : (
-            <motion.div
-              key="qr-reveal-state"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              className="space-y-6"
+            <button
+              type="button"
+              onClick={handleReset}
+              className="mt-4 w-full min-h-11 text-sm font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
             >
-              {/* Récapitulatif du document avant scan */}
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-1.5 text-slate-500 text-xs font-semibold uppercase tracking-wider">
-                    <User className="w-4 h-4 text-slate-400" />
-                    <span>Usager au Guichet</span>
-                  </div>
-                  <h4 className="text-sm font-black text-slate-900 leading-tight">
-                    {activeReclamation?.proprietaire || "Propriétaire Citoyen"}
-                  </h4>
-                  <p className="text-xs text-indigo-600 font-bold">
-                    {activeReclamation?.document || "Pièce Administrative"}
-                  </p>
-                </div>
-
-                <div className="bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-100 text-emerald-800 text-[10px] font-mono font-bold uppercase tracking-wider flex items-center gap-1.5">
-                  <FileCheck2 className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Sceau Physique Valide</span>
-                </div>
-              </div>
-
-              {/* QR Code Reveal avec son bouton de démo */}
-              <QRCodeReveal 
-                qrCodeToken={qrCodeData.token}
-                qrCodeUrl={qrCodeData.url}
-                onScanConfirmed={handleConfirmScan}
-              />
-
-              <div className="flex justify-center">
-                <button
-                  type="button"
-                  onClick={handleReset}
-                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-black text-xs rounded-xl transition-all cursor-pointer border border-slate-200 flex items-center gap-1.5"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" /> Annuler et revenir
-                </button>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
+              Annuler
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

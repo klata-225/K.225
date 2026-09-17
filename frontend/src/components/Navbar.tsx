@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { ShieldCheck, LogIn, LogOut, Menu, X, User as UserIcon, Eye, Lock } from 'lucide-react';
+import { LogIn, LogOut, Menu, X, User as UserIcon, Lock, ChevronDown } from 'lucide-react';
 import { User, Role } from '../types';
+import Logo from './ui/Logo';
 
 interface NavbarProps {
   currentUser: User | null;
@@ -22,6 +23,7 @@ export default function Navbar({
   pendingEscrowAmount = 0,
 }: NavbarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [spaceMenuOpen, setSpaceMenuOpen] = useState(false);
 
   const menuItems = currentUser?.role === 'INVENTEUR'
     ? [
@@ -30,13 +32,13 @@ export default function Navbar({
     : currentUser?.role === 'PERDANT'
     ? [
         { id: 'loser-dashboard', label: 'Suivi de mes pièces' },
-        { id: 'declare', label: 'Déclarer une perte' }
+        { id: 'declare-lost', label: 'Déclarer une perte' }
       ]
     : [
         { id: 'home', label: 'Accueil' },
         { id: 'how-it-works', label: 'Comment ça marche' },
-        { id: 'pricing', label: 'Tarifs & Récompenses' },
-        { id: 'declare', label: 'Déclarer un document' }
+        { id: 'pricing', label: 'Tarifs' },
+        { id: 'declare-lost', label: "J'ai perdu un document" }
       ];
 
   return (
@@ -55,15 +57,11 @@ export default function Navbar({
                   setActiveSection('home');
                 }
               }}
-              className="flex items-center gap-2.5 cursor-pointer focus:outline-none"
+              className="flex items-center gap-2.5 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-500"
+              aria-label="KLATA, retour à l'accueil"
               id="brand-logo-btn"
             >
-              <div className="flex items-center justify-center w-10 h-10 bg-indigo-600 rounded-xl text-white shadow-md shadow-indigo-100/30">
-                <span className="text-base font-black tracking-tight select-none">KL</span>
-              </div>
-              <span className="text-2xl font-black text-slate-900 tracking-tight">
-                KLATA<span className="text-[#E05C1A]">.</span>
-              </span>
+              <Logo size="lg" />
             </button>
           </div>
 
@@ -149,22 +147,54 @@ export default function Navbar({
                 </button>
               </div>
             ) : (
-              <div className="flex items-center gap-2">
+              <div
+                className="relative"
+                onBlur={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node)) setSpaceMenuOpen(false);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setSpaceMenuOpen(false);
+                }}
+              >
                 <button
-                  onClick={() => onTriggerAuth('PERDANT')}
-                  className="px-4 py-2 text-sm font-semibold text-rose-600 hover:bg-rose-50 rounded-xl transition-all cursor-pointer"
-                  id="nav-auth-perdant-btn"
+                  onClick={() => setSpaceMenuOpen(open => !open)}
+                  aria-haspopup="menu"
+                  aria-expanded={spaceMenuOpen}
+                  className="flex items-center gap-2 min-h-10 px-4 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-all shadow-sm cursor-pointer"
+                  id="nav-auth-menu-btn"
                 >
-                  Espace Perdant
+                  <LogIn className="w-4 h-4" aria-hidden="true" />
+                  Mon espace
+                  <ChevronDown className={`w-4 h-4 transition-transform ${spaceMenuOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
                 </button>
-                <button
-                  onClick={() => onTriggerAuth('INVENTEUR')}
-                  className="flex items-center gap-2 px-4.5 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-all shadow-sm shadow-indigo-100 cursor-pointer"
-                  id="nav-auth-inventeur-btn"
-                >
-                  <LogIn className="w-4 h-4" />
-                  Espace Inventeur
-                </button>
+
+                {spaceMenuOpen && (
+                  <div role="menu" className="absolute right-0 mt-2 w-72 p-2 bg-white border border-slate-200 rounded-2xl shadow-xl shadow-indigo-900/10 animate-scale-in origin-top-right">
+                    {([
+                      { role: 'PERDANT', title: "J'ai perdu un document", desc: 'Suivre mes déclarations et restitutions', id: 'nav-auth-perdant-btn', tone: 'bg-accent-50 text-accent-700' },
+                      { role: 'INVENTEUR', title: "J'ai trouvé un document", desc: 'Publier une découverte, suivre mes gains', id: 'nav-auth-inventeur-btn', tone: 'bg-emerald-50 text-emerald-700' },
+                    ] as const).map(item => (
+                      <button
+                        key={item.role}
+                        role="menuitem"
+                        onClick={() => {
+                          setSpaceMenuOpen(false);
+                          onTriggerAuth(item.role);
+                        }}
+                        className="w-full flex items-start gap-3 p-3 rounded-xl text-left hover:bg-slate-50 cursor-pointer"
+                        id={item.id}
+                      >
+                        <span className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${item.tone}`}>
+                          <UserIcon className="w-4 h-4" aria-hidden="true" />
+                        </span>
+                        <span>
+                          <span className="block text-sm font-semibold text-slate-900">{item.title}</span>
+                          <span className="block text-xs text-slate-500">{item.desc}</span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -271,7 +301,7 @@ export default function Navbar({
                       onTriggerAuth('PERDANT');
                       setMobileMenuOpen(false);
                     }}
-                    className="w-full py-2.5 px-3 bg-rose-50 text-rose-700 font-bold rounded-xl text-center text-xs"
+                    className="w-full py-2.5 px-3 bg-accent-50 text-accent-800 font-semibold rounded-xl text-center text-sm"
                   >
                     Espace Perdant
                   </button>
@@ -280,7 +310,7 @@ export default function Navbar({
                       onTriggerAuth('INVENTEUR');
                       setMobileMenuOpen(false);
                     }}
-                    className="w-full py-2.5 px-3 bg-indigo-600 text-white font-bold rounded-xl text-center text-xs"
+                    className="w-full py-2.5 px-3 bg-indigo-600 text-white font-semibold rounded-xl text-center text-sm"
                   >
                     Espace Inventeur
                   </button>
