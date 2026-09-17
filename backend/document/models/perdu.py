@@ -1,7 +1,7 @@
 from django.conf import settings
 from django.db import models
-from backend.base.models.utils.standard_model import StandardModel
-from backend.document.models.type_document import TypeDocument
+from base.models.utils.standard_model import StandardModel
+from document.models.type_document import TypeDocument
 
 
 class DeclarationPerte(StandardModel):
@@ -50,14 +50,6 @@ class DeclarationPerte(StandardModel):
       default=TypeChoices.OCR,
       verbose_name='Type de déclaration',
   )
-  # Champ de catégorie de permis optionnel si le document est un permis
-  categorie_permis = models.CharField(
-      max_length=2,
-      choices=CategoriePermis.choices,
-      blank=True,
-      null=True,
-      verbose_name='Catégorie de permis',
-  )
   piece_identite_recto = models.ImageField(
       upload_to='pieces_identite/',
       blank=True,
@@ -76,6 +68,7 @@ class DeclarationPerte(StandardModel):
   numero_document = models.CharField(
       max_length=100, blank=True, verbose_name='Numéro du document'
   )
+  lieu_naissance = models.CharField(max_length=250, verbose_name=("Lieu de naissance"))
   date_perte = models.DateField(verbose_name='Date de perte')
   lieu_perte = models.CharField(max_length=255, verbose_name='Lieu de perte')
   description_perte = models.TextField(

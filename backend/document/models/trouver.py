@@ -1,7 +1,7 @@
 from django.db import models
 from django.conf import settings
-from backend.base.models.utils.standard_model import StandardModel
-from backend.document.models.type_document import TypeDocument
+from base.models.utils.standard_model import StandardModel
+from document.models.type_document import TypeDocument
 
 
 class DeclarationDecouverte(StandardModel):

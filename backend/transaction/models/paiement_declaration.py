@@ -1,7 +1,7 @@
 from django.db import models
 from django.conf import settings
-from backend.base.models.utils.standard_model import StandardModel
-from backend.document.models.trouver import DeclarationDecouverte
+from base.models.utils.standard_model import StandardModel
+from document.models.trouver import DeclarationDecouverte
 
 
 class PaiementDeclaration(StandardModel):

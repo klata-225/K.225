@@ -1,6 +1,6 @@
 from django.db import models
 from django.conf import settings
-from backend.base.models.utils.standard_model import StandardModel
+from base.models.utils.standard_model import StandardModel
 
 
 class Transaction(StandardModel):

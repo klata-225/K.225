@@ -1,5 +1,5 @@
 from django.db import models
-from backend.base.models.utils.standard_model import StandardModel
+from base.models.utils.standard_model import StandardModel
 
 
 class TypeDocument(StandardModel):
