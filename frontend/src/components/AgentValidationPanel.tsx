@@ -5,7 +5,7 @@ import { DOCUMENT_CONFIGS } from '../data';
 import { AlertCircle, Check, ArrowRight } from 'lucide-react';
 import Button from './ui/Button';
 import { Field, inputClass } from './declaration/formKit';
-import QrScanner from './commissariat/QrScanner';
+import SignatureQr from './commissariat/SignatureQr';
 
 // Props pour AgentValidationPanel
 interface AgentValidationPanelProps {
@@ -32,21 +32,11 @@ function identityOf(demande?: Demande, fallbackName = '') {
 // 3. Sous-composant QRCodeReveal avec animation d'entrée soignée
 interface QRCodeRevealProps {
   qrCodeToken: string;
-  qrCodeUrl: string;
   onScanConfirmed: () => void;
 }
 
-export function QRCodeReveal({ qrCodeToken, qrCodeUrl, onScanConfirmed }: QRCodeRevealProps) {
+export function QRCodeReveal({ qrCodeToken, onScanConfirmed }: QRCodeRevealProps) {
   const [isSimulatingScan, setIsSimulatingScan] = useState(false);
-  // Le QR vient d'un service externe : sans réseau, on bascule sur le code à saisir
-  const [qrLoaded, setQrLoaded] = useState(false);
-  const [qrUnavailable, setQrUnavailable] = useState(false);
-
-  useEffect(() => {
-    if (qrLoaded) return;
-    const timer = setTimeout(() => setQrUnavailable(true), 6000);
-    return () => clearTimeout(timer);
-  }, [qrLoaded]);
 
   const handleSimulateScan = () => {
     setIsSimulatingScan(true);
@@ -63,27 +53,7 @@ export function QRCodeReveal({ qrCodeToken, qrCodeUrl, onScanConfirmed }: QRCode
       transition={{ duration: 0.3 }}
       className="text-center"
     >
-      {qrUnavailable ? (
-        <div className="p-6 bg-slate-50 border border-slate-200 rounded-2xl">
-          <p className="text-sm text-slate-600">QR code indisponible. Dictez ce code au citoyen :</p>
-          <p className="mt-2 font-mono text-2xl font-semibold tracking-[0.15em] text-slate-900 select-all break-all">{qrCodeToken}</p>
-        </div>
-      ) : (
-        <>
-          <div className="inline-block p-4 bg-white border border-slate-200 rounded-2xl">
-            <img
-              src={qrCodeUrl}
-              alt="QR code de décharge"
-              onLoad={() => setQrLoaded(true)}
-              onError={() => setQrUnavailable(true)}
-              className="w-40 h-40 sm:w-48 sm:h-48 object-contain"
-              referrerPolicy="no-referrer"
-            />
-          </div>
-          <p className="mt-3 text-sm text-slate-600">Le citoyen scanne ce code pour signer la décharge.</p>
-          <p className="mt-1 font-mono text-xs text-slate-400 select-all">{qrCodeToken}</p>
-        </>
-      )}
+      <SignatureQr token={qrCodeToken} caption="Le citoyen scanne ce code pour signer la décharge." />
 
       <Button variant="success" size="lg" className="mt-5 w-full" onClick={handleSimulateScan} disabled={isSimulatingScan}>
         {isSimulatingScan ? (
@@ -114,7 +84,7 @@ export default function AgentValidationPanel({ prefillCode = '', onRestituted, d
   
   // États de l'authentification
   const [activeReclamation, setActiveReclamation] = useState<any | null>(null);
-  const [qrCodeData, setQrCodeData] = useState<{ token: string; url: string } | null>(null);
+  const [qrCodeData, setQrCodeData] = useState<{ token: string } | null>(null);
 
   // Étape 1 : Saisie et interrogation de la réclamation
   const handleVerifyCode = async (e: React.FormEvent) => {
@@ -195,21 +165,14 @@ export default function AgentValidationPanel({ prefillCode = '', onRestituted, d
       if (response.ok) {
         const data = await response.json();
         // format attendu : { qr_code_token, qr_code_image_url }
-        setQrCodeData({
-          token: data.qr_code_token,
-          url: data.qr_code_image_url
-        });
+        setQrCodeData({ token: data.qr_code_token });
       } else {
         throw new Error("Impossible de générer le QR Code de décharge.");
       }
     } catch (err) {
       // Simulation locale du QR Code
       const randToken = `TOKEN-${Math.random().toString(36).substring(2, 10).toUpperCase()}`;
-      setQrCodeData({
-        token: randToken,
-        // Utilisation d'un QR code factice via une API publique
-        url: `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(randToken)}`
-      });
+      setQrCodeData({ token: randToken });
 
       // Synchroniser la demande : marquer comme validée par le commissariat avec le token
       if (setDemandes && activeReclamation?.demandeRef) {
@@ -313,16 +276,7 @@ export default function AgentValidationPanel({ prefillCode = '', onRestituted, d
               </Field>
             </div>
 
-            <div className="mt-4">
-              <QrScanner
-                onScanned={code => {
-                  setCodeToValidate(code);
-                  setError(null);
-                }}
-              />
-            </div>
-
-            <Button type="submit" size="lg" className="mt-3 w-full" disabled={isLoading}>
+            <Button type="submit" size="lg" className="mt-6 w-full" disabled={isLoading}>
               {isLoading ? (
                 <>
                   <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" aria-hidden="true" />
@@ -376,7 +330,7 @@ export default function AgentValidationPanel({ prefillCode = '', onRestituted, d
             </div>
 
             <div className="mt-6">
-              <QRCodeReveal qrCodeToken={qrCodeData.token} qrCodeUrl={qrCodeData.url} onScanConfirmed={handleConfirmScan} />
+              <QRCodeReveal qrCodeToken={qrCodeData.token} onScanConfirmed={handleConfirmScan} />
             </div>
 
             <button

@@ -19,7 +19,7 @@ import {
 import Button from './ui/Button';
 import { Field, inputClass } from './declaration/formKit';
 import { Demande } from '../types';
-import QrScanner from './commissariat/QrScanner';
+import SignatureQr from './commissariat/SignatureQr';
 
 export interface NewDeposit {
   code: string;
@@ -317,17 +317,7 @@ export default function DepotForm({ demandes, onDepositSuccess, onGoToRegister, 
                 />
               </Field>
 
-              <div className="mt-2">
-                <QrScanner
-                  label="Scanner le QR de la personne"
-                  onScanned={scanned => {
-                    setCode(scanned);
-                    openDossier(scanned);
-                  }}
-                />
-              </div>
-
-              <Button type="submit" size="lg" className="w-full mt-3" disabled={isSearching} id="depot-search-btn">
+              <Button type="submit" size="lg" className="w-full mt-2" disabled={isSearching} id="depot-search-btn">
                 {isSearching ? (
                   'Recherche…'
                 ) : (
@@ -496,6 +486,15 @@ export default function DepotForm({ demandes, onDepositSuccess, onGoToRegister, 
                 />
                 <span className="text-slate-800">La pièce remise correspond bien à ce dossier.</span>
               </label>
+
+              {idChecked && docChecked && (
+                <div className="p-4 bg-slate-50 rounded-2xl">
+                  <SignatureQr
+                    token={dossierCode(dossier)}
+                    caption="La personne scanne ce code pour signer le dépôt."
+                  />
+                </div>
+              )}
 
               {formError && (
                 <p className="flex items-center gap-2 text-sm text-rose-700" role="alert">

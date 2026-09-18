@@ -20,7 +20,6 @@ import { DOCUMENT_CONFIGS, getDocumentPricing } from '../data';
 import Button from './ui/Button';
 import { Field, inputClass, PhotoSlot, SHORT_DOC_NAMES, docIcon } from './declaration/formKit';
 import TestimonialForm from './TestimonialForm';
-import RetrievalQr from './ui/RetrievalQr';
 import { MIN_WITHDRAWAL, WITHDRAW_METHODS, Withdrawal, WithdrawMethod, methodName } from './inventor/withdrawals';
 import { depositDays, DEPOSIT_TIMES, depositDeadline, appointmentLabel } from './inventor/depositSlots';
 import { STATION_OPTIONS } from './commissariat/stations';
@@ -683,11 +682,6 @@ export default function InventorDashboard({
                             <p className="text-sm text-slate-500">Votre code de dépôt</p>
                             <p className="font-mono text-2xl font-semibold text-slate-900 select-all">{d.inventeurCode}</p>
                           </div>
-                          <RetrievalQr
-                            code={d.inventeurCode}
-                            station={d.plannedDepositStation || d.commissariatName}
-                            label="Montrer le QR à l'agent"
-                          />
                         </div>
                       )}
 

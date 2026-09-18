@@ -21,7 +21,6 @@ import { Field, inputClass, SHORT_DOC_NAMES, docIcon } from './declaration/formK
 import { WITHDRAW_METHODS, methodName, WithdrawMethod } from './inventor/withdrawals';
 import { appointmentLabel, depositDeadline } from './inventor/depositSlots';
 import TestimonialForm from './TestimonialForm';
-import RetrievalQr from './ui/RetrievalQr';
 
 export type LoserView = 'home' | 'matches' | 'payments' | 'pay';
 
@@ -205,11 +204,6 @@ export default function LoserDashboard({
                     <span className="block text-xs text-slate-500 truncate">{readyForPickup.commissariatName}</span>
                   </span>
                 </div>
-
-                <RetrievalQr
-                  code={readyForPickup.perdantCode || readyForPickup.retrievalCode || ''}
-                  station={readyForPickup.commissariatName}
-                />
               </div>
             )}
           </section>
@@ -353,11 +347,6 @@ export default function LoserDashboard({
                       <p className="font-mono text-2xl font-semibold text-slate-900 select-all">
                         {d.perdantCode || d.retrievalCode}
                       </p>
-
-                      <RetrievalQr
-                        code={d.perdantCode || d.retrievalCode || ''}
-                        station={d.commissariatName}
-                      />
 
                       <p className="flex items-start gap-2 text-sm text-slate-700">
                         <MapPin className="w-4 h-4 mt-0.5 shrink-0 text-slate-500" aria-hidden="true" />
