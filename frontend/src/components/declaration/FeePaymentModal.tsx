@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { CreditCard, X, Lock } from 'lucide-react';
 import Button from '../ui/Button';
+import { Field, inputClass } from './formKit';
 
 export type PaymentMethod = 'wave' | 'orange' | 'mtn' | 'card';
 
@@ -29,12 +30,29 @@ const METHODS: { id: PaymentMethod; name: string; detail: string; logo?: string 
 
 interface FeePaymentModalProps {
   isPaying: boolean;
-  onConfirm: (method: PaymentMethod) => void;
+  onConfirm: (method: PaymentMethod, account: string) => void;
   onCancel: () => void;
+  /** Numéro pré-rempli du compte de l'utilisateur */
+  defaultPhone?: string;
 }
 
-export default function FeePaymentModal({ isPaying, onConfirm, onCancel }: FeePaymentModalProps) {
+export default function FeePaymentModal({ isPaying, onConfirm, onCancel, defaultPhone = '' }: FeePaymentModalProps) {
   const [method, setMethod] = useState<PaymentMethod>('wave');
+  const [account, setAccount] = useState(defaultPhone);
+  const [error, setError] = useState('');
+
+  const isCard = method === 'card';
+
+  const submit = () => {
+    const digits = account.replace(/\D/g, '');
+    if (isCard ? digits.length < 12 : digits.length < 8) {
+      setError(isCard ? 'Numéro de carte incomplet.' : 'Numéro incomplet.');
+      document.getElementById('fee-account')?.focus();
+      return;
+    }
+    setError('');
+    onConfirm(method, account.trim());
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !isPaying && onCancel();
@@ -106,7 +124,28 @@ export default function FeePaymentModal({ isPaying, onConfirm, onCancel }: FeePa
           </div>
         </fieldset>
 
-        <Button size="lg" className="mt-6 w-full" disabled={isPaying} onClick={() => onConfirm(method)} id="confirm-fee-payment-btn">
+        <Field
+          id="fee-account"
+          label={isCard ? 'Numéro de carte' : 'Numéro à débiter'}
+          required
+          error={error}
+          className="mt-5"
+        >
+          <input
+            id="fee-account"
+            type="tel"
+            inputMode="numeric"
+            value={account}
+            onChange={e => {
+              setAccount(e.target.value);
+              setError('');
+            }}
+            placeholder={isCard ? '4242 4242 4242 4242' : '07 45 21 11 89'}
+            className={`${inputClass(!!error)} font-mono`}
+          />
+        </Field>
+
+        <Button size="lg" className="mt-5 w-full" disabled={isPaying} onClick={submit} id="confirm-fee-payment-btn">
           {isPaying ? (
             <>
               <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" aria-hidden="true" />

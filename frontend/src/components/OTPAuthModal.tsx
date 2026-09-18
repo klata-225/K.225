@@ -11,7 +11,10 @@ interface OTPAuthModalProps {
   isOpen: boolean;
   onClose: () => void;
   onLoginSuccess: (user: User) => void;
-  defaultRole: Role;
+  /** Rôle pré-choisi, ou null quand l'utilisateur n'a pas encore choisi */
+  defaultRole: Role | null;
+  /** Ouverture directe sur la connexion ou sur l'inscription */
+  defaultMode?: Mode;
 }
 
 type Mode = 'login' | 'register';
@@ -31,6 +34,13 @@ const ROLE_PITCH: Record<string, { badge: string; lines: { icon: React.ElementTy
       { icon: ShieldCheck, text: 'Aucune rencontre : tout passe par le commissariat.' },
     ],
   },
+  NEUTRE: {
+    badge: 'Votre espace KLATA',
+    lines: [
+      { icon: Smartphone, text: 'Suivez vos pièces, perdues comme trouvées.' },
+      { icon: ShieldCheck, text: 'Tout passe par un commissariat partenaire.' },
+    ],
+  },
   PERDANT: {
     badge: 'Espace propriétaire',
     lines: [
@@ -40,8 +50,8 @@ const ROLE_PITCH: Record<string, { badge: string; lines: { icon: React.ElementTy
   },
 };
 
-export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultRole }: OTPAuthModalProps) {
-  const [mode, setMode] = useState<Mode>('login');
+export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultRole, defaultMode = 'login' }: OTPAuthModalProps) {
+  const [mode, setMode] = useState<Mode>(defaultMode);
   const [step, setStep] = useState(0); // étapes d'inscription
   const [onOtp, setOnOtp] = useState(false);
 
@@ -60,7 +70,7 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultR
   const [notice, setNotice] = useState('');
 
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const pitch = ROLE_PITCH[defaultRole] ?? ROLE_PITCH.PERDANT;
+  const pitch = (defaultRole && ROLE_PITCH[defaultRole]) ?? ROLE_PITCH.NEUTRE;
 
   useEffect(() => {
     if (!onOtp || timer <= 0) return;
@@ -68,10 +78,20 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultR
     return () => clearInterval(interval);
   }, [onOtp, timer]);
 
+  // Ouverture : on se place sur la connexion ou l'inscription demandée
+  useEffect(() => {
+    if (!isOpen) return;
+    setMode(defaultMode);
+    setStep(0);
+    setOnOtp(false);
+    setErrors({});
+    setNotice('');
+  }, [isOpen, defaultMode]);
+
   // Remise à zéro à la fermeture
   useEffect(() => {
     if (isOpen) return;
-    setMode('login');
+    setMode(defaultMode);
     setStep(0);
     setOnOtp(false);
     setPhoneNumber('');
@@ -181,7 +201,7 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultR
         onLoginSuccess({
           id: `user-${Date.now()}`,
           phone: phoneNumber,
-          role: defaultRole,
+          role: defaultRole ?? 'PERDANT',
           fullName,
           city,
           isVerified: true,

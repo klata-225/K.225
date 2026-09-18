@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Lock, Eye, EyeOff, ArrowLeft, ArrowRight, AlertCircle, FileSignature, ShieldCheck, History } from 'lucide-react';
 import Logo, { LogoMark, LogoWatermark } from './ui/Logo';
 import Button from './ui/Button';
+import { STATION_NAMES } from './commissariat/stations';
 import { Field, inputClass } from './declaration/formKit';
 
 interface AgentInfo {
@@ -25,16 +26,7 @@ const GRADES = [
   'Sergent de Police',
 ];
 
-const COMMISSARIATS = [
-  '12ème Arrondissement - Cocody (Deux Plateaux)',
-  '1er Arrondissement - Plateau (Abidjan Centre)',
-  '4ème Arrondissement - Zone 4 (Marcory)',
-  '8ème Arrondissement - Cocody (Cité Rouge)',
-  '30ème Arrondissement - Yopougon (Attié)',
-  "Commissariat de Police de l'Aéroport (Port-Bouët)",
-  'Commissariat Central de Bouaké',
-  'Commissariat Central de Yamoussoukro',
-];
+const COMMISSARIATS = STATION_NAMES;
 
 const GUARANTEES = [
   { icon: FileSignature, title: 'Chaque acte est signé', text: "Dépôt et restitution sont horodatés au nom de l'agent de garde." },
@@ -43,8 +35,8 @@ const GUARANTEES = [
 ];
 
 const DEMO_AGENTS: AgentInfo[] = [
-  { name: 'Koffi Tyson', matricule: '552.109', grade: 'Commissaire de Police', station: '12ème Arrondissement - Cocody (Deux Plateaux)' },
-  { name: 'Mariam Diallo', matricule: '604.831', grade: 'Lieutenant de Police', station: '1er Arrondissement - Plateau (Abidjan Centre)' },
+  { name: 'Koffi Tyson', matricule: '552.109', grade: 'Commissaire de Police', station: STATION_NAMES[1] },
+  { name: 'Mariam Diallo', matricule: '604.831', grade: 'Lieutenant de Police', station: STATION_NAMES[0] },
 ];
 
 export default function CommissariatLogin({ onLoginSuccess, onBackToHome }: CommissariatLoginProps) {

@@ -5,6 +5,7 @@ import { DOCUMENT_CONFIGS } from '../data';
 import { AlertCircle, Check, ArrowRight } from 'lucide-react';
 import Button from './ui/Button';
 import { Field, inputClass } from './declaration/formKit';
+import QrScanner from './commissariat/QrScanner';
 
 // Props pour AgentValidationPanel
 interface AgentValidationPanelProps {
@@ -13,6 +14,19 @@ interface AgentValidationPanelProps {
   onRestituted?: (restitutionData: { docName: string; dateRestitution: string; code: string }) => void;
   demandes?: Demande[];
   setDemandes?: React.Dispatch<React.SetStateAction<Demande[]>>;
+}
+
+/** Nom et prénoms tels qu'ils figurent sur la pièce, avec repli sur le nom complet. */
+function identityOf(demande?: Demande, fallbackName = '') {
+  const fullName = demande?.ownerName || fallbackName;
+  const parts = fullName.trim().split(/\s+/);
+  return {
+    nom: demande?.ownerLastName || parts[0] || '—',
+    prenoms: demande?.ownerFirstName || parts.slice(1).join(' ') || '—',
+    birthDate: demande?.ownerBirthDate,
+    birthPlace: demande?.ownerBirthPlace,
+    docNumber: demande?.docNumber,
+  };
 }
 
 // 3. Sous-composant QRCodeReveal avec animation d'entrée soignée
@@ -259,6 +273,9 @@ export default function AgentValidationPanel({ prefillCode = '', onRestituted, d
     }
   };
 
+  // Ce qui est inscrit sur la pièce retrouvée
+  const identity = identityOf(activeReclamation?.demandeRef, activeReclamation?.proprietaire);
+
   const handleReset = () => {
     setCodeToValidate('');
     setError(null);
@@ -296,7 +313,16 @@ export default function AgentValidationPanel({ prefillCode = '', onRestituted, d
               </Field>
             </div>
 
-            <Button type="submit" size="lg" className="mt-6 w-full" disabled={isLoading}>
+            <div className="mt-4">
+              <QrScanner
+                onScanned={code => {
+                  setCodeToValidate(code);
+                  setError(null);
+                }}
+              />
+            </div>
+
+            <Button type="submit" size="lg" className="mt-3 w-full" disabled={isLoading}>
               {isLoading ? (
                 <>
                   <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" aria-hidden="true" />
@@ -312,10 +338,41 @@ export default function AgentValidationPanel({ prefillCode = '', onRestituted, d
           </motion.form>
         ) : (
           <motion.div key="qr" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl">
+            <div className="p-4 sm:p-5 bg-emerald-50 border border-emerald-200 rounded-2xl">
               <p className="text-sm text-emerald-800">Dossier trouvé</p>
-              <p className="mt-0.5 text-lg font-semibold text-slate-900 leading-snug">{activeReclamation?.proprietaire || 'Propriétaire'}</p>
-              <p className="text-sm text-slate-700">{activeReclamation?.document || 'Pièce administrative'}</p>
+              <p className="mt-0.5 text-lg font-semibold text-slate-900 leading-snug">
+                {activeReclamation?.document || 'Pièce administrative'}
+              </p>
+
+              {/* Ce qui est inscrit sur la pièce : à comparer avec la personne au guichet */}
+              <dl className="mt-4 pt-4 border-t border-emerald-200/70 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <dt className="text-xs text-slate-500">Nom</dt>
+                  <dd className="text-base font-semibold text-slate-900 uppercase">{identity.nom}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-slate-500">Prénoms</dt>
+                  <dd className="text-base font-semibold text-slate-900">{identity.prenoms}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-slate-500">Lieu de naissance</dt>
+                  <dd className="text-base font-medium text-slate-900">{identity.birthPlace || 'Non communiqué'}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-slate-500">Date de naissance</dt>
+                  <dd className="text-base font-medium text-slate-900">{identity.birthDate || 'Non communiquée'}</dd>
+                </div>
+                {identity.docNumber && (
+                  <div className="sm:col-span-2">
+                    <dt className="text-xs text-slate-500">Numéro de la pièce</dt>
+                    <dd className="font-mono text-base font-medium text-slate-900">{identity.docNumber}</dd>
+                  </div>
+                )}
+              </dl>
+
+              <p className="mt-4 text-sm text-slate-600">
+                Vérifiez ces informations avec la personne qui se présente avant de remettre la pièce.
+              </p>
             </div>
 
             <div className="mt-6">

@@ -16,6 +16,8 @@ import InventorDashboard from './components/InventorDashboard';
 import LoserDashboard from './components/LoserDashboard';
 import TrackingView from './components/TrackingView';
 import DepotForm from './components/DepotForm';
+import { depositDays, depositDeadline } from './components/inventor/depositSlots';
+import { STATION_OPTIONS } from './components/commissariat/stations';
 import ReclamationForm from './components/ReclamationForm';
 import AgentValidationPanel from './components/AgentValidationPanel';
 import RestitutionConfirmation from './components/RestitutionConfirmation';
@@ -29,19 +31,26 @@ import RegisterTable from './components/commissariat/RegisterTable';
 import DepositDetail from './components/commissariat/DepositDetail';
 import { CommissariatTab } from './components/commissariat/CommissariatShell';
 import { DepositRecord, INITIAL_DEPOSITS } from './components/commissariat/register';
+import { Withdrawal } from './components/inventor/withdrawals';
 import LegalPage from './pages/LegalPage';
+import AboutPage from './pages/AboutPage';
 import { LegalTab, legalTabFromHash, setLegalHash } from './content/legal';
 import TermsConsentBanner from './components/TermsConsentBanner';
 import { User, Role, DeclarationPerte, DeclarationDecouverte, Demande, Testimonial } from './types';
 import { DOCUMENT_CONFIGS, getDocumentPricing, INITIAL_LOSS_DECLARATIONS, INITIAL_FOUND_DECLARATIONS, INITIAL_TESTIMONIALS } from './data';
 import { ShieldCheck, ArrowRight, HeartHandshake, UserPlus, Info, PlusCircle, CheckCircle, Search, Clock, ListCollapse, Sparkles, Eye, Shield, LogOut, ArrowLeft } from 'lucide-react';
 
+// Rendez-vous et délai du dossier de démonstration
+const DEMO_PLAN = depositDays()[1];
+const DEMO_DEADLINE = depositDeadline();
+
 export default function App() {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const initialLegalTab = legalTabFromHash(window.location.hash);
   const [activeSection, setActiveSection] = useState<string>(initialLegalTab ? 'legal' : 'home');
   const [isOtpOpen, setIsOtpOpen] = useState(false);
-  const [otpDefaultRole, setOtpDefaultRole] = useState<Role>('PERDANT');
+  const [otpDefaultRole, setOtpDefaultRole] = useState<Role | null>('PERDANT');
+  const [otpDefaultMode, setOtpDefaultMode] = useState<'login' | 'register'>('login');
   const [pendingDirectClaimId, setPendingDirectClaimId] = useState<string | null>(null);
   const [legalTab, setLegalTab] = useState<LegalTab>(initialLegalTab ?? 'cgu');
   const [legalReturnSection, setLegalReturnSection] = useState('home');
@@ -67,6 +76,8 @@ export default function App() {
   const [demoOwnerName, setDemoOwnerName] = useState('Kouamé Konan Yao');
   const [demoDate, setDemoDate] = useState('');
   const [urgentAlerts, setUrgentAlerts] = useState<UrgentRequest[]>(INITIAL_ALERTS);
+  const [withdrawals, setWithdrawals] = useState<Withdrawal[]>([]);
+  const [payingDemandeId, setPayingDemandeId] = useState<string | null>(null);
   const [deposits, setDeposits] = useState<DepositRecord[]>(INITIAL_DEPOSITS);
   const [registerQuery, setRegisterQuery] = useState('');
   const [openedDeposit, setOpenedDeposit] = useState<DepositRecord | null>(null);
@@ -97,6 +108,73 @@ export default function App() {
 
   // Demandes states
   const [demandes, setDemandes] = useState<Demande[]>([
+    {
+      id: 'demande-4',
+      foundDecId: 'decouverte-1',
+      docName: "Carte Nationale d'Identité (CNI)",
+      ownerName: 'Kouamé Konan Yao',
+      ownerLastName: 'KOUAMÉ',
+      ownerFirstName: 'Konan Yao',
+      ownerBirthDate: '02/03/1994',
+      ownerBirthPlace: 'Bouaké',
+      docNumber: 'CI0092482',
+      lostPlace: 'Plateau, près de la gare Sotra',
+      lostDate: '14/09/2026',
+      loserPhone: '+225 07 45 21 11 89',
+      status: 'accepted',
+      isPaid: true,
+      isConfirmedByLoser: true,
+      date: '16/09/2026',
+      inventeurCode: 'DEP-540127',
+      perdantCode: 'RET-118902',
+      inventeurName: 'Amadou Diallo',
+      inventeurPhone: '+225 01 02 03 04 05',
+      inventeurIdNumber: 'C00214578991',
+      foundDescription:
+        "Trouvée à terre devant la gare Sotra du Plateau, vers 7 h, en descendant du gbaka. La carte était posée près du kiosque à café, sans portefeuille autour.",
+      lostDescription:
+        "Perdue le même matin en sortant du gbaka au Plateau. Ma poche arrière était ouverte, je m'en suis rendu compte au bureau vers 9 h.",
+      inventeurPaidAmount: 4500,
+      klataFeeAmount: 500,
+      plannedDepositDate: DEMO_PLAN.date,
+      plannedDepositDay: DEMO_PLAN.label,
+      plannedDepositDetail: DEMO_PLAN.detail,
+      plannedDepositTime: '10:00',
+      plannedDepositStation: STATION_OPTIONS[0].name,
+      depositDeadlineDate: DEMO_DEADLINE.date,
+      depositDeadlineDay: DEMO_DEADLINE.day,
+    },
+    {
+      id: 'demande-5',
+      foundDecId: 'decouverte-cmu',
+      docName: 'Carte CMU',
+      ownerName: 'Koffi Konan Jean-Pierre',
+      ownerLastName: 'KOFFI',
+      ownerFirstName: 'Konan Jean-Pierre',
+      ownerBirthDate: '11/11/1988',
+      ownerBirthPlace: 'Daloa',
+      docNumber: 'CMU-88421',
+      lostPlace: 'CHU de Cocody',
+      lostDate: '12/09/2026',
+      loserPhone: '+225 07 45 21 11 89',
+      status: 'accepted',
+      isPaid: true,
+      isDeposited: true,
+      isConfirmedByLoser: true,
+      date: '13/09/2026',
+      inventeurCode: 'DEP-219845',
+      perdantCode: 'RET-774310',
+      depositCode: 'DEP-219845',
+      retrievalCode: 'RET-774310',
+      inventeurName: 'Jenniffer Jane',
+      inventeurPhone: '+225 07 88 99 10 11',
+      commissariatName: STATION_OPTIONS[1].name,
+      commissariatAddress: STATION_OPTIONS[1].address,
+      depositedAtDate: '16/09/2026',
+      depositedAtTime: '14:20',
+      inventeurPaidAmount: 4500,
+      klataFeeAmount: 500,
+    },
     {
       id: 'demande-1',
       foundDecId: 'decouverte-1',
@@ -210,14 +288,14 @@ export default function App() {
   React.useEffect(() => {
     if (activeSection === 'legal') return;
     if (legalTabFromHash(window.location.hash)) setLegalHash(null);
-    if (currentUser?.role === 'INVENTEUR' && activeSection !== 'dashboard' && activeSection !== 'escrow' && activeSection !== 'declare-found') {
+    const inventorSections = ['dashboard', 'escrow', 'declare-found', 'inventor-requests', 'inventor-wallet', 'inventor-withdraw'];
+    if (currentUser?.role === 'INVENTEUR' && !inventorSections.includes(activeSection)) {
       setActiveSection('dashboard');
     } else if (
       currentUser?.role === 'PERDANT' &&
-      activeSection !== 'loser-dashboard' &&
-      activeSection !== 'declare-lost' &&
-      activeSection !== 'declare-found' &&
-      activeSection !== 'tracking'
+      !['loser-dashboard', 'declare-lost', 'declare-found', 'tracking', 'perdant-matches', 'perdant-payments', 'perdant-pay'].includes(
+        activeSection
+      )
     ) {
       setActiveSection('loser-dashboard');
     }
@@ -235,20 +313,12 @@ export default function App() {
             d.docName.toLowerCase().includes(c.id) || 
             c.name.toLowerCase().includes(d.docName.toLowerCase())
           );
-          const pricing = getDocumentPricing(docConfig?.id || d.docName, false);
+          const pricing = getDocumentPricing(docConfig?.id || d.docName);
           const inventorShare = d.inventeurPaidAmount || pricing.inventorShare;
           return sum + inventorShare;
         }, 0)
     : currentUser?.role === 'PERDANT'
     ? (() => {
-        const myLossDeclarations = lossDeclarations.filter(ld => ld.userId === currentUser.id || ld.userId === 'user-perdant-1');
-        const myDemandes = demandes.filter(de => 
-          de.loserPhone === currentUser.phone || 
-          myLossDeclarations.some(ld => ld.ownerName.toLowerCase() === de.ownerName.toLowerCase()) ||
-          de.id === 'demande-1' || de.id === 'demande-2'
-        );
-        const hasMultipleDocs = myLossDeclarations.length > 1 || myDemandes.length > 1;
-
         return demandes
           .filter(d => d.status === 'accepted' && d.isPaid && !d.isReleased)
           .reduce((sum, d) => {
@@ -256,7 +326,7 @@ export default function App() {
               d.docName.toLowerCase().includes(c.id) || 
               c.name.toLowerCase().includes(d.docName.toLowerCase())
             );
-            const pricing = getDocumentPricing(docConfig?.id || d.docName, false);
+            const pricing = getDocumentPricing(docConfig?.id || d.docName);
             return sum + pricing.rewardAmount;
           }, 0);
       })()
@@ -265,8 +335,9 @@ export default function App() {
   // Search filter
   const [searchFilter, setSearchFilter] = useState('');
 
-  const handleTriggerAuth = (role: Role) => {
+  const handleTriggerAuth = (role: Role | null, mode: 'login' | 'register' = 'login') => {
     setOtpDefaultRole(role);
+    setOtpDefaultMode(mode);
     setIsOtpOpen(true);
   };
 
@@ -301,6 +372,8 @@ export default function App() {
       isConfirmedByLoser: true,
       perdantCode: `RET-${Math.floor(100000 + Math.random() * 900000)}`,
       inventeurCode: `DEP-${Math.floor(100000 + Math.random() * 900000)}`,
+      docNumber: foundDec.documentNumber,
+      foundDescription: foundDec.description,
     };
 
     setDemandes(prev => [newDemande, ...prev]);
@@ -331,6 +404,8 @@ export default function App() {
           isConfirmedByLoser: true,
           perdantCode: `RET-${Math.floor(100000 + Math.random() * 900000)}`,
           inventeurCode: `DEP-${Math.floor(100000 + Math.random() * 900000)}`,
+          docNumber: foundDec.documentNumber,
+          foundDescription: foundDec.description,
         };
 
         setDemandes(prev => [newDemande, ...prev]);
@@ -386,7 +461,17 @@ export default function App() {
     setFoundDeclarations(prev => [declaration, ...prev]);
   };
 
-  const isStandalonePage = activeSection === 'commissariat' || activeSection === 'declare-lost' || activeSection === 'declare-found';
+  const isStandalonePage = [
+    'commissariat',
+    'declare-lost',
+    'declare-found',
+    'inventor-requests',
+    'inventor-wallet',
+    'inventor-withdraw',
+    'perdant-matches',
+    'perdant-payments',
+    'perdant-pay',
+  ].includes(activeSection);
 
   return (
     <div className="min-h-screen bg-slate-50 font-sans text-slate-800 flex flex-col selection:bg-indigo-100 selection:text-indigo-900" id="app-root-container">
@@ -438,6 +523,22 @@ export default function App() {
           </div>
         )}
 
+        {activeSection === 'about' && (
+          <div className="animate-fade-in">
+            <AboutPage
+              onSearch={() => {
+                setActiveSection('home');
+                window.scrollTo({ top: 0 });
+                setTimeout(() => document.getElementById('hero-search-input')?.focus(), 400);
+              }}
+              onDeclareFound={() => {
+                setActiveSection('declare-found');
+                window.scrollTo({ top: 0 });
+              }}
+            />
+          </div>
+        )}
+
         {activeSection === 'pricing' && (
           <div className="animate-fade-in" id="view-pricing">
             <PricingGrid />
@@ -461,8 +562,11 @@ export default function App() {
           <div className="animate-fade-in" id="view-declare">
             <DeclarationForm
               mode={activeSection === 'declare-found' ? 'INVENTEUR' : 'PERDANT'}
+              backLabel={currentUser ? 'Retour à mon espace' : "Retour à l'accueil"}
               onBack={() => {
-                setActiveSection(currentUser?.role === 'PERDANT' ? 'loser-dashboard' : 'home');
+                setActiveSection(
+                  currentUser?.role === 'PERDANT' ? 'loser-dashboard' : currentUser?.role === 'INVENTEUR' ? 'dashboard' : 'home'
+                );
                 window.scrollTo({ top: 0 });
               }}
               currentUser={currentUser}
@@ -473,9 +577,30 @@ export default function App() {
           </div>
         )}
 
-        {(activeSection === 'dashboard' || activeSection === 'escrow') && currentUser && currentUser.role === 'INVENTEUR' && (
+        {(activeSection === 'dashboard' ||
+          activeSection === 'escrow' ||
+          activeSection === 'inventor-requests' ||
+          activeSection === 'inventor-wallet' ||
+          activeSection === 'inventor-withdraw') &&
+          currentUser &&
+          currentUser.role === 'INVENTEUR' && (
           <div className="animate-fade-in" id="view-dashboard">
             <InventorDashboard
+              view={
+                activeSection === 'inventor-requests'
+                  ? 'requests'
+                  : activeSection === 'inventor-wallet'
+                    ? 'wallet'
+                    : activeSection === 'inventor-withdraw'
+                      ? 'withdraw'
+                      : 'home'
+              }
+              onBack={() => {
+                setActiveSection(activeSection === 'inventor-withdraw' ? 'inventor-wallet' : 'dashboard');
+                window.scrollTo({ top: 0 });
+              }}
+              withdrawals={withdrawals}
+              setWithdrawals={setWithdrawals}
               currentUser={currentUser}
               foundDeclarations={foundDeclarations}
               lossDeclarations={lossDeclarations}
@@ -489,9 +614,33 @@ export default function App() {
           </div>
         )}
 
-        {activeSection === 'loser-dashboard' && currentUser && currentUser.role === 'PERDANT' && (
+        {(activeSection === 'loser-dashboard' ||
+          activeSection === 'perdant-matches' ||
+          activeSection === 'perdant-payments' ||
+          activeSection === 'perdant-pay') &&
+          currentUser &&
+          currentUser.role === 'PERDANT' && (
           <div className="animate-fade-in" id="view-loser-dashboard">
             <LoserDashboard
+              view={
+                activeSection === 'perdant-matches'
+                  ? 'matches'
+                  : activeSection === 'perdant-payments'
+                    ? 'payments'
+                    : activeSection === 'perdant-pay'
+                      ? 'pay'
+                      : 'home'
+              }
+              onBack={() => {
+                setActiveSection(activeSection === 'perdant-pay' ? 'loser-dashboard' : 'loser-dashboard');
+                window.scrollTo({ top: 0 });
+              }}
+              payingDemandeId={payingDemandeId}
+              onStartPayment={(id) => {
+                setPayingDemandeId(id);
+                setActiveSection('perdant-pay');
+                window.scrollTo({ top: 0 });
+              }}
               currentUser={currentUser}
               lossDeclarations={lossDeclarations}
               demandes={demandes}
@@ -552,9 +701,10 @@ export default function App() {
 
                 {commissariatTab === 'depot' && (
                   <DepotForm
+                    demandes={demandes}
                     station={commissariatAgent.station}
                     onGoToRegister={() => setCommissariatTab('register')}
-                    onDepositSuccess={(deposit) => {
+                    onDepositSuccess={(deposit, demandeId) => {
                       const record: DepositRecord = {
                         ...deposit,
                         id: `dep-${Date.now()}`,
@@ -566,20 +716,29 @@ export default function App() {
                       setLastDepositId(record.id);
                       setRegisterQuery('');
 
-                      handleUpdateDemande({
-                        isDeposited: true,
-                        commissariatName: commissariatAgent.station,
-                        commissariatAddress: "Boulevard Latrille, face au supermarché Sococé, Abidjan",
-                        depositCode: deposit.code,
-                        retrievalCode: deposit.code,
-                        inventeurCode: deposit.code,
-                        perdantCode: deposit.code,
-                        depositedAtDate: new Date().toLocaleDateString('fr-FR'),
-                        depositedAtTime: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace('h', ':'),
-                        depositedAtDay: "Aujourd'hui",
-                        depositDeadlineDate: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toLocaleDateString('fr-FR'),
-                        depositDeadlineDay: 'Sous 48h'
-                      });
+                      // Le dossier ouvert par son code passe à l'étape « déposée »
+                      setDemandes((prev) =>
+                        prev.map((d) =>
+                          d.id === demandeId
+                            ? {
+                                ...d,
+                                isDeposited: true,
+                                commissariatName: commissariatAgent.station,
+                                commissariatAddress: "Boulevard Latrille, face au supermarché Sococé, Abidjan",
+                                depositCode: d.inventeurCode || deposit.code,
+                                retrievalCode: deposit.code,
+                                perdantCode: deposit.code,
+                                depositedAtDate: new Date().toLocaleDateString('fr-FR'),
+                                depositedAtTime: new Date()
+                                  .toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+                                  .replace('h', ':'),
+                                depositedAtDay: "Aujourd'hui",
+                                depositDeadlineDate: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toLocaleDateString('fr-FR'),
+                                depositDeadlineDay: 'Sous 48h',
+                              }
+                            : d
+                        )
+                      );
                       setDemoCode(deposit.code);
                       setDemoDocName(deposit.docType);
                       setDemoOwnerName(deposit.ownerName);
@@ -665,7 +824,18 @@ export default function App() {
             </div>
 
             <div className="md:col-span-3">
-              <h2 className="text-sm font-semibold text-white mb-4">Administration</h2>
+              <h2 className="text-sm font-semibold text-white mb-4">KLATA</h2>
+              <button
+                onClick={() => {
+                  setActiveSection('about');
+                  window.scrollTo({ top: 0 });
+                }}
+                className="min-h-9 text-sm hover:text-white transition-colors cursor-pointer block"
+              >
+                À propos de nous
+              </button>
+
+              <h2 className="text-sm font-semibold text-white mt-6 mb-4">Administration</h2>
               <button
                 onClick={() => {
                   setActiveSection('commissariat');
@@ -691,6 +861,7 @@ export default function App() {
         onClose={() => setIsOtpOpen(false)}
         onLoginSuccess={handleLoginSuccess}
         defaultRole={otpDefaultRole}
+        defaultMode={otpDefaultMode}
       />
 
       {/* Bannière de Consentement d'accueil (CGU) */}

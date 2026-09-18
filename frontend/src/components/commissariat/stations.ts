@@ -71,3 +71,20 @@ export const STATIONS: PoliceStation[] = [
     ouvert: true,
   },
 ];
+
+/** Poste tel qu'il est proposé au citoyen et à l'agent : un nom unique et une adresse. */
+export interface StationOption {
+  id: string;
+  name: string;
+  address: string;
+}
+
+/** Les postes partenaires où une pièce peut être déposée puis retirée. */
+export const STATION_OPTIONS: StationOption[] = STATIONS.map(s => ({
+  id: s.id,
+  name: `${s.nom} - ${s.commune}`,
+  address: s.adresse,
+}));
+
+/** Libellés seuls, pour les listes déroulantes. */
+export const STATION_NAMES = STATION_OPTIONS.map(s => s.name);

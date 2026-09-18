@@ -47,6 +47,8 @@ export interface DeclarationDecouverte {
   documentNumber?: string; // Optional/hidden partials
   foundDate: string;
   foundPlace: string;
+  /** Comment la pièce a été trouvée, tel que raconté par l'inventeur */
+  description?: string;
   photoUrl?: string;
   isFeePaid: boolean; // Flag for the 100 FCFA fee
   status: 'En attente' | 'Matché' | 'Clôturé';
@@ -79,6 +81,19 @@ export interface Demande {
   loserPhone: string;
   ownerBirthDate?: string;
   ownerBirthPlace?: string;
+  /** Nom et prénoms tels qu'ils figurent sur la pièce */
+  ownerLastName?: string;
+  ownerFirstName?: string;
+  /** Numéro du document retrouvé */
+  docNumber?: string;
+  /** Identité de la personne qui a trouvé la pièce, vérifiée au dépôt */
+  inventeurName?: string;
+  inventeurPhone?: string;
+  inventeurIdNumber?: string;
+  /** Récit de celui qui a trouvé la pièce : où et comment */
+  foundDescription?: string;
+  /** Récit du propriétaire : dans quelles circonstances il l'a perdue */
+  lostDescription?: string;
   status: 'pending' | 'accepted' | 'declined';
   date: string;
   isPaid?: boolean;
@@ -94,6 +109,12 @@ export interface Demande {
   releasedAt?: string;
   inventeurPaidAmount?: number;
   klataFeeAmount?: number;
+  /** Rendez-vous annoncé par l'inventeur pour déposer la pièce */
+  plannedDepositDate?: string;
+  plannedDepositDay?: string;
+  plannedDepositDetail?: string;
+  plannedDepositTime?: string;
+  plannedDepositStation?: string;
   depositedAtDate?: string;
   depositedAtTime?: string;
   depositedAtDay?: string;

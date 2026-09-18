@@ -1,9 +1,25 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Copy, Check, ArrowRight, IdCard, MapPin, UserRound } from 'lucide-react';
+import {
+  Copy,
+  Check,
+  ArrowRight,
+  ArrowLeft,
+  Search,
+  AlertCircle,
+  UserRound,
+  UserCheck,
+  FileText,
+  Phone,
+  MapPin,
+  Landmark,
+  CalendarClock,
+  Hourglass,
+} from 'lucide-react';
 import Button from './ui/Button';
 import { Field, inputClass } from './declaration/formKit';
-import { POPULAR_CITIES } from '../data';
+import { Demande } from '../types';
+import QrScanner from './commissariat/QrScanner';
 
 export interface NewDeposit {
   code: string;
@@ -18,38 +34,44 @@ export interface NewDeposit {
 }
 
 interface DepotFormProps {
-  onDepositSuccess?: (deposit: NewDeposit) => void;
+  /** Dossiers KLATA : c'est là que le code du citoyen est retrouvé */
+  demandes: Demande[];
+  /** Enregistre le dépôt au registre du poste */
+  onDepositSuccess?: (deposit: NewDeposit, demandeId: string) => void;
   /** Ouvre le registre sur la pièce qui vient d'être enregistrée */
   onGoToRegister?: () => void;
   /** Poste de l'agent connecté */
   station?: string;
 }
 
-const DOC_TYPES = ['CNI', 'Passeport', 'Permis de conduire', 'Carte bancaire', 'Carte CMU', 'Autre document'];
 const CONDITIONS = ['Bon état', 'Légèrement abîmée', 'Très abîmée'];
 
-type FormValues = {
-  docType: string;
-  docName: string;
-  ownerName: string;
-  foundPlace: string;
-  foundDate: string;
-  condition: string;
-  depositorName: string;
-  depositorPhone: string;
+/** Le dossier est prêt pour un dépôt : accepté, payé, pas encore déposé. */
+const isDepositable = (d: Demande) =>
+  d.status === 'accepted' && d.isPaid && !d.isDeposited && !d.isReleased && !d.isCancelled;
+
+/** Code du dossier, tel que l'inventeur le présente au guichet. */
+const dossierCode = (d: Demande) => (d.inventeurCode || d.depositCode || '').toUpperCase();
+
+const normalize = (value: string) => value.toUpperCase().replace(/\s|-/g, '');
+
+/** Convertit une date jj/mm/aaaa en aaaa-mm-jj pour le registre. */
+const toIsoDate = (value?: string) => {
+  if (!value) return new Date().toISOString().split('T')[0];
+  const parts = value.split('/');
+  if (parts.length === 3) return `${parts[2]}-${parts[1]}-${parts[0]}`;
+  return value;
 };
 
-const today = () => new Date().toISOString().split('T')[0];
-
-const EMPTY: FormValues = {
-  docType: 'CNI',
-  docName: '',
-  ownerName: '',
-  foundPlace: '',
-  foundDate: today(),
-  condition: 'Bon état',
-  depositorName: '',
-  depositorPhone: '',
+/** Type court de la pièce, pour le registre. */
+const shortDocType = (docName: string) => {
+  const name = docName.toLowerCase();
+  if (name.includes('cni') || name.includes('identité')) return 'CNI';
+  if (name.includes('passeport')) return 'Passeport';
+  if (name.includes('permis')) return 'Permis de conduire';
+  if (name.includes('bancaire')) return 'Carte bancaire';
+  if (name.includes('cmu')) return 'Carte CMU';
+  return docName;
 };
 
 /** Code de dépôt à remettre au citoyen. */
@@ -68,7 +90,7 @@ export function CodeDisplay({ code }: { code: string }) {
 
   return (
     <div className="p-5 bg-slate-50 border border-slate-200 rounded-2xl text-center">
-      <p className="text-sm text-slate-600">Code de dépôt</p>
+      <p className="text-sm text-slate-600">Code de retrait du propriétaire</p>
       <p className="mt-2 font-mono text-4xl sm:text-5xl font-semibold tracking-[0.15em] text-slate-900 select-all break-all">{code}</p>
       <Button variant="secondary" onClick={copy} className="mt-4">
         {copied ? (
@@ -87,270 +109,406 @@ export function CodeDisplay({ code }: { code: string }) {
   );
 }
 
-export default function DepotForm({ onDepositSuccess, onGoToRegister, station = '12ème Arrondissement - Cocody (Deux Plateaux)' }: DepotFormProps) {
-  const [values, setValues] = useState<FormValues>(EMPTY);
-  const [errors, setErrors] = useState<Partial<Record<keyof FormValues, string>>>({});
-  const [isLoading, setIsLoading] = useState(false);
+/** Une ligne d'information dans une fiche d'identité. */
+function Row({ icon: Icon, label, value }: { icon: React.ElementType; label: string; value: React.ReactNode }) {
+  return (
+    <div className="flex items-start gap-3">
+      <Icon className="w-4 h-4 mt-1 text-slate-400 shrink-0" aria-hidden="true" />
+      <div className="min-w-0">
+        <p className="text-xs text-slate-500">{label}</p>
+        <p className="text-base font-medium text-slate-900 break-words">{value}</p>
+      </div>
+    </div>
+  );
+}
+
+/** Récit libre, tel que le citoyen l'a écrit. */
+function Story({ label, text }: { label: string; text?: string }) {
+  return (
+    <div className="p-4 bg-slate-50 rounded-2xl">
+      <p className="text-xs text-slate-500">{label}</p>
+      <p className="mt-1 text-slate-800 leading-relaxed">{text || 'Non renseigné.'}</p>
+    </div>
+  );
+}
+
+export default function DepotForm({ demandes, onDepositSuccess, onGoToRegister, station }: DepotFormProps) {
+  const [code, setCode] = useState('');
+  const [codeError, setCodeError] = useState('');
+  const [isSearching, setIsSearching] = useState(false);
+
+  const [dossier, setDossier] = useState<Demande | null>(null);
+  const [condition, setCondition] = useState(CONDITIONS[0]);
+  const [idChecked, setIdChecked] = useState(false);
+  const [docChecked, setDocChecked] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+
   const [successCode, setSuccessCode] = useState<string | null>(null);
 
-  const set = (key: keyof FormValues, value: string) => {
-    setValues(prev => ({ ...prev, [key]: value }));
-    setErrors(prev => {
-      if (!prev[key]) return prev;
-      const { [key]: _removed, ...rest } = prev;
-      return rest;
-    });
-  };
+  const samples = demandes.filter(d => isDepositable(d) && dossierCode(d)).slice(0, 2);
 
-  const validate = () => {
-    const e: Partial<Record<keyof FormValues, string>> = {};
-    if (!values.docName.trim()) e.docName = "Indiquez le numéro ou l'intitulé.";
-    if (!values.ownerName.trim()) e.ownerName = 'Indiquez le nom inscrit sur la pièce.';
-    if (!values.foundPlace.trim()) e.foundPlace = 'Indiquez où la pièce a été trouvée.';
-    if (!values.foundDate) e.foundDate = 'Indiquez la date.';
-    else if (values.foundDate > today()) e.foundDate = 'La date ne peut pas être dans le futur.';
-    if (!values.depositorName.trim()) e.depositorName = 'Indiquez le nom du déposant.';
-    const digits = values.depositorPhone.replace(/\D/g, '');
-    if (!digits) e.depositorPhone = 'Indiquez son numéro.';
-    else if (digits.length < 8) e.depositorPhone = 'Numéro incomplet.';
-    return e;
-  };
-
-  const finish = (code: string) => {
-    setSuccessCode(code);
-    setIsLoading(false);
-    onDepositSuccess?.({
-      code,
-      docType: values.docType,
-      docNumber: values.docName,
-      ownerName: values.ownerName,
-      foundPlace: values.foundPlace,
-      foundDate: values.foundDate,
-      condition: values.condition,
-      depositorName: values.depositorName,
-      depositorPhone: values.depositorPhone,
-    });
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const found = validate();
-    if (Object.keys(found).length > 0) {
-      setErrors(found);
-      document.getElementById(`depot-${Object.keys(found)[0]}`)?.focus();
+  const openDossier = async (rawCode: string) => {
+    const wanted = normalize(rawCode);
+    if (!wanted) {
+      setCodeError('Entrez le code du dossier.');
       return;
     }
 
-    setIsLoading(true);
-    const payload = {
-      document_id: values.docType,
-      commissariat_id: station,
-      description:
-        `Nom: ${values.ownerName}. Titre: ${values.docName}. Lieu: ${values.foundPlace}. ` +
-        `Trouvée le: ${values.foundDate}. État: ${values.condition}. ` +
-        `Déposant: ${values.depositorName} (${values.depositorPhone}).`,
+    setIsSearching(true);
+    setCodeError('');
+
+    // Le backend renvoie le dossier ; en son absence, on cherche localement.
+    let found: Demande | undefined;
+    try {
+      const response = await fetch(`/api/commissariat/dossiers/${wanted}/`);
+      if (!response.ok) throw new Error('API injoignable');
+      found = await response.json();
+    } catch {
+      found = demandes.find(d => normalize(dossierCode(d)) === wanted);
+    }
+
+    setIsSearching(false);
+
+    if (!found) {
+      setCodeError("Aucun dossier ne porte ce code. Vérifiez auprès de la personne.");
+      return;
+    }
+    if (found.isReleased) {
+      setCodeError('Ce dossier est clôturé : la pièce a déjà été rendue à son propriétaire.');
+      return;
+    }
+    if (found.isDeposited) {
+      setCodeError('Cette pièce a déjà été déposée dans un poste.');
+      return;
+    }
+    if (!found.isPaid) {
+      setCodeError("La récompense n'est pas encore consignée. Le dépôt ne peut pas être enregistré.");
+      return;
+    }
+
+    setDossier(found);
+    setCondition(CONDITIONS[0]);
+    setIdChecked(false);
+    setDocChecked(false);
+    setFormError('');
+  };
+
+  const register = async () => {
+    if (!dossier) return;
+    if (!idChecked || !docChecked) {
+      setFormError('Confirmez les deux vérifications avant d’enregistrer.');
+      return;
+    }
+
+    setIsSaving(true);
+    const retrievalCode = dossier.perdantCode || dossier.retrievalCode || `${Math.floor(100000 + Math.random() * 900000)}`;
+
+    const deposit: NewDeposit = {
+      code: retrievalCode,
+      docType: shortDocType(dossier.docName),
+      docNumber: dossier.docNumber || dossierCode(dossier),
+      ownerName: dossier.ownerName,
+      foundPlace: dossier.lostPlace,
+      foundDate: toIsoDate(dossier.lostDate),
+      condition,
+      depositorName: dossier.inventeurName || 'Inventeur KLATA',
+      depositorPhone: dossier.inventeurPhone || '',
     };
 
     try {
       const response = await fetch('/api/commissariat/depots/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ code_dossier: dossierCode(dossier), commissariat_id: station, etat: condition }),
       });
       if (!response.ok) throw new Error('API injoignable');
-      const data = await response.json();
-      finish(data.code_depot || `${Math.floor(100000 + Math.random() * 900000)}`);
     } catch {
       // Simulation locale quand l'API Django n'est pas disponible
-      setTimeout(() => finish(`${Math.floor(100000 + Math.random() * 900000)}`), 1000);
     }
+
+    onDepositSuccess?.(deposit, dossier.id);
+    setIsSaving(false);
+    setSuccessCode(retrievalCode);
   };
 
   const reset = () => {
-    setValues({ ...EMPTY, foundDate: today() });
-    setErrors({});
+    setCode('');
+    setCodeError('');
+    setDossier(null);
     setSuccessCode(null);
+    setFormError('');
   };
 
-  const sectionTitle = (icon: React.ElementType, title: string) => {
-    const Icon = icon;
+  // Dépôt enregistré
+  if (successCode && dossier) {
     return (
-      <div className="flex items-center gap-2.5">
-        <span className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-          <Icon className="w-4 h-4" aria-hidden="true" />
-        </span>
-        <h3 className="font-semibold text-slate-900">{title}</h3>
+      <div className="max-w-2xl mx-auto space-y-6" id="depot-success">
+        <div className="p-6 sm:p-8 bg-white border border-slate-200 rounded-3xl text-center space-y-5">
+          <span className="w-16 h-16 mx-auto rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+            <Check className="w-8 h-8" aria-hidden="true" />
+          </span>
+          <div>
+            <h2 className="font-display text-2xl font-semibold text-slate-900 tracking-tight">Dépôt enregistré</h2>
+            <p className="mt-2 text-slate-600">
+              {shortDocType(dossier.docName)} de {dossier.ownerName}, remise par {dossier.inventeurName || 'la personne qui l’a trouvée'}.
+            </p>
+          </div>
+
+          <CodeDisplay code={successCode} />
+
+          <p className="text-sm text-slate-600">
+            {dossier.ownerName} présente ce code au guichet pour récupérer sa pièce.
+          </p>
+
+          <div className="flex flex-col sm:flex-row gap-3">
+            <Button size="lg" className="w-full" onClick={onGoToRegister} id="depot-go-register">
+              Voir dans le registre
+              <ArrowRight className="w-5 h-5" aria-hidden="true" />
+            </Button>
+            <Button size="lg" variant="secondary" className="w-full" onClick={reset}>
+              Enregistrer un autre dépôt
+            </Button>
+          </div>
+        </div>
       </div>
     );
-  };
+  }
 
   return (
-    <div className="max-w-2xl bg-white border border-slate-200 rounded-3xl p-5 sm:p-8 text-left">
+    <div className="max-w-2xl mx-auto" id="depot-form">
       <AnimatePresence mode="wait">
-        {successCode ? (
-          <motion.div key="success" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="text-center">
-            <span className="mx-auto w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
-              <Check className="w-6 h-6" aria-hidden="true" />
-            </span>
-            <h2 className="mt-4 text-xl font-semibold text-slate-900">Dépôt enregistré</h2>
-            <p className="mt-1 text-slate-600">Remettez ce code au déposant.</p>
-
-            <div className="mt-6">
-              <CodeDisplay code={successCode} />
+        {/* Étape 1 : le code du dossier */}
+        {!dossier ? (
+          <motion.div
+            key="code"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.18 }}
+            className="p-6 sm:p-8 bg-white border border-slate-200 rounded-3xl space-y-5"
+          >
+            <div>
+              <h2 className="font-display text-2xl font-semibold text-slate-900 tracking-tight">Code du dossier</h2>
+              <p className="mt-2 text-slate-600">
+                La personne qui rapporte la pièce le présente sur son téléphone.
+              </p>
             </div>
 
-            <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Button size="lg" onClick={() => onGoToRegister?.()}>
-                Voir dans le registre
+            <form
+              onSubmit={e => {
+                e.preventDefault();
+                openDossier(code);
+              }}
+              noValidate
+            >
+              <Field id="depot-code" label="Code" error={codeError} required>
+                <input
+                  id="depot-code"
+                  value={code}
+                  onChange={e => {
+                    setCode(e.target.value.toUpperCase());
+                    setCodeError('');
+                  }}
+                  placeholder="DEP-000000"
+                  autoComplete="off"
+                  autoFocus
+                  className={`${inputClass(!!codeError)} font-mono text-2xl tracking-[0.12em] text-center h-16`}
+                />
+              </Field>
+
+              <div className="mt-2">
+                <QrScanner
+                  label="Scanner le QR de la personne"
+                  onScanned={scanned => {
+                    setCode(scanned);
+                    openDossier(scanned);
+                  }}
+                />
+              </div>
+
+              <Button type="submit" size="lg" className="w-full mt-3" disabled={isSearching} id="depot-search-btn">
+                {isSearching ? (
+                  'Recherche…'
+                ) : (
+                  <>
+                    <Search className="w-5 h-5" aria-hidden="true" />
+                    Ouvrir le dossier
+                  </>
+                )}
               </Button>
-              <Button variant="secondary" size="lg" onClick={reset}>
-                Nouveau dépôt
-              </Button>
-            </div>
+            </form>
+
+            {samples.length > 0 && (
+              <div className="pt-4 border-t border-slate-100">
+                <p className="text-xs font-semibold text-slate-500">Dossiers en attente de dépôt</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {samples.map(d => (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() => {
+                        setCode(dossierCode(d));
+                        openDossier(dossierCode(d));
+                      }}
+                      className="min-h-11 px-3 font-mono text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-xl cursor-pointer transition-colors"
+                    >
+                      {dossierCode(d)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </motion.div>
         ) : (
-          <motion.form key="form" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onSubmit={handleSubmit} noValidate className="space-y-8">
+          /* Étape 2 : vérifier les identités */
+          <motion.div
+            key="dossier"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.18 }}
+            className="space-y-4"
+            id="depot-dossier"
+          >
+            <button
+              type="button"
+              onClick={reset}
+              className="inline-flex items-center gap-2 min-h-11 -ml-1 pr-3 text-sm font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              Changer de code
+            </button>
+
             {/* La pièce */}
-            <section className="space-y-4">
-              {sectionTitle(IdCard, 'La pièce déposée')}
+            <section className="p-5 sm:p-6 bg-white border border-slate-200 rounded-3xl space-y-4">
+              <div className="flex items-center justify-between gap-4">
+                <h2 className="text-lg font-semibold text-slate-900">{shortDocType(dossier.docName)}</h2>
+                <span className="font-mono text-sm font-semibold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-lg shrink-0">
+                  {dossierCode(dossier)}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Row icon={FileText} label="Numéro de la pièce" value={dossier.docNumber || 'Non communiqué'} />
+                <Row icon={MapPin} label="Perdue à" value={dossier.lostPlace} />
+                <Row
+                  icon={CalendarClock}
+                  label="Dépôt annoncé"
+                  value={
+                    dossier.plannedDepositDate
+                      ? `${dossier.plannedDepositDay || ''} ${dossier.plannedDepositDetail || ''} à ${dossier.plannedDepositTime || ''}`.trim()
+                      : 'Aucun rendez-vous annoncé'
+                  }
+                />
+                <Row
+                  icon={Hourglass}
+                  label="Délai de dépôt"
+                  value={dossier.depositDeadlineDay || 'Non communiqué'}
+                />
+              </div>
+            </section>
+
+            {/* Celui qui dépose */}
+            <section className="p-5 sm:p-6 bg-white border border-slate-200 rounded-3xl space-y-4">
+              <div className="flex items-center gap-2.5">
+                <span className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                  <UserRound className="w-4 h-4" aria-hidden="true" />
+                </span>
+                <h2 className="text-lg font-semibold text-slate-900">Se présente au guichet</h2>
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <Field id="depot-docType" label="Type de pièce" required>
-                  <select id="depot-docType" value={values.docType} onChange={e => set('docType', e.target.value)} className={inputClass()}>
-                    {DOC_TYPES.map(t => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-
-                <Field id="depot-docName" label="Numéro de la pièce" required error={errors.docName}>
-                  <input
-                    id="depot-docName"
-                    value={values.docName}
-                    onChange={e => set('docName', e.target.value)}
-                    placeholder="CI0092482"
-                    aria-invalid={!!errors.docName}
-                    className={`${inputClass(!!errors.docName)} font-mono`}
-                  />
-                </Field>
-
-                <Field id="depot-ownerName" label="Nom inscrit sur la pièce" required error={errors.ownerName} className="sm:col-span-2">
-                  <input
-                    id="depot-ownerName"
-                    value={values.ownerName}
-                    onChange={e => set('ownerName', e.target.value)}
-                    placeholder="Kouamé Konan Yao"
-                    autoComplete="off"
-                    aria-invalid={!!errors.ownerName}
-                    className={inputClass(!!errors.ownerName)}
-                  />
-                </Field>
-
-                <Field id="depot-condition" label="État de la pièce" required className="sm:col-span-2">
-                  <div className="grid grid-cols-3 gap-2">
-                    {CONDITIONS.map(c => (
-                      <button
-                        key={c}
-                        type="button"
-                        role="radio"
-                        aria-checked={values.condition === c}
-                        onClick={() => set('condition', c)}
-                        className={`min-h-12 px-2 rounded-xl border text-sm font-medium cursor-pointer transition-colors ${
-                          values.condition === c ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        {c}
-                      </button>
-                    ))}
-                  </div>
-                </Field>
+                <Row icon={UserRound} label="Nom" value={dossier.inventeurName || 'Non communiqué'} />
+                <Row icon={Phone} label="Téléphone" value={dossier.inventeurPhone || 'Non communiqué'} />
+                <Row
+                  icon={FileText}
+                  label="Pièce d'identité"
+                  value={<span className="font-mono">{dossier.inventeurIdNumber || 'À relever'}</span>}
+                />
               </div>
+
+              <Story label="Dans quelles conditions il a trouvé la pièce" text={dossier.foundDescription} />
+
+              <label className="flex items-start gap-3 p-4 bg-slate-50 rounded-2xl cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={idChecked}
+                  onChange={e => {
+                    setIdChecked(e.target.checked);
+                    setFormError('');
+                  }}
+                  id="depot-check-identity"
+                  className="w-5 h-5 mt-0.5 shrink-0 accent-indigo-600"
+                />
+                <span className="text-slate-800">J'ai vérifié sa pièce d'identité.</span>
+              </label>
             </section>
 
-            {/* Découverte */}
-            <section className="space-y-4">
-              {sectionTitle(MapPin, 'Où et quand elle a été trouvée')}
-
-              <div className="grid grid-cols-1 sm:grid-cols-5 gap-4">
-                <Field id="depot-foundPlace" label="Lieu" required error={errors.foundPlace} className="sm:col-span-3">
-                  <input
-                    id="depot-foundPlace"
-                    list="depot-cities"
-                    value={values.foundPlace}
-                    onChange={e => set('foundPlace', e.target.value)}
-                    placeholder="Plateau, près de la gare Sotra"
-                    aria-invalid={!!errors.foundPlace}
-                    className={inputClass(!!errors.foundPlace)}
-                  />
-                  <datalist id="depot-cities">
-                    {[...new Set(POPULAR_CITIES)].map(city => (
-                      <option key={city} value={city} />
-                    ))}
-                  </datalist>
-                </Field>
-
-                <Field id="depot-foundDate" label="Date" required error={errors.foundDate} className="sm:col-span-2">
-                  <input
-                    id="depot-foundDate"
-                    type="date"
-                    max={today()}
-                    value={values.foundDate}
-                    onChange={e => set('foundDate', e.target.value)}
-                    aria-invalid={!!errors.foundDate}
-                    className={inputClass(!!errors.foundDate)}
-                  />
-                </Field>
+            {/* Celui qui viendra retirer */}
+            <section className="p-5 sm:p-6 bg-white border border-slate-200 rounded-3xl space-y-4">
+              <div className="flex items-center gap-2.5">
+                <span className="w-8 h-8 rounded-lg bg-accent-50 text-accent-700 flex items-center justify-center shrink-0">
+                  <UserCheck className="w-4 h-4" aria-hidden="true" />
+                </span>
+                <h2 className="text-lg font-semibold text-slate-900">Viendra retirer la pièce</h2>
               </div>
-            </section>
-
-            {/* Déposant */}
-            <section className="space-y-4">
-              {sectionTitle(UserRound, 'Le citoyen qui dépose')}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <Field id="depot-depositorName" label="Nom complet" required error={errors.depositorName}>
-                  <input
-                    id="depot-depositorName"
-                    value={values.depositorName}
-                    onChange={e => set('depositorName', e.target.value)}
-                    placeholder="Amadou Diallo"
-                    autoComplete="off"
-                    aria-invalid={!!errors.depositorName}
-                    className={inputClass(!!errors.depositorName)}
-                  />
-                </Field>
-
-                <Field id="depot-depositorPhone" label="Téléphone" required error={errors.depositorPhone} hint="Pour le versement de sa récompense.">
-                  <input
-                    id="depot-depositorPhone"
-                    type="tel"
-                    inputMode="tel"
-                    value={values.depositorPhone}
-                    onChange={e => set('depositorPhone', e.target.value)}
-                    placeholder="07 45 21 11 89"
-                    aria-invalid={!!errors.depositorPhone}
-                    className={`${inputClass(!!errors.depositorPhone)} font-mono`}
-                  />
-                </Field>
+                <Row icon={UserRound} label="Nom sur la pièce" value={dossier.ownerName} />
+                <Row icon={Phone} label="Téléphone" value={dossier.loserPhone} />
+                <Row
+                  icon={Landmark}
+                  label="Code de retrait"
+                  value={<span className="font-mono">{dossier.perdantCode || dossier.retrievalCode || 'Généré au dépôt'}</span>}
+                />
               </div>
+
+              <Story label="Dans quelles conditions elle a été perdue" text={dossier.lostDescription} />
             </section>
 
-            <Button type="submit" size="lg" className="w-full" disabled={isLoading}>
-              {isLoading ? (
-                <>
-                  <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" aria-hidden="true" />
-                  Enregistrement…
-                </>
-              ) : (
-                <>
-                  Enregistrer le dépôt
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </>
+            {/* État puis enregistrement */}
+            <section className="p-5 sm:p-6 bg-white border border-slate-200 rounded-3xl space-y-4">
+              <Field id="depot-condition" label="État de la pièce" required>
+                <select
+                  id="depot-condition"
+                  value={condition}
+                  onChange={e => setCondition(e.target.value)}
+                  className={inputClass(false)}
+                >
+                  {CONDITIONS.map(c => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+
+              <label className="flex items-start gap-3 p-4 bg-slate-50 rounded-2xl cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={docChecked}
+                  onChange={e => {
+                    setDocChecked(e.target.checked);
+                    setFormError('');
+                  }}
+                  id="depot-check-document"
+                  className="w-5 h-5 mt-0.5 shrink-0 accent-indigo-600"
+                />
+                <span className="text-slate-800">La pièce remise correspond bien à ce dossier.</span>
+              </label>
+
+              {formError && (
+                <p className="flex items-center gap-2 text-sm text-rose-700" role="alert">
+                  <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  {formError}
+                </p>
               )}
-            </Button>
-          </motion.form>
+
+              <Button size="lg" className="w-full" onClick={register} disabled={isSaving} id="depot-submit-btn">
+                {isSaving ? 'Enregistrement…' : 'Enregistrer le dépôt'}
+              </Button>
+            </section>
+          </motion.div>
         )}
       </AnimatePresence>
     </div>

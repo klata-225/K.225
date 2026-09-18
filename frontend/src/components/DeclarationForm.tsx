@@ -13,6 +13,8 @@ interface DeclarationFormProps {
   mode: 'PERDANT' | 'INVENTEUR';
   /** Retour à la page d'accueil */
   onBack: () => void;
+  /** Libellé du bouton de retour */
+  backLabel?: string;
   currentUser: User | null;
   onTriggerAuth: (role: 'PERDANT' | 'INVENTEUR') => void;
   onAddLossDeclaration: (declaration: Omit<DeclarationPerte, 'id' | 'userId' | 'createdAt' | 'status'>) => void;
@@ -32,7 +34,7 @@ interface DocData {
   verso: string | null;
 }
 
-type Done = { kind: 'loss'; count: number } | { kind: 'found'; ownerName: string; number: string };
+type Done = { kind: 'loss'; count: number } | { kind: 'found'; ownerName: string; count: number };
 
 const STEPS: Record<FormType, { label: string; title: string; hint: string }[]> = {
   PERDANT: [
@@ -41,8 +43,8 @@ const STEPS: Record<FormType, { label: string; title: string; hint: string }[]> 
     { label: 'Circonstances', title: 'Où et quand les avez-vous perdus ?', hint: 'Une estimation suffit.' },
   ],
   INVENTEUR: [
-    { label: 'Document', title: 'Quel document avez-vous trouvé ?', hint: 'Une déclaration par document.' },
-    { label: 'Photos', title: 'Photographiez le document', hint: 'Nous lisons automatiquement le nom du titulaire.' },
+    { label: 'Document', title: 'Quel document avez-vous trouvé ?', hint: 'Plusieurs pièces trouvées ensemble ? Cochez-les toutes.' },
+    { label: 'Photos', title: 'Photographiez le document', hint: 'Puis recopiez le nom écrit dessus.' },
     { label: 'Circonstances', title: 'Où et quand l’avez-vous trouvé ?', hint: 'Ces informations aident le propriétaire à le reconnaître.' },
   ],
 };
@@ -72,7 +74,7 @@ const emptyDoc = (): DocData => ({ ownerName: '', documentNumber: '', birthDate:
 const emptyDocs = () => Object.fromEntries(DOCUMENT_CONFIGS.map(d => [d.id, emptyDoc()])) as Record<string, DocData>;
 const today = () => new Date().toISOString().split('T')[0];
 
-export default function DeclarationForm({ mode, onBack, currentUser, onTriggerAuth, onAddLossDeclaration, onAddFoundDeclaration }: DeclarationFormProps) {
+export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l'accueil", currentUser, onTriggerAuth, onAddLossDeclaration, onAddFoundDeclaration }: DeclarationFormProps) {
   const formType: FormType = mode;
   const [step, setStep] = useState(0);
   const [errors, setErrors] = useState<Errors>({});
@@ -87,7 +89,8 @@ export default function DeclarationForm({ mode, onBack, currentUser, onTriggerAu
   const [scanOpen, setScanOpen] = useState(false);
 
   // Inventeur
-  const [foundDocType, setFoundDocType] = useState('cni');
+  const [foundDocTypes, setFoundDocTypes] = useState<string[]>(['cni']);
+  const [foundOwnerName, setFoundOwnerName] = useState('');
   const [recto, setRecto] = useState<string | null>(null);
   const [verso, setVerso] = useState<string | null>(null);
   const [showPayment, setShowPayment] = useState(false);
@@ -117,7 +120,8 @@ export default function DeclarationForm({ mode, onBack, currentUser, onTriggerAu
     setSharedName('');
     setActiveDoc('cni');
     setScanOpen(false);
-    setFoundDocType('cni');
+    setFoundDocTypes(['cni']);
+    setFoundOwnerName('');
     setRecto(null);
     setVerso(null);
     setDate(today());
@@ -145,6 +149,13 @@ export default function DeclarationForm({ mode, onBack, currentUser, onTriggerAu
   const updateDoc = (docId: string, patch: Partial<DocData>) => {
     setDocs(prev => ({ ...prev, [docId]: { ...prev[docId], ...patch } }));
     Object.keys(patch).forEach(field => clearError(`${docId}.${field}`));
+  };
+
+  const toggleFoundDoc = (docId: string) => {
+    setFoundDocTypes(prev => {
+      if (prev.includes(docId)) return prev.length === 1 ? prev : prev.filter(id => id !== docId);
+      return [...prev, docId];
+    });
   };
 
   const toggleLostDoc = (docId: string) => {
@@ -189,6 +200,7 @@ export default function DeclarationForm({ mode, onBack, currentUser, onTriggerAu
     if (!isLoss && step === 1) {
       if (!recto) e.recto = 'Ajoutez la photo du recto.';
       if (!verso) e.verso = 'Ajoutez la photo du verso.';
+      if (!foundOwnerName.trim()) e.foundOwnerName = 'Recopiez le nom écrit sur la pièce.';
     }
     if (step === 2) {
       if (!date) e.date = 'Indiquez une date.';
@@ -228,18 +240,22 @@ export default function DeclarationForm({ mode, onBack, currentUser, onTriggerAu
   const confirmFoundPayment = () => {
     setIsPaying(true);
     setTimeout(() => {
-      const ocr = getSimulatedOcrDetails(foundDocType, description);
-      onAddFoundDeclaration({
-        documentTypeId: foundDocType,
-        ownerName: ocr.name,
-        documentNumber: ocr.number,
-        foundDate: date,
-        foundPlace: place.trim(),
-        photoUrl: recto || undefined,
+      const ownerName = foundOwnerName.trim() || getSimulatedOcrDetails(foundDocTypes[0]).name;
+      foundDocTypes.forEach(typeId => {
+        const ocr = getSimulatedOcrDetails(typeId, description);
+        onAddFoundDeclaration({
+          documentTypeId: typeId,
+          ownerName,
+          documentNumber: ocr.number,
+          foundDate: date,
+          foundPlace: place.trim(),
+          description: description.trim() || undefined,
+          photoUrl: recto || undefined,
+        });
       });
       setIsPaying(false);
       setShowPayment(false);
-      setDone({ kind: 'found', ownerName: ocr.name, number: ocr.number });
+      setDone({ kind: 'found', ownerName, count: foundDocTypes.length });
       resetAll();
     }, 1500);
   };
@@ -270,9 +286,7 @@ export default function DeclarationForm({ mode, onBack, currentUser, onTriggerAu
     return nameOk && (docId !== 'cni' || (!!d.birthDate && !!d.birthPlace.trim()));
   };
 
-  const summary = isLoss
-    ? selectedDocs.map(id => SHORT_DOC_NAMES[id]).join(', ')
-    : SHORT_DOC_NAMES[foundDocType];
+  const summary = (isLoss ? selectedDocs : foundDocTypes).map(id => SHORT_DOC_NAMES[id]).join(', ');
 
   return (
     <section className="py-5 sm:py-12 bg-slate-50 min-h-[calc(100vh-4rem)]" id="declaration-form-section">
@@ -284,7 +298,7 @@ export default function DeclarationForm({ mode, onBack, currentUser, onTriggerAu
             className="inline-flex items-center gap-2 min-h-11 -ml-1 pr-3 text-sm font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-            Retour à l'accueil
+            {backLabel}
           </button>
 
           <h1 className="mt-2 font-display text-2xl sm:text-4xl font-semibold text-slate-900 tracking-tight">
@@ -310,17 +324,17 @@ export default function DeclarationForm({ mode, onBack, currentUser, onTriggerAu
                 </>
               ) : (
                 <>
-                  <h2 className="mt-5 font-display text-2xl font-semibold text-slate-900">Annonce activée</h2>
+                  <h2 className="mt-5 font-display text-2xl font-semibold text-slate-900">
+                    {done.count > 1 ? `${done.count} annonces activées` : 'Annonce activée'}
+                  </h2>
                   <p className="mt-2 text-slate-600">
-                    Titulaire détecté : <strong className="font-semibold text-slate-900">{done.ownerName}</strong>
-                    <br />
-                    <span className="font-mono text-sm">{done.number}</span>
+                    Au nom de <strong className="font-semibold text-slate-900">{done.ownerName}</strong>
                   </p>
                   <p className="mt-2 text-sm text-slate-500">Vous serez prévenu dès que le propriétaire réclame le document.</p>
                 </>
               )}
               <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
-                <Button onClick={onBack}>Retour à l'accueil</Button>
+                <Button onClick={onBack}>{backLabel}</Button>
                 <Button variant="secondary" onClick={() => setDone(null)}>
                   Faire une autre déclaration
                 </Button>
@@ -372,10 +386,10 @@ export default function DeclarationForm({ mode, onBack, currentUser, onTriggerAu
                     {/* ÉTAPE 1 : type(s) de document */}
                     {step === 0 && (
                       <DocTypeGrid
-                        selected={isLoss ? selectedDocs : [foundDocType]}
-                        multiple={isLoss}
+                        selected={isLoss ? selectedDocs : foundDocTypes}
+                        multiple
                         tone={tone}
-                        onToggle={isLoss ? toggleLostDoc : setFoundDocType}
+                        onToggle={isLoss ? toggleLostDoc : toggleFoundDoc}
                       />
                     )}
 
@@ -521,10 +535,26 @@ export default function DeclarationForm({ mode, onBack, currentUser, onTriggerAu
 
                     {/* ÉTAPE 2 (inventeur) : photos */}
                     {step === 1 && !isLoss && (
-                      <div className="grid grid-cols-2 gap-3 sm:gap-4">
-                        <PhotoSlot id="document-recto-uploader" label="Recto (devant)" preview={recto} error={errors.recto} onChange={url => { setRecto(url); clearError('recto'); }} />
-                        <PhotoSlot id="document-verso-uploader" label="Verso (dos)" preview={verso} error={errors.verso} onChange={url => { setVerso(url); clearError('verso'); }} />
-                        <p className="col-span-2 text-xs text-slate-500">Photo nette, à plat, sans reflet. Les photos ne sont jamais publiées en entier.</p>
+                      <div className="space-y-4">
+                        <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                          <PhotoSlot id="document-recto-uploader" label="Recto (devant)" preview={recto} error={errors.recto} onChange={url => { setRecto(url); clearError('recto'); }} />
+                          <PhotoSlot id="document-verso-uploader" label="Verso (dos)" preview={verso} error={errors.verso} onChange={url => { setVerso(url); clearError('verso'); }} />
+                        </div>
+                        <p className="text-xs text-slate-500">Photo nette, à plat, sans reflet. Les photos ne sont jamais publiées en entier.</p>
+
+                        <Field id="found-owner-name" label="Nom et prénoms écrits sur la pièce" required error={errors.foundOwnerName}>
+                          <input
+                            id="found-owner-name"
+                            value={foundOwnerName}
+                            onChange={e => {
+                              setFoundOwnerName(e.target.value);
+                              clearError('foundOwnerName');
+                            }}
+                            placeholder="Kouamé Konan Yao"
+                            autoComplete="off"
+                            className={inputClass(!!errors.foundOwnerName)}
+                          />
+                        </Field>
                       </div>
                     )}
 
@@ -573,9 +603,11 @@ export default function DeclarationForm({ mode, onBack, currentUser, onTriggerAu
                           <span className="text-slate-700">
                             <span className="text-slate-500">{isLoss ? 'Documents : ' : 'Document : '}</span>
                             <strong className="font-semibold text-slate-900">{summary}</strong>
-                            {isLoss && (useSharedName ? sharedName : docs[selectedDocs[0]].ownerName) && (
-                              <> · {useSharedName ? sharedName : docs[selectedDocs[0]].ownerName}</>
-                            )}
+                            {isLoss
+                              ? (useSharedName ? sharedName : docs[selectedDocs[0]].ownerName) && (
+                                  <> · {useSharedName ? sharedName : docs[selectedDocs[0]].ownerName}</>
+                                )
+                              : foundOwnerName && <> · {foundOwnerName}</>}
                           </span>
                         </div>
                       </div>
@@ -592,7 +624,7 @@ export default function DeclarationForm({ mode, onBack, currentUser, onTriggerAu
                     <span className="hidden xs:inline">Retour</span>
                   </Button>
                 )}
-                <Button type="submit" size="lg" variant={isLoss ? 'primary' : 'success'} className="flex-1 sm:flex-none sm:ml-auto sm:min-w-56 whitespace-nowrap" id="submit-declaration-btn">
+                <Button type="submit" size="lg" variant={isLoss ? 'primary' : 'success'} className="flex-1 sm:flex-none sm:ml-auto sm:min-w-56 min-w-0" id="submit-declaration-btn">
                   {!isLastStep ? (
                     <>
                       Continuer
@@ -604,7 +636,7 @@ export default function DeclarationForm({ mode, onBack, currentUser, onTriggerAu
                       Lancer la recherche
                     </>
                   ) : (
-                    "Activer l'annonce · 100 FCFA"
+                    <span className="truncate">Activer · 100 FCFA</span>
                   )}
                 </Button>
               </div>
@@ -614,7 +646,14 @@ export default function DeclarationForm({ mode, onBack, currentUser, onTriggerAu
       </div>
 
       <AnimatePresence>
-        {showPayment && <FeePaymentModal isPaying={isPaying} onConfirm={confirmFoundPayment} onCancel={() => setShowPayment(false)} />}
+        {showPayment && (
+          <FeePaymentModal
+            isPaying={isPaying}
+            defaultPhone={currentUser?.phone ?? ''}
+            onConfirm={confirmFoundPayment}
+            onCancel={() => setShowPayment(false)}
+          />
+        )}
       </AnimatePresence>
     </section>
   );
