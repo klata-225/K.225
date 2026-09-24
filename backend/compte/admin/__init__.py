@@ -1,1 +1,1 @@
-from backend.compte.admin.admin import CompteAdmin
+from compte.admin.admin import CompteAdmin

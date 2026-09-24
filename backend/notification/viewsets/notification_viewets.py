@@ -1,21 +1,23 @@
-from rest_framework import viewsets, permissions, status
+from rest_framework import mixins, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from backend.notification.models.notification import Notification
-from backend.notification.serializers.notification_serializers import NotificationSerializer
+
+from notification.models.notification import Notification
+from notification.serializers.notification_serializers import NotificationSerializer
 
 
-class NotificationViewSet(viewsets.ModelViewSet):
+class NotificationViewSet(mixins.ListModelMixin,
+                          mixins.RetrieveModelMixin,
+                          viewsets.GenericViewSet):
     """
-    Gère les notifications de l'utilisateur connecté.
+    Notifications de l'utilisateur connecté (lecture seule).
+    Les notifications sont créées par le système, jamais par l'API.
     """
     serializer_class = NotificationSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
         if getattr(self, 'swagger_fake_view', False):
-            return Notification.objects.none()
-        if self.request.user.is_anonymous:
             return Notification.objects.none()
         return Notification.objects.filter(
             destinataire=self.request.user,
@@ -29,10 +31,10 @@ class NotificationViewSet(viewsets.ModelViewSet):
         """
         notification = self.get_object()
         notification.is_read = True
-        notification.save()
+        notification.save(update_fields=['is_read', 'updated_at'])
 
         return Response({
-            'message': 'Notification marquée comme lue ✅'
+            'message': 'Notification marquée comme lue'
         }, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=['post'])
@@ -40,10 +42,11 @@ class NotificationViewSet(viewsets.ModelViewSet):
         """
         Marque toutes les notifications comme lues.
         """
-        self.get_queryset().update(is_read=True)
+        nombre = self.get_queryset().filter(is_read=False).update(is_read=True)
 
         return Response({
-            'message': 'Toutes les notifications marquées comme lues ✅'
+            'message': 'Toutes les notifications marquées comme lues',
+            'nombre': nombre,
         }, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=['get'])

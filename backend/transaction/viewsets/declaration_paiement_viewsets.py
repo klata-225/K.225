@@ -1,14 +1,23 @@
-from rest_framework import viewsets, permissions, status
+from decimal import Decimal
+
+from django.conf import settings
+from django.db import transaction as db_transaction
+from rest_framework import mixins, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from backend.transaction.models.paiement_declaration import PaiementDeclaration
-from backend.transaction.serializers.paiement_declaration_sz import PaiementDeclarationSerializer
+
+from transaction.genius_pay import ErreurPaiement, initier_paiement, nouvelle_reference
+from transaction.models.paiement_declaration import PaiementDeclaration
+from transaction.serializers.paiement_declaration_sz import PaiementDeclarationSerializer
 
 
-class PaiementDeclarationViewSet(viewsets.ModelViewSet):
+class PaiementDeclarationViewSet(mixins.CreateModelMixin,
+                                 mixins.ListModelMixin,
+                                 mixins.RetrieveModelMixin,
+                                 viewsets.GenericViewSet):
     """
-    Gère le paiement de 100 FCFA
-    par l'inventeur pour ses déclarations.
+    Frais d'annonce payés par l'inventeur pour un groupe de déclarations.
+    Pas de modification ni de suppression par l'API.
     """
     serializer_class = PaiementDeclarationSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -16,51 +25,44 @@ class PaiementDeclarationViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         if getattr(self, 'swagger_fake_view', False):
             return PaiementDeclaration.objects.none()
-        if self.request.user.is_anonymous:
-            return PaiementDeclaration.objects.none()
         return PaiementDeclaration.objects.filter(
             inventeur=self.request.user,
             active=True
-        )
+        ).prefetch_related('declarations')
 
     def perform_create(self, serializer):
-        declarations = self.request.data.get('declarations', [])
-        paiement = serializer.save(
+        serializer.save(
             inventeur=self.request.user,
-            montant=100.00
+            montant=Decimal(settings.FRAIS_DECLARATION_FCFA),
         )
-        if declarations:
-            paiement.declarations.set(declarations)
 
-    @action(detail=True, methods=['post'],
-            permission_classes=[permissions.IsAuthenticated])
+    @action(detail=True, methods=['post'])
     def initier_paiement(self, request, pk=None):
         """
-        Initie le paiement via Genius Pay.
-        Retourne un lien de paiement.
+        Initie le paiement via Genius Pay et retourne le lien de paiement.
         """
-        paiement = self.get_object()
-
-        if paiement.statut == 'paye':
-            return Response(
-                {'erreur': 'Ce paiement a déjà été effectué'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        # TODO: Appeler l'API Genius Pay ici
-        # lien = genius_pay.initier(paiement.montant, request.user.telephone)
-
-        # Simulation en développement
-        lien_paiement = f"https://geniuspay.ci/pay/{paiement.id}"
-        reference = f"GP-{paiement.id}-2026"
-
-        paiement.lien_paiement = lien_paiement
-        paiement.reference_genius = reference
-        paiement.save()
+        with db_transaction.atomic():
+            paiement = self.get_queryset().select_for_update().get(pk=self.get_object().pk)
+            if paiement.statut == 'paye':
+                return Response(
+                    {'erreur': 'Ce paiement a déjà été effectué'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            reference = nouvelle_reference('DEC')
+            try:
+                lien = initier_paiement(
+                    reference, paiement.montant, request.user.telephone,
+                    f"Frais d'annonce KLATA - paiement {paiement.pk}",
+                )
+            except ErreurPaiement as exc:
+                return Response({'erreur': str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+            paiement.statut = 'en_attente'
+            paiement.reference_genius = reference
+            paiement.lien_paiement = lien
+            paiement.save(update_fields=['statut', 'reference_genius', 'lien_paiement', 'updated_at'])
 
         return Response({
-            'lien_paiement': lien_paiement,
-            'reference': reference,
+            'lien_paiement': lien,
             'montant': paiement.montant,
             'message': 'Procédez au paiement via ce lien'
         }, status=status.HTTP_200_OK)

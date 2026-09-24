@@ -1,87 +1,108 @@
 from django.conf import settings
 from django.db import models
+
 from base.models.utils.standard_model import StandardModel
+from base.utils import normaliser_nom, normaliser_numero, upload_pieces_identite, valider_taille_image
 from document.models.type_document import TypeDocument
 
 
 class DeclarationPerte(StandardModel):
 
-  class Meta:
-    verbose_name = 'Déclaration de perte'
-    verbose_name_plural = 'Déclarations de perte'
+    class Meta:
+        verbose_name = 'Déclaration de perte'
+        verbose_name_plural = 'Déclarations de perte'
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['type_document', 'statut', 'numero_normalise']),
+            models.Index(fields=['type_document', 'statut', 'nom_normalise']),
+        ]
 
-  class StatutChoices(models.TextChoices):
-    EN_RECHERCHE = 'en_recherche', 'En recherche de correspondance'
-    MATCH_TROUVE = 'match_trouve', 'Correspondance trouvée'
-    EN_VERIFICATION = 'en_verification', 'Les deux parties vérifient'
-    CONFIRME = 'confirme', 'Double confirmation effectuée'
-    CLOTURE = 'cloture', 'Clôturé'
+    class StatutChoices(models.TextChoices):
+        EN_RECHERCHE = 'en_recherche', 'En recherche de correspondance'
+        MATCH_TROUVE = 'match_trouve', 'Correspondance trouvée'
+        EN_VERIFICATION = 'en_verification', 'Les deux parties vérifient'
+        CONFIRME = 'confirme', 'Double confirmation effectuée'
+        CLOTURE = 'cloture', 'Clôturé'
 
-  class TypeChoices(models.TextChoices):
-    OCR = 'OCR', 'Par Photo'
-    RSP = 'Remplir Sans Photo', 'Remplir Sans Photo'
+    class TypeChoices(models.TextChoices):
+        OCR = 'OCR', 'Par photo'
+        MANUEL = 'MANUEL', 'Remplie sans photo'
 
-  # Nouvelle énumération pour la catégorie de permis
-  class CategoriePermis(models.TextChoices):
-    A = 'A', 'Permis A'
-    B = 'B', 'Permis B'
-    C = 'C', 'Permis C'
-    D = 'D', 'Permis D'
-    E = 'E', 'Permis E'
-
-  # Le perdant s'inscrit APRES avoir trouvé une correspondance
-  perdant = models.ForeignKey(
-      settings.AUTH_USER_MODEL,
-      on_delete=models.SET_NULL,
-      null=True,
-      blank=True,
-      verbose_name='Perdant',
-      related_name='declarations_perte',
-  )
-  type_document = models.ForeignKey(
-      TypeDocument,
-      on_delete=models.PROTECT,
-      verbose_name='Type de document perdu',
-      related_name='declarations_perte',
-  )
-  type_declaration = models.CharField(
-      max_length=3,
-      choices=TypeChoices.choices,
-      default=TypeChoices.OCR,
-      verbose_name='Type de déclaration',
-  )
-  piece_identite_recto = models.ImageField(
-      upload_to='pieces_identite/',
-      blank=True,
-      null=True,
-      verbose_name="Pièce d'identité recto",
-  )
-  piece_identite_verso = models.ImageField(
-      upload_to='pieces_identite/',
-      blank=True,
-      null=True,
-      verbose_name="Pièce d'identité verso",
-  )
-  nom_proprietaire = models.CharField(
-      max_length=200, verbose_name='Nom complet du propriétaire'
-  )
-  numero_document = models.CharField(
-      max_length=100, blank=True, verbose_name='Numéro du document'
-  )
-  lieu_naissance = models.CharField(max_length=250, verbose_name=("Lieu de naissance"))
-  date_perte = models.DateField(verbose_name='Date de perte')
-  lieu_perte = models.CharField(max_length=255, verbose_name='Lieu de perte')
-  description_perte = models.TextField(
-      blank=True, verbose_name='Description complémentaire'
-  )
-  statut = models.CharField(
-      max_length=20,
-      choices=StatutChoices.choices,
-      default=StatutChoices.EN_RECHERCHE,
-  )
-
-  def __str__(self):
-    return (
-        f'{self.type_document} perdu par {self.nom_proprietaire} le'
-        f' {self.date_perte}'
+    perdant = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        verbose_name='Perdant',
+        related_name='declarations_perte',
     )
+    type_document = models.ForeignKey(
+        TypeDocument,
+        on_delete=models.PROTECT,
+        verbose_name='Type de document perdu',
+        related_name='declarations_perte',
+    )
+    type_declaration = models.CharField(
+        max_length=10,
+        choices=TypeChoices.choices,
+        default=TypeChoices.MANUEL,
+        verbose_name='Type de déclaration',
+    )
+    piece_identite_recto = models.ImageField(
+        upload_to=upload_pieces_identite,
+        blank=True,
+        null=True,
+        validators=[valider_taille_image],
+        verbose_name="Pièce d'identité recto",
+    )
+    piece_identite_verso = models.ImageField(
+        upload_to=upload_pieces_identite,
+        blank=True,
+        null=True,
+        validators=[valider_taille_image],
+        verbose_name="Pièce d'identité verso",
+    )
+    nom_proprietaire = models.CharField(
+        max_length=200, verbose_name='Nom complet du propriétaire'
+    )
+    numero_document = models.CharField(
+        max_length=100, blank=True, verbose_name='Numéro du document'
+    )
+    date_naissance = models.DateField(
+        blank=True, null=True, verbose_name='Date de naissance'
+    )
+    lieu_naissance = models.CharField(
+        max_length=250, blank=True, verbose_name='Lieu de naissance'
+    )
+    # Champ propre au type : nationalité (passeport), catégorie (permis), banque (carte)
+    info_complementaire = models.CharField(
+        max_length=100, blank=True, verbose_name='Information complémentaire'
+    )
+    date_perte = models.DateField(verbose_name='Date de perte')
+    lieu_perte = models.CharField(max_length=255, verbose_name='Lieu de perte')
+    description_perte = models.TextField(
+        blank=True, verbose_name='Description complémentaire'
+    )
+    statut = models.CharField(
+        max_length=20,
+        choices=StatutChoices.choices,
+        default=StatutChoices.EN_RECHERCHE,
+    )
+
+    # Valeurs normalisées pour le rapprochement (calculées à l'enregistrement)
+    numero_normalise = models.CharField(max_length=100, blank=True, editable=False, db_index=True)
+    nom_normalise = models.CharField(max_length=200, blank=True, editable=False, db_index=True)
+
+    def save(self, *args, **kwargs):
+        self.numero_normalise = normaliser_numero(self.numero_document)
+        self.nom_normalise = normaliser_nom(self.nom_proprietaire)
+        if kwargs.get('update_fields') is not None:
+            champs = set(kwargs['update_fields'])
+            if champs & {'numero_document', 'nom_proprietaire'}:
+                champs |= {'numero_normalise', 'nom_normalise'}
+            kwargs['update_fields'] = list(champs)
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return (
+            f'{self.type_document} perdu par {self.nom_proprietaire} le'
+            f' {self.date_perte}'
+        )

@@ -1,1 +1,1 @@
-from backend.notification.admin.admin import NotificationAdmin
+from notification.admin.admin import NotificationAdmin

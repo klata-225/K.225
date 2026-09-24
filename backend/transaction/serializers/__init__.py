@@ -1,3 +1,3 @@
-from backend.transaction.serializers.paiement_declaration_sz import PaiementDeclarationSerializer
-from backend.transaction.serializers.transaction_serializer import TransactionSerializer
-from backend.transaction.serializers.webhook_serializer import WebhookSerializer
+from transaction.serializers.paiement_declaration_sz import PaiementDeclarationSerializer
+from transaction.serializers.transaction_serializer import TransactionSerializer, ConfirmationRemiseSerializer
+from transaction.serializers.webhook_serializer import WebhookSerializer

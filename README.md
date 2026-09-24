@@ -1,6 +1,8 @@
 # KLATA — Plateforme de récupération de documents perdus
 
-> **Analyse du backend** — état des lieux, ce qui est bien fait, ce qui est incomplet ou cassé, et les prochaines étapes.
+> **État du backend** — démarrage, API, règles métier, correspondance avec le frontend et limites restantes.
+> Le backend a été stabilisé en septembre 2026 : il démarre, ses migrations sont à jour et 78 tests passent.
+> Prochaine étape : connecter le frontend (voir section 5 et l'annexe).
 
 ---
 
@@ -8,125 +10,150 @@
 
 | Élément | Technologie |
 |---|---|
-| Backend | Django 6.0.7 + Django REST Framework 3.17.1 |
-| Auth | JWT (SimpleJWT) + OTP par SMS (Africa's Talking, non branché) |
-| Paiement | Genius Pay (simulé, non branché) |
-| Base de données | SQLite (dev) |
-| Frontend | Vite + React (dossier `frontend/`) |
+| Backend | Django 6.0.7 + Django REST Framework 3.17.1 (Python 3.12 ou plus récent) |
+| Auth | OTP par SMS + JWT (SimpleJWT, rotation et liste noire des jetons) |
+| SMS | `console` (logs) en développement, Africa's Talking en production |
+| Paiement | Genius Pay : mode `simulation` uniquement (intégration `live` à faire) |
+| Base de données | SQLite par défaut, MySQL via `DB_ENGINE=mysql` |
+| Documentation API | Swagger sur `/api/docs/` (activé si `DEBUG=True`) |
+| Frontend | Vite + React (dossier `frontend/`, pas encore connecté au backend) |
 
-**Concept métier** : un *inventeur* trouve un document perdu et le déclare. Un *perdant* déclare sa perte. Le système fait correspondre les deux (matching), le perdant paie une récompense en séquestre, et l'inventeur reçoit sa part après finalisation.
-
----
-
-## 2. Ce qui est BIEN FAIT ✅
-
-### Architecture & organisation
-- **Séparation claire en apps Django** : `compte`, `document`, `transaction`, `notification`, `base`, `api`. Chaque domaine a son propre modèle, serializer, viewset, admin et migrations.
-- **Modèle de base abstrait `StandardModel`** (`base/models/utils/standard_model.py`) : fournit `created_at`, `updated_at`, `active` et un tri par défaut. Bonne pratique de DRY.
-- **Modèle utilisateur personnalisé** `Compte(AbstractUser)` avec `USERNAME_FIELD = 'telephone'` et `AUTH_USER_MODEL` correctement configuré dans `settings.py`.
-- **Structure de tests pensée** (`tests/unit`, `feature`, `smoke`, `browser`, `support`) avec une `BaseTestCase` et un `bootstrap.py`. Le README des tests documente l'intention.
-
-### Sécurité & bonnes pratiques
-- **JWT avec expiration courte** : access 15 min, refresh 7 jours.
-- **Rate limiting** (`DEFAULT_THROTTLE_RATES`) : anon 10/min, user 100/min, et un scope dédié `otp_burst` (5/min) sur l'envoi d'OTP — bonne protection anti-spam SMS.
-- **Permissions par action** : la recherche publique de correspondance est `AllowAny`, le reste est `IsAuthenticated`. Les viewsets filtrent les querysets par utilisateur connecté (chaque utilisateur ne voit que ses propres données).
-- **OTP** : génération à 6 chiffres, expiration 5 min, effacé après usage, `is_verified` mis à jour. Le code n'est renvoyé qu'en `DEBUG` ou via `EXPOSE_OTP` (bonne pratique).
-- **Webhook Genius Pay** : vérification d'un jeton de sécurité (`X-Genius-Webhook-Token`) si configuré.
-- **Machine à états sur `Transaction`** : validation des transitions de statut (ex. `en_attente → en_sequestre → libere`) et immuabilité des montants une fois le paiement initié. C'est une vraie bonne pratique métier.
-
-### Logique métier
-- **Moteur de matching automatique** (`document/signals.py`) : déclenché en `post_save` sur perte et découverte, exécuté en thread asynchrone (`transaction.on_commit` + `threading.Thread`), avec normalisation du texte (accents, casse) pour comparer numéro et nom. Il crée la `Transaction` de séquestre et notifie les deux parties.
-- **Grille tarifaire sur `TypeDocument`** : `montant_recompense`, `commission_klata` et propriété calculée `montant_inventeur`.
-- **Paiement de déclaration** : 100 FCFA forfaitaires par l'inventeur, couvrant plusieurs déclarations (ManyToMany).
-
-### API
-- **Routers DRF** propres par app, montés sous `/api/`.
-- **Swagger** : `drf-yasg` est installé (bien que non branché dans les URLs — voir plus bas).
-- **CORS** configuré pour le frontend local (localhost:3000).
+**Concept métier** : un *inventeur* trouve un document perdu et le déclare. Un *perdant* déclare sa perte. Le système fait correspondre les deux (rapprochement), le perdant paie une récompense en séquestre, le document est remis, et l'inventeur reçoit sa part après libération.
 
 ---
 
-## 3. Ce qui est INCOMPLET ou CASSÉ ❌
+## 2. Démarrage
 
-### 🔴 Bloquant — le projet ne démarre pas
-1. **Incohérence des imports `backend.`** : les apps sont déclarées dans `INSTALLED_APPS` sans préfixe (`'document.apps.DocumentConfig'`, `name = 'document'`), mais **tous** les imports internes utilisent `backend.document...`, `backend.compte...`, etc. Résultat : `RuntimeError: Model class backend.document.models.type_document.TypeDocument doesn't declare an explicit app_label`. Le projet **ne peut pas être lancé** (`manage.py check` échoue).
-   - **Correctif** : soit ajouter `backend.` partout (apps, urls, settings, migrations), soit retirer `backend.` de tous les imports. Il faut choisir **une** convention et l'appliquer partout.
-2. **`backend/` n'est pas un package** : pas de `__init__.py` à la racine de `backend/`. Le projet ne fonctionne que si `c:\Users\Andre\K.225` est dans le `PYTHONPATH` (namespace package). Fragile et non reproductible.
+```bash
+cd backend
+python -m venv .venv
+.venv\Scripts\activate            # Windows (Linux/macOS : source .venv/bin/activate)
+pip install -r requirements.txt
+copy .env.example .env            # puis adapter les valeurs
+python manage.py migrate          # crée aussi les 4 types de documents et leurs tarifs
+python manage.py createsuperuser  # identifiant = téléphone au format +225XXXXXXXXXX
+python manage.py runserver
+python manage.py test             # 78 tests
+```
 
-### 🔴 Incohérences modèle ↔ migrations ↔ serializer
-3. **`Compte`** : le modèle actuel a `adresse`, `piece_identite_recto`, `piece_identite_verso`, mais **pas** `photo_profil`. Or :
-   - le serializer `CompteSerializer` référence `photo_profil` (champ inexistant → erreur),
-   - l'admin `CompteAdmin` référence `photo_profil` (erreur),
-   - la migration `0001_initial` a `photo_profil` mais pas `adresse`/`piece_identite_*`.
-   → **Aucune migration ne correspond au modèle actuel.** Il manque une migration pour ajouter `adresse` et `piece_identite_*` et supprimer `photo_profil`.
-4. **`DeclarationDecouverte`** : le modèle actuel a `description_perte` et `piece_identite_recto/verso`, mais **pas** `numero_document`, `nom_sur_document`, `photo_document`. Or :
-   - le serializer `DeclarationDecouverteSerializer` référence `numero_document`, `nom_sur_document`, `photo_document` (inexistants),
-   - le viewset `perdu_viewset.py` (action `rechercher`) filtre sur `nom_sur_document` (inexistant),
-   - `signals.py` lit `decouverte.numero_document` et `decouverte.nom_sur_document` (inexistants),
-   - l'admin `DeclarationDecouverteAdmin` cherche sur `nom_sur_document`,
-   - le test `test_document.py` crée des découvertes avec `numero_document` et `nom_sur_document`.
-   → **Le modèle et tout le code qui l'utilise sont désynchronisés.** Il faut soit restaurer ces champs dans le modèle, soit corriger tout le code.
-5. **`DeclarationPerte`** : le modèle actuel a `categorie_permis`, `type_declaration`, `piece_identite_*`, mais **pas** `date_naissance`, `lieu_naissance`, `taille_approx`. Or le serializer `DeclarationPerteSerializer` référence `date_naissance`, `lieu_naissance`, `taille_approx` (inexistants), et le test les utilise aussi.
-
-### 🟠 Bugs de code
-6. **`compte/models/compte.py`** : utilise `forms.CharField` pour `telephone` sans importer `forms` (et c'est un champ de modèle, pas un champ de formulaire — devrait être `models.CharField`). Erreur `NameError` au chargement.
-7. **`document/signals.py`** : import `from transaction.models.transaction import Transaction` sans préfixe `backend.` — incohérent avec le reste et cassé selon la convention choisie.
-8. **`transaction/viewsets/transaction_viewsets.py`** : message de réponse avec emoji `✅` (à retirer selon les préférences du projet) et `liberer` est réservé à `IsAdminUser` mais sans vérification que l'utilisateur est bien admin du séquestre.
-9. **`compte/urls.py`** : le router enregistre `profil` pour `CompteViewSet` (ModelViewSet complet) — expose des actions `create/update/delete` sur le profil qui ne devraient pas exister (le profil ne devrait être que lecture/mise à jour partielle).
-
-### 🟠 Fonctionnalités non branchées (TODO)
-10. **Envoi SMS OTP** : commenté (`# TODO: Envoyer le SMS via Africa's Talking`). En dev le code est renvoyé, mais en prod rien n'est envoyé.
-11. **Paiement Genius Pay** : entièrement simulé (`lien_paiement = f"https://geniuspay.ci/..."`). Aucun appel API réel, ni dans `initier_sequestre`, ni dans `initier_paiement`.
-12. **Swagger** : `drf-yasg` est dans `requirements.txt` mais **aucune URL Swagger** n'est déclarée dans `klata/urls.py`.
-13. **Notifications** : le modèle et l'API existent, mais **aucun canal réel** (SMS/Push Firebase) n'est implémenté — seules les notifications `MATCH` sont créées par le signal.
-
-### 🟠 Tests
-14. **Couverture très faible** : seul `tests/unit/test_document.py` contient de vrais tests (matching). `compte/tests/tests.py` et `notification/tests/tests.py` sont vides. `feature/`, `smoke/`, `browser/`, `support/` sont vides.
-15. **Le test existant est fragile** : il utilise `time.sleep(0.5)` pour attendre le thread de matching — non déterministe. Il référence aussi des champs inexistants (`numero_document`, `nom_sur_document` sur découverte), donc il ne passe pas en l'état.
-
-### 🟠 Divers
-16. **`DEBUG = True`** en dur dans `settings.py` — à passer en variable d'environnement.
-17. **`SECRET_KEY`** lu depuis `.env` mais **aucun `.env` n'est fourni** ni documenté (le projet ne démarre pas sans lui).
-18. **`requirements.txt`** est encodé en UTF-16 (inhabituel) et épinglé à des versions très récentes (Django 6.0.7, Python 3.14). À vérifier la compatibilité réelle.
-19. **`ALLOWED_HOSTS`** limité à localhost — normal en dev, mais à paramétrer pour la prod.
-20. **`api/`** est une app quasi vide (juste des URLs de montage) — le nom est trompeur, le routage réel est dans chaque app.
+- Documentation interactive : http://127.0.0.1:8000/api/docs/
+- En développement, les SMS (codes OTP, notifications) s'affichent dans la console du serveur.
+  Pour recevoir le code dans la réponse de l'API, mettre `EXPOSE_OTP=True` (ignoré si `DEBUG=False`).
+- **MySQL** : `pip install mysqlclient`, puis `DB_ENGINE=mysql` et les variables `DB_*` dans `.env`.
+- **Production** : `DEBUG=False` exige `SECRET_KEY` et `GENIUS_PAY_WEBHOOK_TOKEN`, et refuse `GENIUS_PAY_MODE=simulation`.
 
 ---
 
-## 4. Prochaines étapes recommandées (par priorité)
+## 3. API
 
-### Étape 1 — Rendre le projet lançable (bloquant)
-- [ ] Choisir **une** convention d'import (`backend.` partout **ou** sans préfixe partout) et l'appliquer à : `INSTALLED_APPS`, `apps.py`, `urls.py`, tous les imports de modèles/serializers/viewsets/signals, et les migrations.
-- [ ] Ajouter `__init__.py` à `backend/` (ou déplacer `manage.py`/`klata` à la racine) pour un lancement reproductible.
-- [ ] Fournir un `.env.example` documentant `SECRET_KEY`, `EXPOSE_OTP`, `GENIUS_PAY_WEBHOOK_TOKEN`, etc.
-- [ ] Corriger `compte/models/compte.py` : `forms.CharField` → `models.CharField`.
+Toutes les routes sont préfixées par `/api/`. Authentification : en-tête `Authorization: Bearer <access>`.
 
-### Étape 2 — Réconcilier modèles ↔ migrations ↔ code
-- [ ] Générer les migrations manquantes pour `Compte` (`adresse`, `piece_identite_*`, retirer `photo_profil`).
-- [ ] Décider du schéma de `DeclarationDecouverte` : soit restaurer `numero_document`/`nom_sur_document`/`photo_document`, soit corriger serializer, viewset, signals, admin et tests.
-- [ ] Décider du schéma de `DeclarationPerte` : soit restaurer `date_naissance`/`lieu_naissance`/`taille_approx`, soit corriger serializer et tests.
-- [ ] Corriger `document/signals.py` (import `Transaction` + champs lus).
+| Méthode | Route | Accès | Rôle |
+|---|---|---|---|
+| POST | `compte/otp/envoyer/` | public | Envoie un code OTP (`telephone`, `type_compte`) |
+| POST | `compte/otp/verifier/` | public | Vérifie le code, renvoie `access` + `refresh` |
+| POST | `compte/token/refresh/` | public | Nouveau jeton d'accès |
+| POST | `compte/deconnexion/` | connecté | Révoque le jeton `refresh` |
+| GET, PATCH | `compte/profil/` | connecté | Profil de l'utilisateur connecté |
+| GET | `document/types/` | public | Types de documents et grille tarifaire |
+| CRUD | `document/pertes/` | connecté | Déclarations de perte de l'utilisateur |
+| POST | `document/pertes/rechercher/` | public | Un document correspondant a-t-il été trouvé ? (oui/non) |
+| CRUD | `document/decouvertes/` | connecté | Déclarations de découverte de l'utilisateur |
+| GET, POST | `transaction/paiements/` | connecté | Frais d'annonce (100 FCFA) d'un groupe de découvertes |
+| POST | `transaction/paiements/{id}/initier_paiement/` | connecté | Lien de paiement Genius Pay |
+| GET | `transaction/transactions/` | parties + admin | Séquestres où l'utilisateur est perdant ou inventeur |
+| POST | `transaction/transactions/{id}/initier_sequestre/` | perdant | Lien de paiement de la récompense |
+| POST | `transaction/transactions/{id}/confirmer_remise/` | inventeur | Saisit le code de restitution donné par le perdant |
+| POST | `transaction/transactions/{id}/confirmer_reception/` | perdant | Confirme avoir récupéré le document |
+| POST | `transaction/transactions/{id}/liberer/` | admin | Verse la récompense à l'inventeur |
+| POST | `transaction/transactions/{id}/rembourser/` | admin | Rembourse le perdant |
+| POST | `transaction/webhook/genius_pay/` | Genius Pay | Notification de paiement (jeton obligatoire) |
+| GET | `notification/`, `notification/non_lues/` | connecté | Notifications de l'utilisateur |
+| POST | `notification/{id}/marquer_lu/`, `notification/tout_marquer_lu/` | connecté | Marquer comme lu |
 
-### Étape 3 — Sécuriser et fiabiliser
-- [ ] Passer `DEBUG` en variable d'environnement.
-- [ ] Restreindre `CompteViewSet` (profil) à lecture/mise à jour, pas de create/delete.
-- [ ] Retirer les emojis des messages API.
-- [ ] Rendre le test de matching déterministe (sans `time.sleep`).
-
-### Étape 4 — Brancher les intégrations réelles
-- [ ] Envoi SMS OTP via Africa's Talking (ou autre fournisseur).
-- [ ] Intégration Genius Pay (initiation + confirmation webhook).
-- [ ] Ajouter les URLs Swagger (`drf-yasg`).
-- [ ] Implémenter les canaux de notification (SMS/Push Firebase).
-
-### Étape 5 — Compléter les tests
-- [ ] Tests unitaires : OTP, machine à états `Transaction`, calculs de montants.
-- [ ] Tests d'API (feature) : flux complet inventeur → perdant → paiement → libération.
-- [ ] Tests smoke : santé des endpoints.
+`type_document` accepte l'id, l'identifiant frontend (`cni`, `passport`, `license`, `bank-card`) ou le code (`CNI`).
+Les listes sont paginées (`count`, `next`, `previous`, `results`, 20 éléments par page).
 
 ---
 
-## 7. Analyse du FRONTEND — champs requis par le backend
+## 4. Règles métier
+
+**Rapprochement** (`document/matching.py`), lancé après chaque nouvelle déclaration :
+- même type de document, déclarants différents ;
+- si les deux numéros sont renseignés, ils doivent être identiques (espaces, tirets et casse ignorés) ;
+- sinon, le nom complet doit être identique, quel que soit l'ordre des mots (au moins deux mots). Un nom partiel ne suffit jamais ;
+- une déclaration ne peut être rapprochée qu'une seule fois, même en cas de requêtes simultanées.
+
+**Séquestre** (`transaction/services.py`) :
+
+1. Rapprochement : transaction `en_attente`, les deux parties sont notifiées.
+2. Le perdant paie (`initier_sequestre`), puis Genius Pay confirme via le webhook (jeton et montant vérifiés) : statut `en_sequestre` et création d'un code de restitution à 6 chiffres, visible par le perdant uniquement.
+3. Lors de l'échange, le perdant donne le code ; l'inventeur le saisit (`confirmer_remise`, 5 essais au plus) ; le perdant confirme (`confirmer_reception`).
+4. L'administration libère la récompense (`liberer`, possible seulement après les deux confirmations) ou rembourse le perdant (`rembourser`).
+
+Un paiement échoué peut être retenté. Le webhook est idempotent : une notification déjà traitée ou arrivée en retard ne change plus rien.
+
+**OTP** : code à 6 chiffres généré par `secrets`, stocké sous forme d'empreinte, valable 5 minutes, 5 essais au plus, 60 secondes minimum entre deux envois. La réponse est identique que le numéro existe ou non.
+
+**Déclarations** : modifiables et supprimables seulement tant qu'aucune correspondance n'est en cours. La suppression est « douce » (`active=False`). Les images sont limitées à 5 Mo et stockées sous un nom aléatoire.
+
+---
+
+## 5. Correspondance des champs pour la connexion du frontend
+
+| Frontend (`types.ts`) | Backend |
+|---|---|
+| `User.phone`, `role`, `city`, `isVerified` | `telephone`, `type_compte`, `ville`, `is_verified` |
+| `User.fullName` | `first_name` + `last_name` (lecture : `nom_complet`) |
+| Inscription `address`, `rectoPhoto`, `versoPhoto` | `adresse`, `piece_identite_recto`, `piece_identite_verso` |
+| `documentTypeId` (`cni`, `passport`...) | `type_document` (accepte ces identifiants) |
+| Perte `ownerName`, `documentNumber` | `nom_proprietaire`, `numero_document` |
+| Perte `ownerBirthDate`, `ownerBirthPlace` | `date_naissance`, `lieu_naissance` |
+| Perte `lostDate`, `lostPlace`, `description` | `date_perte`, `lieu_perte`, `description_perte` |
+| `extraField1` (nationalité, catégorie, banque) | `info_complementaire` |
+| Découverte `ownerName`, `documentNumber` | `nom_sur_document`, `numero_document` |
+| Découverte `foundDate`, `foundPlace`, `description` | `date_decouverte`, `lieu_decouverte`, `description` |
+| Découverte `photoUrl` (recto/verso) | `photo_document`, `photo_document_verso` |
+| Découverte `isFeePaid` | `frais_payes` |
+| `MatchingTransaction.amountEscrowed`, `klataCommission`, `inventorReward` | `montant_recompense`, `commission_klata`, `montant_inventeur` |
+| `restitutionCode`, `matchScore` | `code_restitution`, `score_correspondance` |
+| `isConfirmedByPerdant`, `isConfirmedByInventeur` | `confirme_par_perdant`, `confirme_par_inventeur` |
+| `paymentStatus` : Non payé / En séquestre / Libéré / Remboursé | `statut` : `en_attente` (ou `echoue`) / `en_sequestre` / `libere` / `rembourse` |
+
+---
+
+## 6. Limites restantes
+
+- **Genius Pay `live`** : non implémenté (clés et documentation officielle nécessaires). Le démarrage en production est bloqué tant que ce n'est pas fait.
+- **Africa's Talking** : implémenté mais non testé avec de vrais identifiants.
+- **Notifications Push (Firebase)** : non branchées ; les notifications sont enregistrées et envoyées par SMS.
+- **Fonctionnalités du frontend absentes du backend** : commissariats et agents, dépôts et QR de remise, demandes (`Demande`), témoignages, alertes urgentes, retraits Mobile Money, tarif dégressif pour plusieurs documents (voir l'annexe).
+- **Fichiers téléversés** : servis par Django en développement uniquement. En production, il faudra un stockage privé : les pièces d'identité ne doivent pas être publiques.
+
+---
+
+## 7. Structure du backend
+
+```
+backend/
+├── manage.py
+├── requirements.txt
+├── .env.example
+├── klata/            # Projet (settings, urls, wsgi, asgi)
+├── api/              # Point de montage des URLs (/api/)
+├── base/             # StandardModel, utilitaires, SMS, gestion d'erreurs
+├── compte/           # Utilisateur (téléphone), OTP, JWT, profil
+├── document/         # Types de documents, pertes, découvertes, rapprochement
+├── transaction/      # Frais d'annonce, séquestre, webhook et passerelle Genius Pay
+├── notification/     # Notifications (enregistrement + SMS)
+└── tests/            # unit / feature / smoke / support
+```
+
+---
+
+## Annexe — Inventaire des champs du frontend
+
+> Inventaire réalisé avant la stabilisation du backend. Les colonnes « Backend actuel » ci-dessous décrivent l'**ancien** état ; la correspondance à jour est dans la section 5.
 
 > **Objectif** : le frontend (`frontend/`) est la **source de vérité métier**. Le backend doit fournir exactement les champs que le frontend consomme. Voici l'inventaire complet des champs utilisés, par écran, pour guider la correction des modèles Django.
 
@@ -243,45 +270,13 @@ Le frontend applique une **tarification dégressive** que le backend ne gère pa
 - Le backend ne gère que Genius Pay (simulé) et n'a pas les opérateurs Mobile Money.
 
 ### 7.5 Recommandation — modèles backend à créer/corriger
-1. **`Compte`** : restaurer `photo_profil` (ou renommer `avatarUrl`), garder `adresse` + `piece_identite_*`, ajouter `first_name`/`last_name` (déjà dans AbstractUser).
-2. **`DeclarationDecouverte`** : **restaurer** `numero_document`, `nom_sur_document`, `photo_document` (le frontend et les tests les utilisent).
-3. **`DeclarationPerte`** : **restaurer** `date_naissance`, `lieu_naissance`, `taille_approx`.
+1. ✅ *Fait* — **`Compte`** : restaurer `photo_profil` (ou renommer `avatarUrl`), garder `adresse` + `piece_identite_*`, ajouter `first_name`/`last_name` (déjà dans AbstractUser).
+2. ✅ *Fait* — **`DeclarationDecouverte`** : **restaurer** `numero_document`, `nom_sur_document`, `photo_document` (le frontend et les tests les utilisent).
+3. ✅ *Fait* — **`DeclarationPerte`** : `date_naissance` et `lieu_naissance` restaurés (`taille_approx` abandonné).
 4. **Créer `Demande`** (ou enrichir `Transaction`) avec tous les champs de la section 7.2.D.
 5. **Créer les apps `commissariat`** (dépôt, réclamation, restitution, QR code, agent) et **`temoignage`**.
 6. **Créer `AlerteUrgente`** pour le tableau de bord agent.
-7. **Ajouter les champs de restitution** à `Transaction` : `restitution_code`, `is_confirmed_by_perdant`, `is_confirmed_by_inventeur`, `match_score`.
+7. ✅ *Fait* (`code_restitution`, `confirme_par_*`, `score_correspondance`) — **Ajouter les champs de restitution** à `Transaction` : `restitution_code`, `is_confirmed_by_perdant`, `is_confirmed_by_inventeur`, `match_score`.
 8. **Ajouter la tarification dégressive** (ou la calculer côté backend selon le nombre de documents).
 
-> **Conclusion** : le backend actuel est une **ébauche** du flux de matching + séquestre. Le frontend, lui, couvre **tout le cycle de vie** (déclaration → matching → demande → paiement → dépôt commissariat → restitution → témoignage). Pour que les deux correspondent, il faut **aligner les modèles Django sur les types du frontend** (`frontend/src/types.ts`), qui est la référence métier la plus complète.
-- [ ] Factories/fixtures dans `support/`.
-
----
-
-## 5. Structure du backend
-
-```
-backend/
-├── manage.py
-├── requirements.txt
-├── klata/            # Projet (settings, urls, wsgi, asgi)
-├── api/              # Point de montage des URLs (/api/)
-├── base/             # Modèle abstrait StandardModel
-├── compte/           # Utilisateur, OTP, JWT, profil
-├── document/         # Types de documents, pertes, découvertes, matching
-├── transaction/      # Paiements 100 FCFA, séquestre, webhook Genius Pay
-├── notification/     # Notifications (SMS/Push)
-└── tests/            # unit / feature / smoke / browser / support
-```
-
----
-
-## 6. Commandes utiles
-
-```bash
-# Depuis backend/
-python manage.py check          # Vérifie la config (échoue actuellement)
-python manage.py makemigrations # À faire après correction des modèles
-python manage.py migrate
-python manage.py runserver
-python manage.py test tests/    # Lance la suite de tests
-```
+> **Conclusion (avant stabilisation)** : le backend était une **ébauche** du flux de matching + séquestre. Le frontend, lui, couvre **tout le cycle de vie** (déclaration → matching → demande → paiement → dépôt commissariat → restitution → témoignage). Pour que les deux correspondent, il faut **aligner les modèles Django sur les types du frontend** (`frontend/src/types.ts`), qui est la référence métier la plus complète.

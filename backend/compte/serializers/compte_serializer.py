@@ -1,19 +1,26 @@
 from rest_framework import serializers
-from backend.compte.models.compte import Compte
+from compte.models.compte import Compte
 
 
 class CompteSerializer(serializers.ModelSerializer):
     """
-    Affichage du profil utilisateur.
+    Profil de l'utilisateur connecté (lecture et mise à jour partielle).
     """
+    nom_complet = serializers.SerializerMethodField()
+
     class Meta:
         model = Compte
         fields = [
             'id',
             'telephone',
             'type_compte',
+            'first_name',
+            'last_name',
+            'nom_complet',
             'ville',
-            'photo_profil',
+            'adresse',
+            'piece_identite_recto',
+            'piece_identite_verso',
             'is_verified',
             'date_joined',
         ]
@@ -23,3 +30,6 @@ class CompteSerializer(serializers.ModelSerializer):
             'is_verified',
             'date_joined',
         ]
+
+    def get_nom_complet(self, obj):
+        return obj.get_full_name()

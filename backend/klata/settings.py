@@ -1,27 +1,42 @@
+"""
+Configuration Django du projet KLATA.
 
-from pathlib import Path
-from  dotenv import  load_dotenv 
-import os 
+Toute valeur sensible ou dépendante de l'environnement est lue depuis
+les variables d'environnement (fichier .env en local, voir .env.example).
+"""
+import os
+import sys
 from datetime import timedelta
+from pathlib import Path
 
-# Build paths inside the project like this: BASE_DIR / 'subdir'.
+from django.core.exceptions import ImproperlyConfigured
+from dotenv import load_dotenv
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
+def env_bool(nom, defaut=False):
+    return os.environ.get(nom, str(defaut)).strip().lower() in ('1', 'true', 'yes', 'on')
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get('SECRET_KEY')
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+def env_list(nom, defaut=''):
+    return [v.strip() for v in os.environ.get(nom, defaut).split(',') if v.strip()]
 
-import sys
+
 TESTING = len(sys.argv) > 1 and sys.argv[1] == 'test'
 
-ALLOWED_HOSTS = ['localhost', '127.0.0.1']
+DEBUG = env_bool('DEBUG', False)
+
+SECRET_KEY = os.environ.get('SECRET_KEY', '')
+if not SECRET_KEY:
+    if DEBUG or TESTING:
+        # Clé de développement uniquement : jamais utilisée en production.
+        SECRET_KEY = 'dev-insecure-klata-key-ne-pas-utiliser-en-production'
+    else:
+        raise ImproperlyConfigured("SECRET_KEY doit être défini dans l'environnement (.env).")
+
+ALLOWED_HOSTS = env_list('ALLOWED_HOSTS', 'localhost,127.0.0.1')
 
 
 # Application definition
@@ -36,7 +51,9 @@ INSTALLED_APPS = [
     # installed rest framework
     'rest_framework',
     'rest_framework_simplejwt',
+    'rest_framework_simplejwt.token_blacklist',
     'corsheaders',
+    'drf_yasg',
     #installed apps
     'base.apps.BaseConfig',
     'document.apps.DocumentConfig',
@@ -78,18 +95,39 @@ WSGI_APPLICATION = 'klata.wsgi.application'
 
 
 # Database
-# https://docs.djangoproject.com/en/6.0/ref/settings/#databases
+# SQLite par défaut ; MySQL si DB_ENGINE=mysql (nécessite mysqlclient).
 
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+DB_ENGINE = os.environ.get('DB_ENGINE', 'sqlite').strip().lower()
+
+if DB_ENGINE == 'mysql':
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.mysql',
+            'NAME': os.environ.get('DB_NAME', 'klata'),
+            'USER': os.environ.get('DB_USER', 'root'),
+            'PASSWORD': os.environ.get('DB_PASSWORD', ''),
+            'HOST': os.environ.get('DB_HOST', '127.0.0.1'),
+            'PORT': os.environ.get('DB_PORT', '3306'),
+            'OPTIONS': {
+                'charset': 'utf8mb4',
+                'init_command': "SET sql_mode='STRICT_TRANS_TABLES'",
+            },
+        }
     }
-}
+elif DB_ENGINE == 'sqlite':
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': os.environ.get('DB_NAME') or BASE_DIR / 'db.sqlite3',
+        }
+    }
+else:
+    raise ImproperlyConfigured(f"DB_ENGINE inconnu : {DB_ENGINE!r} (attendu : sqlite ou mysql).")
+
+DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 
 # Password validation
-# https://docs.djangoproject.com/en/6.0/ref/settings/#auth-password-validators
 
 AUTH_PASSWORD_VALIDATORS = [
     {
@@ -108,19 +146,17 @@ AUTH_PASSWORD_VALIDATORS = [
 
 
 # Internationalization
-# https://docs.djangoproject.com/en/6.0/topics/i18n/
 
-LANGUAGE_CODE = 'en-us'
+LANGUAGE_CODE = 'fr-fr'
 
-TIME_ZONE = 'UTC'
+TIME_ZONE = 'Africa/Abidjan'
 
 USE_I18N = True
 
 USE_TZ = True
 
 
-# Static files (CSS, JavaScript, Images)
-# https://docs.djangoproject.com/en/6.0/howto/static-files/
+# Static & media files
 
 STATIC_URL = '/static/'
 MEDIA_URL = '/media/'
@@ -128,33 +164,109 @@ MEDIA_URL = '/media/'
 STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_ROOT = BASE_DIR / "media"
 
-STATICFILES_DIRS = [
-    BASE_DIR / "static",
-]
+# Taille maximale d'une image téléversée (pièce d'identité, photo de document)
+MAX_UPLOAD_IMAGE_MB = int(os.environ.get('MAX_UPLOAD_IMAGE_MB', '5'))
+DATA_UPLOAD_MAX_MEMORY_SIZE = (MAX_UPLOAD_IMAGE_MB * 2 + 1) * 1024 * 1024
 
 AUTH_USER_MODEL = 'compte.Compte'
+
+
+# Django REST Framework
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
         'rest_framework_simplejwt.authentication.JWTAuthentication',
     ],
+    'DEFAULT_PERMISSION_CLASSES': [
+        'rest_framework.permissions.IsAuthenticated',
+    ],
     'DEFAULT_THROTTLE_CLASSES': [
         'rest_framework.throttling.AnonRateThrottle',
-        'rest_framework.throttling.UserRateThrottle'
+        'rest_framework.throttling.UserRateThrottle',
+        'rest_framework.throttling.ScopedRateThrottle',
     ],
     'DEFAULT_THROTTLE_RATES': {
-        'anon': '10/minute',
-        'user': '100/minute',
-        'otp_burst': '5/minute',
-    }
+        'anon': os.environ.get('THROTTLE_ANON', '30/minute'),
+        'user': os.environ.get('THROTTLE_USER', '120/minute'),
+        'otp_burst': os.environ.get('THROTTLE_OTP', '5/minute'),
+        'recherche': os.environ.get('THROTTLE_RECHERCHE', '10/minute'),
+        'webhook': os.environ.get('THROTTLE_WEBHOOK', '120/minute'),
+    },
+    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    'PAGE_SIZE': 20,
+    'EXCEPTION_HANDLER': 'base.exceptions.klata_exception_handler',
 }
+
+if TESTING:
+    # Les tests appellent l'API en rafale : pas de limitation de débit.
+    REST_FRAMEWORK['DEFAULT_THROTTLE_CLASSES'] = []
 
 SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(minutes=15),
     'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
+    'ROTATE_REFRESH_TOKENS': True,
+    'BLACKLIST_AFTER_ROTATION': True,
+    'UPDATE_LAST_LOGIN': True,
 }
 
-CORS_ALLOWED_ORIGINS = [
-    'http://localhost:3000',
-    'http://127.0.0.1:3000',
-]
+CORS_ALLOWED_ORIGINS = env_list('CORS_ALLOWED_ORIGINS', 'http://localhost:3000,http://127.0.0.1:3000')
+
+SWAGGER_ENABLED = env_bool('SWAGGER_ENABLED', DEBUG)
+SWAGGER_SETTINGS = {
+    'SECURITY_DEFINITIONS': {
+        'Bearer': {'type': 'apiKey', 'name': 'Authorization', 'in': 'header'},
+    },
+    'USE_SESSION_AUTH': False,
+}
+
+
+# OTP & SMS
+
+OTP_LONGUEUR = 6
+OTP_VALIDITE_MINUTES = int(os.environ.get('OTP_VALIDITE_MINUTES', '5'))
+OTP_TENTATIVES_MAX = int(os.environ.get('OTP_TENTATIVES_MAX', '5'))
+OTP_DELAI_RENVOI_SECONDES = int(os.environ.get('OTP_DELAI_RENVOI_SECONDES', '60'))
+# Renvoie le code dans la réponse HTTP : uniquement pour le développement,
+# ignoré si DEBUG est désactivé.
+EXPOSE_OTP = env_bool('EXPOSE_OTP', False) and DEBUG
+
+# 'console' : écrit les SMS dans les logs ; 'africastalking' : envoi réel.
+SMS_BACKEND = os.environ.get('SMS_BACKEND', 'console').strip().lower()
+AFRICASTALKING_USERNAME = os.environ.get('AFRICASTALKING_USERNAME', '')
+AFRICASTALKING_API_KEY = os.environ.get('AFRICASTALKING_API_KEY', '')
+AFRICASTALKING_SENDER_ID = os.environ.get('AFRICASTALKING_SENDER_ID', '')
+
+
+# Paiement (Genius Pay)
+
+# 'simulation' : liens factices pour le développement ; 'live' : API réelle.
+GENIUS_PAY_MODE = os.environ.get('GENIUS_PAY_MODE', 'simulation').strip().lower()
+GENIUS_PAY_WEBHOOK_TOKEN = os.environ.get('GENIUS_PAY_WEBHOOK_TOKEN', '')
+FRAIS_DECLARATION_FCFA = int(os.environ.get('FRAIS_DECLARATION_FCFA', '100'))
+
+
+# Sécurité en production
+
+if not DEBUG and not TESTING:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SECURE_SSL_REDIRECT = env_bool('SECURE_SSL_REDIRECT', True)
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = int(os.environ.get('SECURE_HSTS_SECONDS', '3600'))
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    if GENIUS_PAY_MODE == 'simulation':
+        raise ImproperlyConfigured("GENIUS_PAY_MODE=simulation est interdit en production.")
+    if not GENIUS_PAY_WEBHOOK_TOKEN:
+        raise ImproperlyConfigured("GENIUS_PAY_WEBHOOK_TOKEN doit être défini en production.")
+
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'handlers': {
+        'console': {'class': 'logging.StreamHandler'},
+    },
+    'loggers': {
+        'klata': {'handlers': ['console'], 'level': os.environ.get('LOG_LEVEL', 'INFO')},
+    },
+}

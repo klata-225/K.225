@@ -1,5 +1,5 @@
-from backend.compte.serializers.compte_serializer import CompteSerializer
-from backend.compte.serializers.otp_serializer import (
+from compte.serializers.compte_serializer import CompteSerializer
+from compte.serializers.otp_serializer import (
     EnvoiOTPSerializer,
     VerificationOTPSerializer
 )

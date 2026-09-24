@@ -1,6 +1,8 @@
-from django.db import models
 from django.conf import settings
+from django.db import models
+
 from base.models.utils.standard_model import StandardModel
+from base.utils import normaliser_nom, normaliser_numero, upload_documents_trouves, valider_taille_image
 from document.models.type_document import TypeDocument
 
 
@@ -9,13 +11,17 @@ class DeclarationDecouverte(StandardModel):
     class Meta:
         verbose_name = "Déclaration de découverte"
         verbose_name_plural = "Déclarations de découverte"
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['type_document', 'statut', 'numero_normalise']),
+            models.Index(fields=['type_document', 'statut', 'nom_normalise']),
+        ]
 
     STATUT_CHOICES = [
         ('en_attente', 'En attente de correspondance'),
         ('matche',     'Correspondance trouvée'),
         ('cloture',    'Clôturé'),
     ]
-
 
     # Qui a trouvé le document
     inventeur = models.ForeignKey(
@@ -30,18 +36,36 @@ class DeclarationDecouverte(StandardModel):
         verbose_name="Type de document",
         related_name='declarations_decouverte'
     )
-    piece_identite_recto = models.ImageField(
-       upload_to='pieces_identite/',
-       blank=True,
-       null=True,
-       verbose_name="Pièce d'identité recto"
-       )
-    piece_identite_verso = models.ImageField(
-       upload_to='pieces_identite/',
-       blank=True,
-       null=True,
-       verbose_name="Pièce d'identité verso"
-       )
+    # Ce qui est écrit sur le document trouvé
+    nom_sur_document = models.CharField(
+        max_length=200,
+        verbose_name="Nom écrit sur le document"
+    )
+    numero_document = models.CharField(
+        max_length=100,
+        blank=True,
+        verbose_name="Numéro du document"
+    )
+    # Champ propre au type : nationalité (passeport), catégorie (permis), banque (carte)
+    info_complementaire = models.CharField(
+        max_length=100,
+        blank=True,
+        verbose_name="Information complémentaire"
+    )
+    photo_document = models.ImageField(
+        upload_to=upload_documents_trouves,
+        blank=True,
+        null=True,
+        validators=[valider_taille_image],
+        verbose_name="Photo du document (recto)"
+    )
+    photo_document_verso = models.ImageField(
+        upload_to=upload_documents_trouves,
+        blank=True,
+        null=True,
+        validators=[valider_taille_image],
+        verbose_name="Photo du document (verso)"
+    )
     # Contexte de la découverte
     date_decouverte = models.DateField(
         verbose_name="Date de découverte"
@@ -50,16 +74,34 @@ class DeclarationDecouverte(StandardModel):
         max_length=255,
         verbose_name="Lieu de découverte"
     )
-    description_perte = models.TextField(
-            blank=True,
-            verbose_name="Description complémentaire"
-        )    
+    description = models.TextField(
+        blank=True,
+        verbose_name="Circonstances de la découverte"
+    )
+    # Frais d'annonce de 100 FCFA (mis à jour par le webhook de paiement)
+    frais_payes = models.BooleanField(
+        default=False,
+        verbose_name="Frais d'annonce payés"
+    )
     statut = models.CharField(
-                max_length=20,
-                choices=STATUT_CHOICES,
-                default='en_attente'
+        max_length=20,
+        choices=STATUT_CHOICES,
+        default='en_attente'
     )
 
+    # Valeurs normalisées pour le rapprochement (calculées à l'enregistrement)
+    numero_normalise = models.CharField(max_length=100, blank=True, editable=False, db_index=True)
+    nom_normalise = models.CharField(max_length=200, blank=True, editable=False, db_index=True)
+
+    def save(self, *args, **kwargs):
+        self.numero_normalise = normaliser_numero(self.numero_document)
+        self.nom_normalise = normaliser_nom(self.nom_sur_document)
+        if kwargs.get('update_fields') is not None:
+            champs = set(kwargs['update_fields'])
+            if champs & {'numero_document', 'nom_sur_document'}:
+                champs |= {'numero_normalise', 'nom_normalise'}
+            kwargs['update_fields'] = list(champs)
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.type_document} trouvé par {self.inventeur} le {self.date_decouverte}"

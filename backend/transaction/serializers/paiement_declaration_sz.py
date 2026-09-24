@@ -1,39 +1,50 @@
 from rest_framework import serializers
-from backend.transaction.models.paiement_declaration import PaiementDeclaration
+
+from document.models.trouver import DeclarationDecouverte
+from transaction.models.paiement_declaration import PaiementDeclaration
+
+
+class DeclarationsInventeurField(serializers.PrimaryKeyRelatedField):
+    """N'accepte que les déclarations actives de l'inventeur connecté, pas encore payées."""
+
+    def get_queryset(self):
+        request = self.context.get('request')
+        if request is None or not request.user.is_authenticated:
+            return DeclarationDecouverte.objects.none()
+        return DeclarationDecouverte.objects.filter(
+            inventeur=request.user,
+            active=True,
+            frais_payes=False,
+        )
 
 
 class PaiementDeclarationSerializer(serializers.ModelSerializer):
+
+    declarations = DeclarationsInventeurField(many=True)
 
     class Meta:
         model = PaiementDeclaration
         fields = [
             'id',
-            'inventeur',
             'declarations',
             'montant',
             'statut',
-            'reference_genius',
             'lien_paiement',
+            'date_paiement',
             'created_at',
         ]
         read_only_fields = [
             'id',
-            'inventeur',      # assigné automatiquement
-            'montant',        # toujours 100 FCFA
-            'statut',         # géré par le système
-            'reference_genius', # retourné par Genius Pay
-            'lien_paiement',    # généré par Genius Pay
+            'montant',        # fixé par FRAIS_DECLARATION_FCFA
+            'statut',         # géré par le webhook
+            'lien_paiement',  # généré par Genius Pay
+            'date_paiement',
             'created_at',
         ]
-    def create(self, validated_data):
-        # On extrait les déclarations avant la création
-        declarations = validated_data.pop('declarations', [])
 
-        # On crée le paiement
-        paiement = PaiementDeclaration.objects.create(**validated_data)
-
-        # On ajoute les déclarations après création
-        if declarations:
-            paiement.declarations.set(declarations)
-
-        return paiement
+    def validate_declarations(self, declarations):
+        if not declarations:
+            raise serializers.ValidationError("Sélectionnez au moins une déclaration.")
+        if len(set(d.pk for d in declarations)) != len(declarations):
+            raise serializers.ValidationError("Une déclaration est présente en double.")
+        return declarations

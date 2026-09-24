@@ -1,0 +1,131 @@
+from rest_framework.test import APIClient
+
+from document.models import DeclarationDecouverte, DeclarationPerte
+from tests.base_testcase import BaseTestCase
+from tests.support.factories import creer_compte, creer_decouverte, creer_perte
+
+URL_PERTES = '/api/document/pertes/'
+URL_DECOUVERTES = '/api/document/decouvertes/'
+URL_RECHERCHE = '/api/document/pertes/rechercher/'
+
+
+class TypesDocumentTestCase(BaseTestCase):
+
+    def test_liste_publique_avec_tarifs(self):
+        reponse = APIClient().get('/api/document/types/')
+        self.assertEqual(reponse.status_code, 200)
+        cni = next(t for t in reponse.json() if t['slug'] == 'cni')
+        self.assertEqual(cni['montant_inventeur'], '4500.00')
+
+
+class DeclarationPerteTestCase(BaseTestCase):
+
+    def setUp(self):
+        self.perdant = creer_compte('PERDANT')
+        self.client = self.client_pour(self.perdant)
+
+    def donnees(self, **champs):
+        valeurs = {
+            'type_document': 'cni',
+            'nom_proprietaire': 'Kouassi Aya Marie',
+            'numero_document': 'CI-998877',
+            'date_naissance': '1995-05-15',
+            'lieu_naissance': 'Abidjan',
+            'date_perte': '2026-09-01',
+            'lieu_perte': 'Plateau',
+        }
+        valeurs.update(champs)
+        return valeurs
+
+    def test_creation_avec_slug_frontend(self):
+        reponse = self.client.post(URL_PERTES, self.donnees(), format='json')
+        self.assertEqual(reponse.status_code, 201, reponse.content)
+        self.assertEqual(reponse.json()['perdant'], self.perdant.pk)
+        self.assertEqual(reponse.json()['statut'], 'en_recherche')
+
+    def test_type_inconnu(self):
+        self.assertEqual(self.client.post(URL_PERTES, self.donnees(type_document='velo'), format='json').status_code, 400)
+
+    def test_date_future_refusee(self):
+        reponse = self.client.post(URL_PERTES, self.donnees(date_perte='2099-01-01'), format='json')
+        self.assertEqual(reponse.status_code, 400)
+
+    def test_ne_voit_que_ses_declarations(self):
+        creer_perte(creer_compte('PERDANT'))
+        self.assertEqual(self.client.get(URL_PERTES).json()['count'], 0)
+
+    def test_modification_bloquee_apres_match(self):
+        perte = creer_perte(self.perdant)
+        DeclarationPerte.objects.filter(pk=perte.pk).update(statut='match_trouve')
+        reponse = self.client.patch(f'{URL_PERTES}{perte.pk}/', {'lieu_perte': 'Yopougon'}, format='json')
+        self.assertEqual(reponse.status_code, 400)
+
+    def test_suppression_douce(self):
+        perte = creer_perte(self.perdant)
+        self.assertEqual(self.client.delete(f'{URL_PERTES}{perte.pk}/').status_code, 204)
+        perte.refresh_from_db()
+        self.assertFalse(perte.active)
+        self.assertEqual(perte.statut, 'cloture')
+
+    def test_statut_non_modifiable(self):
+        perte = creer_perte(self.perdant)
+        self.client.patch(f'{URL_PERTES}{perte.pk}/', {'statut': 'cloture'}, format='json')
+        perte.refresh_from_db()
+        self.assertEqual(perte.statut, 'en_recherche')
+
+
+class DeclarationDecouverteTestCase(BaseTestCase):
+
+    def setUp(self):
+        self.inventeur = creer_compte('INVENTEUR')
+        self.client = self.client_pour(self.inventeur)
+
+    def test_creation(self):
+        reponse = self.client.post(URL_DECOUVERTES, {
+            'type_document': 'CNI',
+            'nom_sur_document': 'Kouassi Aya Marie',
+            'numero_document': 'CI-998877',
+            'date_decouverte': '2026-09-02',
+            'lieu_decouverte': 'Cocody',
+        }, format='json')
+        self.assertEqual(reponse.status_code, 201, reponse.content)
+        self.assertFalse(reponse.json()['frais_payes'])
+
+    def test_frais_payes_non_modifiable(self):
+        decouverte = creer_decouverte(self.inventeur)
+        self.client.patch(f'{URL_DECOUVERTES}{decouverte.pk}/', {'frais_payes': True}, format='json')
+        decouverte.refresh_from_db()
+        self.assertFalse(decouverte.frais_payes)
+
+    def test_acces_a_la_declaration_d_un_autre(self):
+        autre = creer_decouverte(creer_compte('INVENTEUR'))
+        self.assertEqual(self.client.get(f'{URL_DECOUVERTES}{autre.pk}/').status_code, 404)
+
+
+class RecherchePubliqueTestCase(BaseTestCase):
+
+    def setUp(self):
+        creer_decouverte(creer_compte('INVENTEUR'))
+        self.client = APIClient()
+
+    def rechercher(self, **donnees):
+        return self.client.post(URL_RECHERCHE, {'type_document': 'cni', **donnees}, format='json')
+
+    def test_par_numero(self):
+        reponse = self.rechercher(numero_document='ci 998877')
+        self.assertEqual(reponse.status_code, 200)
+        self.assertTrue(reponse.json()['correspondance'])
+        self.assertNotIn('nombre', reponse.json())
+
+    def test_par_nom_complet(self):
+        self.assertTrue(self.rechercher(nom_proprietaire='Aya Marie Kouassi').json()['correspondance'])
+
+    def test_nom_partiel_ne_revele_rien(self):
+        self.assertFalse(self.rechercher(nom_proprietaire='Kouassi Aya').json()['correspondance'])
+
+    def test_un_seul_mot_refuse(self):
+        self.assertEqual(self.rechercher(nom_proprietaire='A').status_code, 400)
+
+    def test_decouverte_deja_attribuee_non_visible(self):
+        DeclarationDecouverte.objects.update(statut='matche')
+        self.assertFalse(self.rechercher(numero_document='CI998877').json()['correspondance'])

@@ -10,5 +10,5 @@ Cette architecture de tests est organisée pour séparer clairement les différe
 
 Pour exécuter tous les tests :
 ```bash
-python manage.py test tests/
+python manage.py test
 ```

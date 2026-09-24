@@ -1,4 +1,4 @@
-from backend.transaction.admin.admin import (
+from transaction.admin.admin import (
     PaiementDeclarationAdmin,
     TransactionAdmin
 )

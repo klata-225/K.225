@@ -1,0 +1,62 @@
+import os
+import re
+import secrets
+import unicodedata
+import uuid
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+
+
+def normaliser_texte(texte):
+    """
+    Met en majuscules, retire les accents et la ponctuation,
+    et réduit les espaces multiples. 'Kouassi  Aya-Marie' -> 'KOUASSI AYA MARIE'.
+    """
+    if not texte:
+        return ''
+    texte = unicodedata.normalize('NFD', texte).encode('ascii', 'ignore').decode('ascii')
+    texte = re.sub(r'[^A-Za-z0-9]+', ' ', texte)
+    return ' '.join(texte.upper().split())
+
+
+def normaliser_numero(numero):
+    """Numéro de document sans espaces ni séparateurs : 'CI 998-877' -> 'CI998877'."""
+    if not numero:
+        return ''
+    return re.sub(r'[^A-Za-z0-9]', '', numero).upper()
+
+
+def normaliser_nom(nom):
+    """
+    Nom comparable quel que soit l'ordre des mots :
+    'Aya Marie Kouassi' et 'KOUASSI AYA MARIE' -> 'AYA KOUASSI MARIE'.
+    """
+    return ' '.join(sorted(normaliser_texte(nom).split()))
+
+
+def generer_code_numerique(longueur=6):
+    return ''.join(secrets.choice('0123456789') for _ in range(longueur))
+
+
+def _nom_aleatoire(dossier, filename):
+    """
+    Stocke le fichier sous un nom aléatoire pour que les URL des pièces
+    d'identité ne soient pas devinables.
+    """
+    extension = os.path.splitext(filename)[1].lower()[:10]
+    return f"{dossier}/{uuid.uuid4().hex}{extension}"
+
+
+def upload_pieces_identite(instance, filename):
+    return _nom_aleatoire('pieces_identite', filename)
+
+
+def upload_documents_trouves(instance, filename):
+    return _nom_aleatoire('documents_trouves', filename)
+
+
+def valider_taille_image(fichier):
+    limite = settings.MAX_UPLOAD_IMAGE_MB * 1024 * 1024
+    if fichier.size > limite:
+        raise ValidationError(f"L'image ne doit pas dépasser {settings.MAX_UPLOAD_IMAGE_MB} Mo.")

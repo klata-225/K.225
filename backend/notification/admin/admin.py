@@ -1,5 +1,5 @@
 from django.contrib import admin
-from backend.notification.models.notification import Notification
+from notification.models.notification import Notification
 
 # Register your models here.
 
@@ -14,5 +14,5 @@ class NotificationAdmin(admin.ModelAdmin):
         'created_at'
     ]
     list_filter = ['type_notif', 'canal', 'is_read']
-    search_fields = ['destinataire__username', 'titre']
+    search_fields = ['destinataire__telephone', 'titre']
     readonly_fields = ['created_at', 'updated_at']

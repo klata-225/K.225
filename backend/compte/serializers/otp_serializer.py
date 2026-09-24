@@ -1,5 +1,17 @@
 from rest_framework import serializers
-from backend.compte.models.compte import Compte
+from compte.models.compte import normaliser_telephone, valider_telephone_ci
+
+
+class TelephoneField(serializers.CharField):
+    """Téléphone ivoirien normalisé (+225 et 10 chiffres, espaces ignorés)."""
+
+    def __init__(self, **kwargs):
+        kwargs.setdefault('max_length', 25)
+        super().__init__(**kwargs)
+        self.validators.append(valider_telephone_ci)
+
+    def to_internal_value(self, data):
+        return normaliser_telephone(super().to_internal_value(data))
 
 
 class EnvoiOTPSerializer(serializers.Serializer):
@@ -7,21 +19,10 @@ class EnvoiOTPSerializer(serializers.Serializer):
     Reçoit le téléphone et le type de compte.
     Déclenche l'envoi du SMS OTP.
     """
-    telephone = serializers.CharField(max_length=20)
+    telephone = TelephoneField()
     type_compte = serializers.ChoiceField(
         choices=['INVENTEUR', 'PERDANT']
     )
-
-    def validate_telephone(self, valeur):
-        """
-        Vérifie que le numéro commence par +225
-        (indicatif Côte d'Ivoire)
-        """
-        if not valeur.startswith('+225'):
-            raise serializers.ValidationError(
-                "Le numéro doit commencer par +225"
-            )
-        return valeur
 
 
 class VerificationOTPSerializer(serializers.Serializer):
@@ -29,5 +30,5 @@ class VerificationOTPSerializer(serializers.Serializer):
     Reçoit le téléphone + code OTP.
     Vérifie le code.
     """
-    telephone = serializers.CharField(max_length=20)
-    otp_code = serializers.CharField(max_length=6)
+    telephone = TelephoneField()
+    otp_code = serializers.RegexField(r'^\d{6}$', error_messages={'invalid': "Le code doit contenir 6 chiffres."})

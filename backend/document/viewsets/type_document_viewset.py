@@ -1,12 +1,14 @@
-from rest_framework import viewsets, permissions
-from backend.document.models.type_document import TypeDocument
-from backend.document.serializers.type_document_sz_ import TypeDocumentSerializer
+from rest_framework import permissions, viewsets
+
+from document.models.type_document import TypeDocument
+from document.serializers.type_document_sz_ import TypeDocumentSerializer
 
 
-class TypeDocumentViewSet(viewsets.ReadOnlyModelViewSet): #permet lecture  seule par list et id
-        # Quelles données montrer ?
+class TypeDocumentViewSet(viewsets.ReadOnlyModelViewSet):
+    """
+    Liste publique des types de documents et de leur grille tarifaire.
+    """
     queryset = TypeDocument.objects.filter(active=True)
-        # Comment les convertir en JSON ?
     serializer_class = TypeDocumentSerializer
-        # Qui peut accéder  ?
     permission_classes = [permissions.AllowAny]
+    pagination_class = None

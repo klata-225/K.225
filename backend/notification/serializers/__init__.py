@@ -1,1 +1,1 @@
-from backend.notification.serializers.notification_serializers import NotificationSerializer
+from notification.serializers.notification_serializers import NotificationSerializer

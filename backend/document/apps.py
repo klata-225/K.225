@@ -5,4 +5,4 @@ class DocumentConfig(AppConfig):
     name = 'document'
 
     def ready(self):
-        import backend.document.signals
+        import document.signals  # noqa: F401

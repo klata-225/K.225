@@ -13,55 +13,27 @@ KLATA — À SAVOIR (points essentiels du projet)
 - Le backend n'est qu'une ÉBAUCHE du flux matching + séquestre.
 
 --------------------------------------------------------------------------------
-2. PROBLÈME BLOQUANT : LE BACKEND NE DÉMARRE PAS
+2. ÉTAT DU BACKEND (mis à jour le 2026-09-24)
 --------------------------------------------------------------------------------
-- Incohérence des imports : les apps sont déclarées SANS préfixe
-  ('document.apps.DocumentConfig', name = 'document') mais TOUS les imports
-  internes utilisent 'backend.document...', 'backend.compte...', etc.
-  -> RuntimeError: "doesn't declare an explicit app_label"
-- Correctif : choisir UNE convention (backend. partout OU sans préfixe partout)
-  et l'appliquer partout (INSTALLED_APPS, apps.py, urls.py, imports, migrations).
-- backend/ n'a PAS de __init__.py : le projet ne marche que si
-  C:\Users\Andre\K.225 est dans le PYTHONPATH (namespace package).
+- Le backend démarre : manage.py check OK, migrations à jour, 78 tests OK.
+- Démarrage, API, règles métier et correspondance des champs : voir README.md.
+- Corrigé : imports 'backend.', forms.CharField, max_length de type_declaration,
+  désynchronisation modèles/serializers/migrations, django-cors-headers manquant,
+  requirements.txt en UTF-16, DEBUG et SECRET_KEY en dur.
+- Sécurité corrigée : séquestre modifiable par l'API, webhook ouvert, OTP
+  renvoyé dans la réponse, suppression de profil/transactions, paiement de
+  déclarations d'autrui, rapprochement par nom partiel, doubles transactions.
+- Base de données : SQLite par défaut, MySQL via DB_ENGINE=mysql (.env).
 
 --------------------------------------------------------------------------------
-3. INCOHÉRENCES MODÈLES <-> MIGRATIONS <-> CODE
+3. LIMITES RESTANTES
 --------------------------------------------------------------------------------
-- Compte : le modèle a adresse + piece_identite_recto/verso mais PAS photo_profil.
-    Or le serializer et l'admin référencent photo_profil (inexistant).
-  La migration 0001 a photo_profil mais pas adresse/piece_identite_*.
-  -> Aucune migration ne correspond au modèle actuel.
-- DeclarationDecouverte : le modèle a description_perte + piece_identite_* mais
-  PAS numero_document / nom_sur_document / photo_document.
-  Or serializer, viewset (rechercher), signals, admin et tests les utilisent.
-- DeclarationPerte : le modèle n'a PAS date_naissance / lieu_naissance /
-  taille_approx, mais le serializer et les tests les utilisent.
-
---------------------------------------------------------------------------------
-4. BUGS DE CODE
---------------------------------------------------------------------------------
-- compte/models/compte.py : utilise forms.CharField SANS importer forms
-  (devrait être models.CharField) -> NameError au chargement.
-- document/signals.py : import 'from transaction.models.transaction import
-  Transaction' sans préfixe backend. (incohérent).
-- Emojis dans les réponses API (à retirer).
-- CompteViewSet (profil) expose create/update/delete alors qu'il ne devrait
-  être qu'en lecture/mise à jour.
-
---------------------------------------------------------------------------------
-5. FONCTIONNALITÉS NON BRANCHÉES (TODO)
---------------------------------------------------------------------------------
-- Envoi SMS OTP (Africa's Talking) : commenté, rien n'est envoyé en prod.
-- Paiement Genius Pay : entièrement simulé (lien factice).
-- Swagger (drf-yasg) : installé mais AUCUNE URL déclarée.
-- Notifications : modèle + API existent mais aucun canal réel (SMS/Push).
-
---------------------------------------------------------------------------------
-6. TESTS
---------------------------------------------------------------------------------
-- Couverture très faible : seul tests/unit/test_document.py a de vrais tests.
-- Le test de matching est fragile (time.sleep) et référence des champs
-  inexistants -> il ne passe pas en l'état.
+- Genius Pay 'live' non implémenté (clés + documentation nécessaires).
+- Africa's Talking implémenté mais non testé avec de vrais identifiants.
+- Notifications Push (Firebase) non branchées.
+- Apps à créer : commissariat, demande, témoignages, alertes, retraits,
+  tarif dégressif (voir section 7).
+- Fichiers téléversés : stockage privé à prévoir en production.
 
 --------------------------------------------------------------------------------
 7. TOUS LES CHAMPS FRONTEND (référence : frontend/src/types.ts + composants)
@@ -245,18 +217,17 @@ ces champs pour correspondre au frontend.
 --------------------------------------------------------------------------------
 9. PROCHAINES ÉTAPES (PRIORITÉ)
 --------------------------------------------------------------------------------
-1. Rendre le backend lançable (convention d'import + __init__.py + .env).
-2. Réconcilier modèles <-> migrations <-> code (Compte, Decouverte, Perte).
-3. Aligner les modèles Django sur les types du frontend (types.ts).
-4. Créer les apps manquantes : commissariat, temoignage, alerte urgente.
-5. Brancher SMS OTP, Genius Pay, Swagger, notifications.
-6. Compléter les tests (unit, feature, smoke).
+1. [FAIT] Rendre le backend lançable.
+2. [FAIT] Réconcilier modèles <-> migrations <-> code.
+3. [FAIT] Aligner Compte, DeclarationPerte, DeclarationDecouverte, Transaction.
+4. Connecter le frontend au backend (client API, OTP réel, JWT).
+5. Créer les apps manquantes : commissariat, demande, témoignage, alerte.
+6. Brancher Genius Pay 'live' et les notifications Push.
 
 --------------------------------------------------------------------------------
 10. ENVIRONNEMENT
 --------------------------------------------------------------------------------
-- Le projet exige un fichier .env avec SECRET_KEY (non fourni).
-- DEBUG = True en dur dans settings.py (à passer en variable d'env).
-- Base de données : SQLite en dev (passage PostgreSQL prévu).
-- requirements.txt est encodé en UTF-16 (inhabituel).
-- Frontend : port 3000 (CORS déjà configuré pour localhost:3000).
+- Copier backend/.env.example en backend/.env (SECRET_KEY obligatoire en prod).
+- DEBUG, ALLOWED_HOSTS, CORS, base de données, SMS et paiement : variables d'env.
+- Python 3.12 ou plus récent (Django 6).
+- Frontend : port 3000 (CORS configuré pour localhost:3000).

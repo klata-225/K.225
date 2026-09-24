@@ -1,0 +1,46 @@
+"""
+Fabriques de données de test.
+"""
+import itertools
+from datetime import date
+
+from compte.models import Compte
+from document.models import DeclarationDecouverte, DeclarationPerte, TypeDocument
+
+_numeros = itertools.count(1)
+
+
+def creer_compte(type_compte='PERDANT', **extra):
+    telephone = extra.pop('telephone', f"+22507{next(_numeros):08d}")
+    return Compte.objects.create_user(telephone=telephone, type_compte=type_compte, **extra)
+
+
+def type_cni():
+    """Le type CNI est créé par la migration de données (5000 / 500)."""
+    return TypeDocument.objects.get(nom='CNI')
+
+
+def creer_perte(perdant, type_document=None, **champs):
+    valeurs = {
+        'nom_proprietaire': 'KOUASSI AYA MARIE',
+        'numero_document': 'CI-998877',
+        'date_perte': date(2026, 9, 1),
+        'lieu_perte': 'Plateau',
+    }
+    valeurs.update(champs)
+    return DeclarationPerte.objects.create(
+        perdant=perdant, type_document=type_document or type_cni(), **valeurs
+    )
+
+
+def creer_decouverte(inventeur, type_document=None, **champs):
+    valeurs = {
+        'nom_sur_document': 'KOUASSI AYA MARIE',
+        'numero_document': 'CI-998877',
+        'date_decouverte': date(2026, 9, 2),
+        'lieu_decouverte': 'Cocody',
+    }
+    valeurs.update(champs)
+    return DeclarationDecouverte.objects.create(
+        inventeur=inventeur, type_document=type_document or type_cni(), **valeurs
+    )

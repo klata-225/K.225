@@ -1,4 +1,4 @@
-from backend.document.admin.admin import (
+from document.admin.admin import (
     TypeDocumentAdmin,
     DeclarationDecouverteAdmin,
     DeclarationPerteAdmin
