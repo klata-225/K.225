@@ -11,7 +11,7 @@ const STEPS = [
     icon: Lock,
     who: 'Le propriétaire',
     title: 'Consigne la récompense',
-    detail: `${fcfa(cni.rewardAmount)} bloqués par KLATA`,
+    detail: `Après avoir vu la photo · ${fcfa(cni.rewardAmount)} bloqués`,
   },
   {
     icon: Landmark,

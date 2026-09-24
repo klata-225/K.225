@@ -165,9 +165,26 @@ export const INITIAL_FOUND_DECLARATIONS: DeclarationDecouverte[] = [
     foundPlace: 'Bouaké, Grand Marché',
     description: "Ramassé devant le Grand Marché de Bouaké, coincé sous un étal. Le permis est en bon état, juste un coin plié.",
     photoUrl: 'https://images.unsplash.com/photo-1554774853-aae0a22c8aa4?w=600&auto=format&fit=crop&q=60',
+    photoVersoUrl: 'https://images.unsplash.com/photo-1517486808906-6ca8b3f04846?w=600&auto=format&fit=crop&q=60',
     isFeePaid: true,
     status: 'En attente',
     createdAt: '2026-07-08T09:15:00Z'
+  },
+  {
+    id: 'decouverte-awa',
+    userId: 'user-inventeur-demo',
+    finderPhone: '+225 01 02 03 04 05',
+    documentTypeId: 'cni',
+    ownerName: 'Awa Coulibaly',
+    documentNumber: 'C00458812003',
+    foundDate: '2026-07-09',
+    foundPlace: "Marché d'Adjamé, Abidjan",
+    description: "Trouvée par terre à côté des étals de tissus, vers 11 h. La carte était seule, sans portefeuille.",
+    photoUrl: 'https://images.unsplash.com/photo-1554774853-aae0a22c8aa4?w=600&auto=format&fit=crop&q=60',
+    photoVersoUrl: 'https://images.unsplash.com/photo-1517486808906-6ca8b3f04846?w=600&auto=format&fit=crop&q=60',
+    isFeePaid: true,
+    status: 'En attente',
+    createdAt: '2026-07-09T11:20:00Z'
   },
   {
     id: 'decouverte-yao',

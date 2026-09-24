@@ -17,6 +17,8 @@ interface DeclarationFormProps {
   backLabel?: string;
   currentUser: User | null;
   onTriggerAuth: (mode?: 'login' | 'register') => void;
+  /** Pièces déjà signalées trouvées : c'est là que se cherche la correspondance */
+  foundDeclarations?: DeclarationDecouverte[];
   onAddLossDeclaration: (declaration: Omit<DeclarationPerte, 'id' | 'userId' | 'createdAt' | 'status'>) => void;
   onAddFoundDeclaration: (declaration: Omit<DeclarationDecouverte, 'id' | 'userId' | 'createdAt' | 'status' | 'isFeePaid'>) => void;
 }
@@ -74,11 +76,23 @@ const emptyDoc = (): DocData => ({ ownerName: '', documentNumber: '', birthDate:
 const emptyDocs = () => Object.fromEntries(DOCUMENT_CONFIGS.map(d => [d.id, emptyDoc()])) as Record<string, DocData>;
 const today = () => new Date().toISOString().split('T')[0];
 
-export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l'accueil", currentUser, onTriggerAuth, onAddLossDeclaration, onAddFoundDeclaration }: DeclarationFormProps) {
+/** Compare deux noms sans se laisser arrêter par les accents ni la casse. */
+const normalizeName = (value: string) =>
+  value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+
+export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l'accueil", currentUser, onTriggerAuth, onAddLossDeclaration, onAddFoundDeclaration, foundDeclarations = [] }: DeclarationFormProps) {
   const formType: FormType = mode;
   const [step, setStep] = useState(0);
   const [errors, setErrors] = useState<Errors>({});
   const [done, setDone] = useState<Done | null>(null);
+  /** Recherche lancée juste après la déclaration de perte */
+  const [searching, setSearching] = useState(false);
+  /** Pièces déjà signalées au nom déclaré */
+  const [foundMatches, setFoundMatches] = useState<DeclarationDecouverte[]>([]);
 
   // Perdant
   const [selectedDocs, setSelectedDocs] = useState<string[]>(['cni']);
@@ -237,7 +251,16 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
         description: `${prefix}${description}`.trim(),
       });
     });
+    // On cherche parmi les pièces déjà signalées trouvées, au nom déclaré
+    const nomCherche = normalizeName(useSharedName ? sharedName : docs[selectedDocs[0]].ownerName);
+    const trouvees = foundDeclarations.filter(
+      f => selectedDocs.includes(f.documentTypeId) && normalizeName(f.ownerName).includes(nomCherche)
+    );
+
     setDone({ kind: 'loss', count: selectedDocs.length });
+    setFoundMatches(trouvees);
+    setSearching(true);
+    setTimeout(() => setSearching(false), 2200);
     resetAll();
   };
 
@@ -255,6 +278,7 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
           foundPlace: place.trim(),
           description: description.trim() || undefined,
           photoUrl: recto || undefined,
+          photoVersoUrl: verso || undefined,
         });
       });
       setIsPaying(false);
@@ -314,20 +338,116 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
         </header>
 
         <div ref={cardRef} className="scroll-mt-20 bg-white rounded-3xl border border-slate-200 shadow-sm">
-          {done ? (
-            <div className="p-6 sm:p-10 text-center animate-scale-in" id="declaration-success" role="status">
-              <span className="mx-auto w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
-                <PartyPopper className="w-7 h-7" aria-hidden="true" />
+          {searching ? (
+            <div className="p-8 sm:p-12 text-center" id="declaration-searching" role="status" aria-live="polite">
+              <span className="mx-auto w-16 h-16 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                <span className="w-8 h-8 border-[3px] border-indigo-200 border-t-indigo-600 rounded-full animate-spin" aria-hidden="true" />
               </span>
-              {done.kind === 'loss' ? (
+              <h2 className="mt-6 font-display text-2xl font-semibold text-slate-900">Recherche en cours…</h2>
+              <p className="mt-2 text-slate-600">
+                Nous comparons votre déclaration avec les pièces déjà déposées en Côte d'Ivoire.
+              </p>
+              <ul className="mt-6 max-w-sm mx-auto space-y-2 text-left text-sm text-slate-600">
+                <li className="flex items-center gap-2">
+                  <Check className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
+                  Déclaration enregistrée
+                </li>
+                <li className="flex items-center gap-2">
+                  <Search className="w-4 h-4 text-indigo-600 shrink-0 animate-pulse" aria-hidden="true" />
+                  Recherche des pièces signalées à votre nom
+                </li>
+              </ul>
+            </div>
+          ) : done ? (
+            <div className="p-6 sm:p-10 text-center animate-scale-in" id="declaration-success" role="status">
+              {done.kind === 'loss' && foundMatches.length > 0 ? (
                 <>
-                  <h2 className="mt-5 font-display text-2xl font-semibold text-slate-900">
+                  <span className="mx-auto w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                    <PartyPopper className="w-7 h-7" aria-hidden="true" />
+                  </span>
+                  <h2 className="mt-5 font-display text-2xl sm:text-3xl font-semibold text-slate-900">
+                    {foundMatches.length > 1
+                      ? `${foundMatches.length} de vos pièces ont été déclarées trouvées`
+                      : 'Votre pièce a été déclarée trouvée'}
+                  </h2>
+                  <p className="mt-2 text-slate-600">
+                    {foundMatches.length > 1
+                      ? 'Des personnes les ont rapportées et attendent de les rendre.'
+                      : "Une personne l'a rapportée et attend de la rendre."}
+                  </p>
+
+                  <ul className="mt-6 max-w-sm mx-auto space-y-2 text-left">
+                    {foundMatches.map(f => {
+                      const Icon = docIcon(f.documentTypeId);
+                      return (
+                        <li key={f.id} className="flex items-center gap-3 p-3.5 bg-emerald-50 rounded-2xl">
+                          <span className="w-10 h-10 rounded-xl bg-white text-emerald-700 flex items-center justify-center shrink-0">
+                            <Icon className="w-5 h-5" aria-hidden="true" />
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block font-semibold text-slate-900 truncate">
+                              {SHORT_DOC_NAMES[f.documentTypeId] ?? f.documentTypeId}
+                            </span>
+                            <span className="block text-sm text-slate-600 truncate">Trouvée à {f.foundPlace}</span>
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+
+                  <div className="mt-8 flex flex-col gap-3 max-w-sm mx-auto">
+                    {currentUser ? (
+                      <Button size="lg" onClick={onBack}>
+                        Voir dans mon espace
+                        <ArrowRight className="w-5 h-5" aria-hidden="true" />
+                      </Button>
+                    ) : (
+                      <Button size="lg" onClick={() => onTriggerAuth('register')} id="declaration-signup-btn">
+                        Créer mon compte pour la récupérer
+                        <ArrowRight className="w-5 h-5" aria-hidden="true" />
+                      </Button>
+                    )}
+                    <p className="text-sm text-slate-500">
+                      Votre compte se crée avec le numéro que vous venez de laisser. Vous y retrouverez cette
+                      déclaration.
+                    </p>
+                  </div>
+                </>
+              ) : done.kind === 'loss' ? (
+                <>
+                  <span className="mx-auto w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                    <Check className="w-7 h-7" aria-hidden="true" />
+                  </span>
+                  <h2 className="mt-5 font-display text-2xl sm:text-3xl font-semibold text-slate-900">
                     {done.count > 1 ? `Vos ${done.count} déclarations sont enregistrées` : 'Votre déclaration est enregistrée'}
                   </h2>
-                  <p className="mt-2 text-slate-600">La recherche de correspondance est lancée. Revenez vérifier avec la recherche par nom sur l'accueil.</p>
+                  <p className="mt-2 text-slate-600">
+                    Votre pièce n'a pas encore été signalée. La recherche continue jour et nuit : dès qu'une pièce à
+                    votre nom est déposée, vous êtes prévenu par SMS.
+                  </p>
+
+                  <div className="mt-8 flex flex-col gap-3 max-w-sm mx-auto">
+                    {currentUser ? (
+                      <Button size="lg" onClick={onBack}>
+                        Voir dans mon espace
+                        <ArrowRight className="w-5 h-5" aria-hidden="true" />
+                      </Button>
+                    ) : (
+                      <Button size="lg" onClick={() => onTriggerAuth('register')} id="declaration-signup-btn">
+                        Créer mon compte pour suivre ma déclaration
+                        <ArrowRight className="w-5 h-5" aria-hidden="true" />
+                      </Button>
+                    )}
+                    <Button variant="secondary" size="lg" onClick={() => setDone(null)}>
+                      Déclarer un autre document
+                    </Button>
+                  </div>
                 </>
               ) : (
                 <>
+                  <span className="mx-auto w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                    <PartyPopper className="w-7 h-7" aria-hidden="true" />
+                  </span>
                   <h2 className="mt-5 font-display text-2xl font-semibold text-slate-900">
                     {done.count > 1 ? `${done.count} annonces activées` : 'Annonce activée'}
                   </h2>
@@ -335,14 +455,14 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
                     Au nom de <strong className="font-semibold text-slate-900">{done.ownerName}</strong>
                   </p>
                   <p className="mt-2 text-sm text-slate-500">Vous serez prévenu dès que le propriétaire réclame le document.</p>
+                  <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
+                    <Button onClick={onBack}>{backLabel}</Button>
+                    <Button variant="secondary" onClick={() => setDone(null)}>
+                      Faire une autre déclaration
+                    </Button>
+                  </div>
                 </>
               )}
-              <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
-                <Button onClick={onBack}>{backLabel}</Button>
-                <Button variant="secondary" onClick={() => setDone(null)}>
-                  Faire une autre déclaration
-                </Button>
-              </div>
             </div>
           ) : !isLoss && !currentUser ? (
             <div className="p-6 sm:p-10 text-center">

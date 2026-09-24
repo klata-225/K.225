@@ -58,7 +58,10 @@ export interface DeclarationDecouverte {
   foundPlace: string;
   /** Comment la pièce a été trouvée, tel que raconté par l'inventeur */
   description?: string;
+  /** Recto de la pièce */
   photoUrl?: string;
+  /** Verso de la pièce */
+  photoVersoUrl?: string;
   isFeePaid: boolean; // Flag for the 100 FCFA fee
   status: 'En attente' | 'Matché' | 'Clôturé';
   createdAt: string;

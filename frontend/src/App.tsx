@@ -229,7 +229,7 @@ export default function App() {
     },
     {
       id: 'demande-2',
-      foundDecId: 'decouverte-new',
+      foundDecId: 'decouverte-awa',
       docName: "Carte Nationale d'Identité (CNI)",
       ownerName: 'Awa Coulibaly',
       lostPlace: 'Marché d\'Adjamé, Abidjan',
@@ -557,6 +557,7 @@ export default function App() {
               onTriggerAuth={handleTriggerAuth}
               onAddLossDeclaration={handleAddLossDeclaration}
               onAddFoundDeclaration={handleAddFoundDeclaration}
+              foundDeclarations={foundDeclarations}
             />
           </div>
         )}

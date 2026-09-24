@@ -13,8 +13,6 @@ import {
   Hourglass,
   HandHeart,
   CalendarClock,
-  EyeOff,
-  ImageOff,
   Star,
   Sparkles,
   ShieldCheck,
@@ -22,8 +20,9 @@ import {
 import { User, Demande, DeclarationPerte, DeclarationDecouverte, Testimonial, Position } from '../../types';
 import { DOCUMENT_CONFIGS, getDocumentPricing } from '../../data';
 import Button from '../ui/Button';
-import { Field, inputClass } from '../declaration/formKit';
+import { Field, inputClass, SHORT_DOC_NAMES } from '../declaration/formKit';
 import TestimonialForm from '../TestimonialForm';
+import PhotoCarousel, { CarouselPhoto } from './PhotoCarousel';
 import { Withdrawal, WithdrawMethod, WITHDRAW_METHODS, MIN_WITHDRAWAL, methodName } from '../inventor/withdrawals';
 import { depositDays, DEPOSIT_TIMES, depositDeadline, appointmentLabel } from '../inventor/depositSlots';
 import { STATION_OPTIONS } from '../commissariat/stations';
@@ -176,6 +175,33 @@ export default function MySpace({
   const balance = Math.max(0, received - withdrawn);
 
   const payingDemande = demandes.find(d => d.id === payingDemandeId) ?? null;
+
+  /**
+   * Les photos à montrer pour un dossier : la pièce concernée, recto et verso,
+   * puis les autres pièces trouvées en même temps par la même personne.
+   */
+  const photosOf = (dossier: Demande): CarouselPhoto[] => {
+    const piece = foundDeclarations.find(f => f.id === dossier.foundDecId);
+    const autres = foundDeclarations.filter(
+      f =>
+        f.id !== dossier.foundDecId &&
+        piece &&
+        f.finderPhone &&
+        f.finderPhone === piece.finderPhone &&
+        f.ownerName.trim().toLowerCase() === piece.ownerName.trim().toLowerCase()
+    );
+
+    const pieces = piece ? [piece, ...autres] : autres;
+    const photos: CarouselPhoto[] = [];
+
+    pieces.forEach(p => {
+      const nom = SHORT_DOC_NAMES[p.documentTypeId] ?? p.documentTypeId;
+      if (p.photoUrl) photos.push({ url: p.photoUrl, label: `${nom} · Recto` });
+      if (p.photoVersoUrl) photos.push({ url: p.photoVersoUrl, label: `${nom} · Verso` });
+    });
+
+    return photos.length > 0 ? photos : [{ label: 'Photo non fournie' }];
+  };
 
   const isHome = view === 'home';
 
@@ -606,20 +632,9 @@ export default function MySpace({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="p-4 bg-slate-50 rounded-2xl">
                       <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Votre pièce</p>
-                      {piece?.photoUrl ? (
-                        <button
-                          type="button"
-                          onClick={() => setZoomPhoto(piece.photoUrl!)}
-                          className="mt-2 block w-full cursor-pointer"
-                          aria-label="Agrandir la photo"
-                        >
-                          <img src={piece.photoUrl} alt="" className="w-full h-28 object-cover rounded-xl" />
-                        </button>
-                      ) : (
-                        <span className="mt-2 flex w-full h-28 rounded-xl bg-slate-100 text-slate-400 items-center justify-center">
-                          <ImageOff className="w-7 h-7" aria-hidden="true" />
-                        </span>
-                      )}
+                      <div className="mt-2">
+                        <PhotoCarousel photos={photosOf(d)} onZoom={setZoomPhoto} />
+                      </div>
                       <p className="mt-2 text-base font-semibold text-slate-900">{piece?.ownerName ?? d.ownerName}</p>
                       <p className="text-sm text-slate-600">Trouvée : {piece?.foundPlace ?? '—'}</p>
                     </div>
@@ -733,20 +748,8 @@ export default function MySpace({
                     </span>
                   </div>
 
-                  {/* La pièce, numéro masqué tant que la récompense n'est pas consignée */}
-                  <div className="relative overflow-hidden rounded-2xl bg-slate-100">
-                    {piece?.photoUrl ? (
-                      <img src={piece.photoUrl} alt="Pièce retrouvée" className="w-full h-48 object-cover" />
-                    ) : (
-                      <span className="flex w-full h-48 items-center justify-center text-slate-400">
-                        <ImageOff className="w-8 h-8" aria-hidden="true" />
-                      </span>
-                    )}
-                    <div className="absolute inset-x-0 bottom-0 h-16 bg-white/40 backdrop-blur-md flex items-center justify-center gap-2 text-sm font-medium text-slate-800">
-                      <EyeOff className="w-4 h-4" aria-hidden="true" />
-                      Numéro masqué jusqu'au paiement
-                    </div>
-                  </div>
+                  {/* Les pièces du dossier, recto et verso, numéro masqué avant paiement */}
+                  <PhotoCarousel photos={photosOf(d)} masked />
 
                   <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                     <div>

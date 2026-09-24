@@ -14,9 +14,9 @@ interface HeroSectionProps {
 }
 
 const PROMISES = [
-  'Déclaration de perte gratuite',
-  'Remise en commissariat partenaire',
-  "Récompense bloquée jusqu'à la remise",
+  'Déclarer une perte : gratuit, sans compte',
+  'Vous voyez la pièce avant de payer',
+  'Remise au commissariat partenaire',
 ];
 
 export default function HeroSection({ onTriggerAuth, setActiveSection, lossDeclarations, foundDeclarations, onDirectClaim, isLoggedIn }: HeroSectionProps) {
@@ -46,7 +46,8 @@ export default function HeroSection({ onTriggerAuth, setActiveSection, lossDecla
             </h1>
 
             <p className="text-lg text-slate-600 leading-relaxed max-w-xl mx-auto lg:mx-0">
-              Vous avez perdu une pièce d'identité ? Cherchez-la avec le nom inscrit dessus. La remise se fait au commissariat, et la récompense n'est versée qu'une fois la pièce rendue.
+              Cherchez le nom inscrit sur votre pièce. Si quelqu'un l'a rapportée, on vous le dit tout de suite — et vous
+              voyez la photo avant de payer la moindre récompense. La remise se fait au commissariat.
             </p>
 
             <HeroSearch
