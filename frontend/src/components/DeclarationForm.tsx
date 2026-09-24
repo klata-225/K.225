@@ -16,7 +16,7 @@ interface DeclarationFormProps {
   /** Libellé du bouton de retour */
   backLabel?: string;
   currentUser: User | null;
-  onTriggerAuth: (role: 'PERDANT' | 'INVENTEUR') => void;
+  onTriggerAuth: (mode?: 'login' | 'register') => void;
   onAddLossDeclaration: (declaration: Omit<DeclarationPerte, 'id' | 'userId' | 'createdAt' | 'status'>) => void;
   onAddFoundDeclaration: (declaration: Omit<DeclarationDecouverte, 'id' | 'userId' | 'createdAt' | 'status' | 'isFeePaid'>) => void;
 }
@@ -100,6 +100,8 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
   const [date, setDate] = useState(today);
   const [place, setPlace] = useState('');
   const [description, setDescription] = useState('');
+  /** Numéro du déclarant : il n'a pas de compte, c'est ce numéro qui le retrouvera */
+  const [ownerPhone, setOwnerPhone] = useState(currentUser?.phone ?? '');
 
   const cardRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -203,6 +205,7 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
       if (!foundOwnerName.trim()) e.foundOwnerName = 'Recopiez le nom écrit sur la pièce.';
     }
     if (step === 2) {
+      if (isLoss && ownerPhone.replace(/\D/g, '').length < 8) e.ownerPhone = 'Indiquez le numéro où vous prévenir.';
       if (!date) e.date = 'Indiquez une date.';
       if (!place.trim()) e.place = 'Indiquez un lieu, même approximatif.';
       if (!isLoss && !description.trim()) e.description = "Décrivez brièvement l'endroit et l'état du document.";
@@ -230,6 +233,7 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
         documentNumber: d.documentNumber,
         lostDate: date,
         lostPlace: place.trim(),
+        ownerPhone: ownerPhone.trim(),
         description: `${prefix}${description}`.trim(),
       });
     });
@@ -349,7 +353,7 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
               <p className="mt-2 text-slate-600 max-w-md mx-auto">
                 Votre numéro permet au propriétaire de vous retrouver et de vous verser la récompense. Connexion par code SMS, sans mot de passe.
               </p>
-              <Button variant="success" size="lg" className="mt-8 w-full sm:w-auto" onClick={() => onTriggerAuth('INVENTEUR')} id="form-inventeur-login-btn">
+              <Button variant="success" size="lg" className="mt-8 w-full sm:w-auto" onClick={() => onTriggerAuth('login')} id="form-inventeur-login-btn">
                 Se connecter avec mon numéro
               </Button>
             </div>
@@ -597,6 +601,28 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
                             className={`${inputClass(!!errors.description)} py-3 resize-none`}
                           />
                         </Field>
+
+                        {isLoss && (
+                          <Field
+                            id="decl-phone"
+                            label="Votre numéro de téléphone"
+                            required
+                            error={errors.ownerPhone}
+                            hint="C'est là que nous vous prévenons dès qu'une pièce correspond. Pas besoin de compte pour déclarer."
+                          >
+                            <input
+                              id="decl-phone"
+                              inputMode="tel"
+                              value={ownerPhone}
+                              onChange={e => {
+                                setOwnerPhone(e.target.value);
+                                clearError('ownerPhone');
+                              }}
+                              placeholder="07 01 02 03 04"
+                              className={`${inputClass(!!errors.ownerPhone)} font-mono`}
+                            />
+                          </Field>
+                        )}
 
                         <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-sm">
                           {isLoss ? <Search className="w-5 h-5 text-slate-500 shrink-0" aria-hidden="true" /> : <ShieldCheck className="w-5 h-5 text-slate-500 shrink-0" aria-hidden="true" />}

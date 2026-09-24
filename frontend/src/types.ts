@@ -2,12 +2,16 @@
  * Types pour l'application KLATA
  */
 
-export type Role = 'INVENTEUR' | 'PERDANT';
+/**
+ * Position occupée dans un dossier. Ce n'est pas une propriété du compte :
+ * la même personne peut avoir perdu une pièce et en avoir trouvé une autre.
+ */
+export type Position = 'PROPRIETAIRE' | 'INVENTEUR';
 
 export interface User {
   id: string;
+  /** Numéro vérifié par SMS : c'est l'identité du compte */
   phone: string;
-  role: Role;
   adminType?: 'litiges' | 'commissariat' | 'general';
   fullName: string;
   city: string;
@@ -26,7 +30,10 @@ export interface DocumentTypeConfig {
 
 export interface DeclarationPerte {
   id: string;
+  /** Vide tant que la personne n'a pas créé son compte */
   userId: string;
+  /** Numéro laissé dans le formulaire : clé de rattachement au futur compte */
+  ownerPhone?: string;
   documentTypeId: string;
   ownerName: string; // Name written on the document
   ownerBirthDate?: string;
@@ -42,6 +49,8 @@ export interface DeclarationPerte {
 export interface DeclarationDecouverte {
   id: string;
   userId: string;
+  /** Numéro de la personne qui a trouvé la pièce */
+  finderPhone?: string;
   documentTypeId: string;
   ownerName: string; // Name written on the document
   documentNumber?: string; // Optional/hidden partials
@@ -90,6 +99,10 @@ export interface Demande {
   inventeurName?: string;
   inventeurPhone?: string;
   inventeurIdNumber?: string;
+  /** L'inventeur a ouvert l'accès à la photo au propriétaire présumé */
+  accessGranted?: boolean;
+  /** L'inventeur a refusé : ce n'est pas la même personne */
+  accessRefused?: boolean;
   /** Récit de celui qui a trouvé la pièce : où et comment */
   foundDescription?: string;
   /** Récit du propriétaire : dans quelles circonstances il l'a perdue */

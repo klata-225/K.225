@@ -12,8 +12,6 @@ import HowItWorks from './components/HowItWorks';
 import PricingGrid from './components/PricingGrid';
 import DeclarationForm from './components/DeclarationForm';
 import OTPAuthModal from './components/OTPAuthModal';
-import InventorDashboard from './components/InventorDashboard';
-import LoserDashboard from './components/LoserDashboard';
 import TrackingView from './components/TrackingView';
 import DepotForm from './components/DepotForm';
 import { depositDays, depositDeadline } from './components/inventor/depositSlots';
@@ -36,9 +34,42 @@ import LegalPage from './pages/LegalPage';
 import AboutPage from './pages/AboutPage';
 import { LegalTab, legalTabFromHash, setLegalHash } from './content/legal';
 import TermsConsentBanner from './components/TermsConsentBanner';
-import { User, Role, DeclarationPerte, DeclarationDecouverte, Demande, Testimonial } from './types';
+import { User, DeclarationPerte, DeclarationDecouverte, Demande, Testimonial } from './types';
+import { samePhone, myOwnerDossiers, myFinderDossiers } from './lib/dossiers';
+import MySpace from './components/space/MySpace';
 import { DOCUMENT_CONFIGS, getDocumentPricing, INITIAL_LOSS_DECLARATIONS, INITIAL_FOUND_DECLARATIONS, INITIAL_TESTIMONIALS } from './data';
 import { ShieldCheck, ArrowRight, HeartHandshake, UserPlus, Info, PlusCircle, CheckCircle, Search, Clock, ListCollapse, Sparkles, Eye, Shield, LogOut, ArrowLeft } from 'lucide-react';
+
+// Comptes de démonstration : un seul type de compte, plus de rôle
+const DEMO_ACCOUNTS: User[] = [
+  {
+    id: 'user-perdant-demo',
+    phone: '+225 07 45 21 11 89',
+    fullName: 'Koffi Konan Jean-Pierre',
+    city: 'Abidjan',
+    isVerified: true,
+    avatarUrl: 'https://api.dicebear.com/7.x/bottts/svg?seed=KoffiKonan',
+  },
+  {
+    id: 'user-inventeur-demo',
+    phone: '+225 01 02 03 04 05',
+    fullName: 'Amadou Diallo',
+    city: 'Abidjan',
+    isVerified: true,
+    avatarUrl: 'https://api.dicebear.com/7.x/bottts/svg?seed=AmadouDiallo',
+  },
+];
+
+/** Les écrans de l'espace personnel : un seul espace, quels que soient mes dossiers. */
+const SPACE_SECTIONS = [
+  'space',
+  'space-requests',
+  'space-matches',
+  'space-wallet',
+  'space-withdraw',
+  'space-payments',
+  'space-pay',
+];
 
 // Rendez-vous et délai du dossier de démonstration
 const DEMO_PLAN = depositDays()[1];
@@ -49,8 +80,11 @@ export default function App() {
   const initialLegalTab = legalTabFromHash(window.location.hash);
   const [activeSection, setActiveSection] = useState<string>(initialLegalTab ? 'legal' : 'home');
   const [isOtpOpen, setIsOtpOpen] = useState(false);
-  const [otpDefaultRole, setOtpDefaultRole] = useState<Role | null>('PERDANT');
   const [otpDefaultMode, setOtpDefaultMode] = useState<'login' | 'register'>('login');
+  /** Comptes déjà ouverts : un numéro ne peut pas en avoir deux */
+  const [accounts, setAccounts] = useState<User[]>(DEMO_ACCOUNTS);
+  /** Message affiché après le rattachement des déclarations au compte */
+  const [mergeNotice, setMergeNotice] = useState('');
   const [pendingDirectClaimId, setPendingDirectClaimId] = useState<string | null>(null);
   const [legalTab, setLegalTab] = useState<LegalTab>(initialLegalTab ?? 'cgu');
   const [legalReturnSection, setLegalReturnSection] = useState('home');
@@ -122,6 +156,7 @@ export default function App() {
       lostDate: '14/09/2026',
       loserPhone: '+225 07 45 21 11 89',
       status: 'accepted',
+      accessGranted: true,
       isPaid: true,
       isConfirmedByLoser: true,
       date: '16/09/2026',
@@ -158,6 +193,7 @@ export default function App() {
       lostDate: '12/09/2026',
       loserPhone: '+225 07 45 21 11 89',
       status: 'accepted',
+      accessGranted: true,
       isPaid: true,
       isDeposited: true,
       isConfirmedByLoser: true,
@@ -180,10 +216,14 @@ export default function App() {
       foundDecId: 'decouverte-1',
       docName: 'Permis de Conduire',
       ownerName: 'Koffi Konan Jean-Pierre',
+      docNumber: 'CI-07-98442',
       lostPlace: 'Abidjan, Plateau (près de la BCEAO)',
       lostDate: '08/07/2026',
       loserPhone: '+225 07 45 21 11 89',
+      inventeurPhone: '+225 01 02 03 04 05',
+      inventeurName: 'Amadou Diallo',
       status: 'accepted',
+      accessGranted: true,
       isPaid: false,
       date: '10/07/2026'
     },
@@ -195,9 +235,14 @@ export default function App() {
       lostPlace: 'Marché d\'Adjamé, Abidjan',
       lostDate: '09/07/2026',
       loserPhone: '+225 05 89 24 42 22',
+      inventeurPhone: '+225 01 02 03 04 05',
+      inventeurName: 'Amadou Diallo',
       ownerBirthDate: '15/09/1997',
       ownerBirthPlace: 'Abidjan',
+      lostDescription:
+        "Mon sac a été ouvert dans le gbaka entre Adjamé et Abobo. J'ai perdu ma CNI et mon carnet de santé.",
       status: 'pending',
+      accessGranted: false,
       date: '11/07/2026'
     },
     {
@@ -208,6 +253,8 @@ export default function App() {
       lostPlace: 'Abidjan, Cocody (Riviera 3)',
       lostDate: '05/07/2026',
       loserPhone: '+225 07 12 34 56 78',
+      inventeurPhone: '+225 01 02 03 04 05',
+      inventeurName: 'Amadou Diallo',
       status: 'accepted',
       isPaid: true,
       isReleased: true,
@@ -243,194 +290,131 @@ export default function App() {
     }
   };
 
-  const handleLoginAs = (role: 'PERDANT' | 'INVENTEUR' | 'AGENT') => {
-    if (role === 'PERDANT') {
-      const demoPerdant: User = {
-        id: 'user-perdant-1',
-        fullName: 'Koffi Konan Jean-Pierre',
-        phone: '+225 07 45 21 11 89',
-        role: 'PERDANT',
-        city: 'Abidjan',
-        isVerified: true,
-        avatarUrl: 'https://api.dicebear.com/7.x/adventurer/svg?seed=pierre'
-      };
-      setCurrentUser(demoPerdant);
-      setActiveSection('loser-dashboard');
-    } else if (role === 'INVENTEUR') {
-      const demoInventeur: User = {
-        id: 'user-inventeur-1',
-        fullName: 'Koffi Konan Jean',
-        phone: '+225 07 45 21 11 89',
-        role: 'INVENTEUR',
-        city: 'Abidjan',
-        isVerified: true,
-        avatarUrl: 'https://api.dicebear.com/7.x/adventurer/svg?seed=koffi'
-      };
-      setCurrentUser(demoInventeur);
-      setActiveSection('dashboard');
-    } else if (role === 'AGENT') {
-      setCurrentUser(null);
-      setActiveSection('commissariat');
-      setCommissariatTab('workflow');
-      setCommissariatStep('validation');
-    }
-  };
-
-  const handleSwitchSection = (section: string, tab?: 'dashboard' | 'depot' | 'workflow') => {
-    setActiveSection(section);
-    if (section === 'commissariat' && tab) {
-      setCommissariatTab(tab);
-      setCommissariatStep('validation');
-    }
-  };
-
-  // Redirect logged-in INVENTEUR and PERDANT away from general public pages (home, how-it-works, pricing)
+  // Nettoyage de l'ancre des pages légales
   React.useEffect(() => {
     if (activeSection === 'legal') return;
     if (legalTabFromHash(window.location.hash)) setLegalHash(null);
-    const inventorSections = ['dashboard', 'escrow', 'declare-found', 'inventor-requests', 'inventor-wallet', 'inventor-withdraw'];
-    if (currentUser?.role === 'INVENTEUR' && !inventorSections.includes(activeSection)) {
-      setActiveSection('dashboard');
-    } else if (
-      currentUser?.role === 'PERDANT' &&
-      !['loser-dashboard', 'declare-lost', 'declare-found', 'tracking', 'perdant-matches', 'perdant-payments', 'perdant-pay'].includes(
-        activeSection
-      )
-    ) {
-      setActiveSection('loser-dashboard');
-    }
-  }, [currentUser?.role, activeSection]);
+  }, [activeSection]);
 
-  const pendingDemandesCount = currentUser?.role === 'INVENTEUR' 
-    ? demandes.filter(d => d.status === 'pending').length 
-    : 0;
+  /** Demandes d'accès que j'ai à traiter sur les pièces que j'ai trouvées */
+  const pendingDemandesCount = myFinderDossiers(demandes, currentUser).filter(d => d.status === 'pending').length;
 
-  const pendingEscrowAmount = currentUser?.role === 'INVENTEUR'
-    ? demandes
-        .filter(d => d.status === 'accepted' && d.isPaid && !d.isReleased)
-        .reduce((sum, d) => {
-          const docConfig = DOCUMENT_CONFIGS.find(c => 
-            d.docName.toLowerCase().includes(c.id) || 
-            c.name.toLowerCase().includes(d.docName.toLowerCase())
-          );
-          const pricing = getDocumentPricing(docConfig?.id || d.docName);
-          const inventorShare = d.inventeurPaidAmount || pricing.inventorShare;
-          return sum + inventorShare;
-        }, 0)
-    : currentUser?.role === 'PERDANT'
-    ? (() => {
-        return demandes
-          .filter(d => d.status === 'accepted' && d.isPaid && !d.isReleased)
-          .reduce((sum, d) => {
-            const docConfig = DOCUMENT_CONFIGS.find(c => 
-              d.docName.toLowerCase().includes(c.id) || 
-              c.name.toLowerCase().includes(d.docName.toLowerCase())
-            );
-            const pricing = getDocumentPricing(docConfig?.id || d.docName);
-            return sum + pricing.rewardAmount;
-          }, 0);
-      })()
-    : 0;
+  /** Argent en jeu : ce qui m'attend comme inventeur, ce que je dois comme propriétaire */
+  const pendingEscrowAmount = (() => {
+    if (!currentUser) return 0;
+    const toReceive = myFinderDossiers(demandes, currentUser)
+      .filter(d => d.isPaid && !d.isReleased)
+      .reduce((sum, d) => {
+        const config = DOCUMENT_CONFIGS.find(
+          c => d.docName.toLowerCase().includes(c.id) || c.name.toLowerCase().includes(d.docName.toLowerCase())
+        );
+        const pricing = getDocumentPricing(config?.id || d.docName);
+        return sum + (d.inventeurPaidAmount || pricing.inventorShare);
+      }, 0);
+    return toReceive;
+  })();
 
   // Search filter
   const [searchFilter, setSearchFilter] = useState('');
 
-  const handleTriggerAuth = (role: Role | null, mode: 'login' | 'register' = 'login') => {
-    setOtpDefaultRole(role);
+  const handleTriggerAuth = (mode: 'login' | 'register' = 'login') => {
     setOtpDefaultMode(mode);
     setIsOtpOpen(true);
   };
 
+  /**
+   * Construit la demande d'accès envoyée à la personne qui détient la pièce.
+   * Elle reprend ce que le propriétaire a déjà déclaré sous son numéro, s'il l'a fait.
+   */
+  const buildAccessRequest = (foundDec: DeclarationDecouverte, user: User): Demande => {
+    const docConfig = DOCUMENT_CONFIGS.find(d => d.id === foundDec.documentTypeId);
+    const declaration = lossDeclarations.find(
+      l => samePhone(l.ownerPhone, user.phone) && l.documentTypeId === foundDec.documentTypeId
+    );
+
+    return {
+      id: `demande-${Date.now()}`,
+      foundDecId: foundDec.id,
+      docName: docConfig?.name || foundDec.documentTypeId,
+      ownerName: declaration?.ownerName || foundDec.ownerName,
+      ownerBirthDate: declaration?.ownerBirthDate,
+      ownerBirthPlace: declaration?.ownerBirthPlace,
+      docNumber: foundDec.documentNumber,
+      lostPlace: declaration?.lostPlace || foundDec.foundPlace,
+      lostDate: declaration?.lostDate || foundDec.foundDate,
+      lostDescription: declaration?.description,
+      foundDescription: foundDec.description,
+      loserPhone: user.phone,
+      inventeurPhone: foundDec.finderPhone,
+      status: 'pending',
+      accessGranted: false,
+      date: new Date().toLocaleDateString('fr-FR'),
+      isPaid: false,
+      perdantCode: `RET-${Math.floor(100000 + Math.random() * 900000)}`,
+      inventeurCode: `DEP-${Math.floor(100000 + Math.random() * 900000)}`,
+    };
+  };
+
+  /** Depuis la recherche : « c'est ma pièce ». Sans compte, on demande d'abord l'inscription. */
   const handleDirectClaim = (foundDecId: string) => {
     const foundDec = foundDeclarations.find(fd => fd.id === foundDecId);
     if (!foundDec) return;
 
     if (!currentUser) {
       setPendingDirectClaimId(foundDecId);
-      handleTriggerAuth('PERDANT');
+      handleTriggerAuth('register');
       return;
     }
 
-    if (currentUser.role !== 'PERDANT') {
-      alert("Seul un Propriétaire (Perdant) de document peut faire une correspondance directe.");
+    const already = demandes.find(d => d.foundDecId === foundDecId && samePhone(d.loserPhone, currentUser.phone));
+    if (already) {
+      setActiveSection('space-matches');
+      window.scrollTo({ top: 0 });
       return;
     }
 
-    // Already logged in as PERDANT, create the matching demande
-    const docConfig = DOCUMENT_CONFIGS.find(d => d.id === foundDec.documentTypeId);
-    const newDemande: Demande = {
-      id: `demande-direct-${Date.now()}`,
-      foundDecId: foundDec.id,
-      docName: docConfig?.name || foundDec.documentTypeId,
-      ownerName: foundDec.ownerName,
-      lostPlace: foundDec.foundPlace,
-      lostDate: foundDec.foundDate,
-      loserPhone: currentUser.phone,
-      status: 'accepted',
-      date: new Date().toLocaleDateString('fr-FR'),
-      isPaid: false,
-      isConfirmedByLoser: true,
-      perdantCode: `RET-${Math.floor(100000 + Math.random() * 900000)}`,
-      inventeurCode: `DEP-${Math.floor(100000 + Math.random() * 900000)}`,
-      docNumber: foundDec.documentNumber,
-      foundDescription: foundDec.description,
-    };
-
-    setDemandes(prev => [newDemande, ...prev]);
-    setActiveSection('loser-dashboard');
-    setTimeout(() => {
-      alert(`Félicitations ${currentUser.fullName} ! Correspondance directe établie sans saisie de formulaire. Votre dossier de restitution pour votre "${docConfig?.name || foundDec.documentTypeId}" est prêt. Vous pouvez maintenant procéder à la consignation de la récompense.`);
-    }, 200);
+    setDemandes(prev => [buildAccessRequest(foundDec, currentUser), ...prev]);
+    setActiveSection('space-matches');
+    window.scrollTo({ top: 0 });
   };
 
   const handleLoginSuccess = (user: User) => {
     setCurrentUser(user);
-    
-    if (user.role === 'PERDANT' && pendingDirectClaimId) {
-      const foundDec = foundDeclarations.find(fd => fd.id === pendingDirectClaimId);
-      if (foundDec) {
-        const docConfig = DOCUMENT_CONFIGS.find(d => d.id === foundDec.documentTypeId);
-        const newDemande: Demande = {
-          id: `demande-direct-${Date.now()}`,
-          foundDecId: foundDec.id,
-          docName: docConfig?.name || foundDec.documentTypeId,
-          ownerName: foundDec.ownerName,
-          lostPlace: foundDec.foundPlace,
-          lostDate: foundDec.foundDate,
-          loserPhone: user.phone,
-          status: 'accepted',
-          date: new Date().toLocaleDateString('fr-FR'),
-          isPaid: false,
-          isConfirmedByLoser: true,
-          perdantCode: `RET-${Math.floor(100000 + Math.random() * 900000)}`,
-          inventeurCode: `DEP-${Math.floor(100000 + Math.random() * 900000)}`,
-          docNumber: foundDec.documentNumber,
-          foundDescription: foundDec.description,
-        };
 
-        setDemandes(prev => [newDemande, ...prev]);
-        setPendingDirectClaimId(null);
-        setActiveSection('loser-dashboard');
-        
-        setTimeout(() => {
-          alert(`Félicitations ${user.fullName} ! Correspondance directe établie sans saisie de formulaire. Votre dossier de restitution pour votre "${docConfig?.name || foundDec.documentTypeId}" est prêt. Vous pouvez maintenant procéder à la consignation de la récompense.`);
-        }, 300);
+    // Le compte rejoint la liste des numéros déjà ouverts
+    setAccounts(prev => (prev.some(a => samePhone(a.phone, user.phone)) ? prev : [...prev, user]));
+
+    // Fusion : les déclarations laissées sous ce numéro rejoignent le compte
+    const orphelines = lossDeclarations.filter(d => samePhone(d.ownerPhone, user.phone) && d.userId !== user.id);
+    if (orphelines.length > 0) {
+      setLossDeclarations(prev =>
+        prev.map(d => (samePhone(d.ownerPhone, user.phone) ? { ...d, userId: user.id } : d))
+      );
+      setMergeNotice(
+        orphelines.length > 1
+          ? `Nous avons retrouvé vos ${orphelines.length} déclarations.`
+          : 'Nous avons retrouvé votre déclaration.'
+      );
+    }
+    setFoundDeclarations(prev =>
+      prev.map(d => (samePhone(d.finderPhone, user.phone) ? { ...d, userId: user.id } : d))
+    );
+
+    // La personne venait de cliquer « c'est ma pièce » : on crée la demande d'accès
+    if (pendingDirectClaimId) {
+      const foundDec = foundDeclarations.find(fd => fd.id === pendingDirectClaimId);
+      setPendingDirectClaimId(null);
+      if (foundDec && !demandes.some(d => d.foundDecId === foundDec.id && samePhone(d.loserPhone, user.phone))) {
+        setDemandes(prev => [buildAccessRequest(foundDec, user), ...prev]);
+        setActiveSection('space-matches');
         return;
       }
     }
 
     // Après connexion depuis une page de déclaration, on y reste
-    if (activeSection === 'declare-found' || activeSection === 'declare-lost') {
-      return;
-    }
+    if (activeSection === 'declare-found' || activeSection === 'declare-lost') return;
 
-    if (user.role === 'INVENTEUR') {
-      setActiveSection('dashboard');
-    } else if (user.role === 'PERDANT') {
-      setActiveSection('loser-dashboard');
-    } else if (activeSection === 'home') {
-      setActiveSection('declare-lost');
-    }
+    setActiveSection('space');
   };
 
   const handleLogout = () => {
@@ -442,7 +426,7 @@ export default function App() {
     const declaration: DeclarationPerte = {
       ...newDec,
       id: `perte-${Date.now()}`,
-      userId: currentUser?.id || 'anonymous',
+      userId: currentUser?.id || '',
       status: 'En recherche',
       createdAt: new Date().toISOString()
     };
@@ -453,7 +437,8 @@ export default function App() {
     const declaration: DeclarationDecouverte = {
       ...newDec,
       id: `trouve-${Date.now()}-${Math.floor(Math.random() * 100000)}`,
-      userId: currentUser?.id || 'anonymous',
+      userId: currentUser?.id || '',
+      finderPhone: newDec.finderPhone || currentUser?.phone,
       status: 'En attente',
       isFeePaid: true,
       createdAt: new Date().toISOString()
@@ -465,12 +450,12 @@ export default function App() {
     'commissariat',
     'declare-lost',
     'declare-found',
-    'inventor-requests',
-    'inventor-wallet',
-    'inventor-withdraw',
-    'perdant-matches',
-    'perdant-payments',
-    'perdant-pay',
+    'space-requests',
+    'space-matches',
+    'space-wallet',
+    'space-withdraw',
+    'space-payments',
+    'space-pay',
   ].includes(activeSection);
 
   return (
@@ -500,6 +485,7 @@ export default function App() {
               foundDeclarations={foundDeclarations}
               testimonials={testimonials}
               onDirectClaim={handleDirectClaim}
+              isLoggedIn={!!currentUser}
               onOpenTerms={() => openLegalPage('cgu')}
             />
           </div>
@@ -564,9 +550,7 @@ export default function App() {
               mode={activeSection === 'declare-found' ? 'INVENTEUR' : 'PERDANT'}
               backLabel={currentUser ? 'Retour à mon espace' : "Retour à l'accueil"}
               onBack={() => {
-                setActiveSection(
-                  currentUser?.role === 'PERDANT' ? 'loser-dashboard' : currentUser?.role === 'INVENTEUR' ? 'dashboard' : 'home'
-                );
+                setActiveSection(currentUser ? 'space' : 'home');
                 window.scrollTo({ top: 0 });
               }}
               currentUser={currentUser}
@@ -577,76 +561,45 @@ export default function App() {
           </div>
         )}
 
-        {(activeSection === 'dashboard' ||
-          activeSection === 'escrow' ||
-          activeSection === 'inventor-requests' ||
-          activeSection === 'inventor-wallet' ||
-          activeSection === 'inventor-withdraw') &&
-          currentUser &&
-          currentUser.role === 'INVENTEUR' && (
-          <div className="animate-fade-in" id="view-dashboard">
-            <InventorDashboard
+        {SPACE_SECTIONS.includes(activeSection) && currentUser && (
+          <div className="animate-fade-in" id="view-space">
+            <MySpace
               view={
-                activeSection === 'inventor-requests'
+                activeSection === 'space-requests'
                   ? 'requests'
-                  : activeSection === 'inventor-wallet'
-                    ? 'wallet'
-                    : activeSection === 'inventor-withdraw'
-                      ? 'withdraw'
-                      : 'home'
+                  : activeSection === 'space-matches'
+                    ? 'matches'
+                    : activeSection === 'space-wallet'
+                      ? 'wallet'
+                      : activeSection === 'space-withdraw'
+                        ? 'withdraw'
+                        : activeSection === 'space-payments'
+                          ? 'payments'
+                          : activeSection === 'space-pay'
+                            ? 'pay'
+                            : 'home'
               }
               onBack={() => {
-                setActiveSection(activeSection === 'inventor-withdraw' ? 'inventor-wallet' : 'dashboard');
+                setActiveSection(activeSection === 'space-withdraw' ? 'space-wallet' : 'space');
                 window.scrollTo({ top: 0 });
               }}
-              withdrawals={withdrawals}
-              setWithdrawals={setWithdrawals}
               currentUser={currentUser}
-              foundDeclarations={foundDeclarations}
-              lossDeclarations={lossDeclarations}
-              onAddFoundDeclaration={handleAddFoundDeclaration}
-              setActiveSection={setActiveSection}
-              activeSubTab={activeSection}
               demandes={demandes}
               setDemandes={setDemandes}
-              onAddTestimonial={handleAddTestimonial}
-            />
-          </div>
-        )}
-
-        {(activeSection === 'loser-dashboard' ||
-          activeSection === 'perdant-matches' ||
-          activeSection === 'perdant-payments' ||
-          activeSection === 'perdant-pay') &&
-          currentUser &&
-          currentUser.role === 'PERDANT' && (
-          <div className="animate-fade-in" id="view-loser-dashboard">
-            <LoserDashboard
-              view={
-                activeSection === 'perdant-matches'
-                  ? 'matches'
-                  : activeSection === 'perdant-payments'
-                    ? 'payments'
-                    : activeSection === 'perdant-pay'
-                      ? 'pay'
-                      : 'home'
-              }
-              onBack={() => {
-                setActiveSection(activeSection === 'perdant-pay' ? 'loser-dashboard' : 'loser-dashboard');
-                window.scrollTo({ top: 0 });
-              }}
+              lossDeclarations={lossDeclarations}
+              foundDeclarations={foundDeclarations}
+              withdrawals={withdrawals}
+              setWithdrawals={setWithdrawals}
               payingDemandeId={payingDemandeId}
               onStartPayment={(id) => {
                 setPayingDemandeId(id);
-                setActiveSection('perdant-pay');
+                setActiveSection('space-pay');
                 window.scrollTo({ top: 0 });
               }}
-              currentUser={currentUser}
-              lossDeclarations={lossDeclarations}
-              demandes={demandes}
-              setDemandes={setDemandes}
               setActiveSection={setActiveSection}
               onAddTestimonial={handleAddTestimonial}
+              notice={mergeNotice}
+              onDismissNotice={() => setMergeNotice('')}
             />
           </div>
         )}
@@ -860,7 +813,7 @@ export default function App() {
         isOpen={isOtpOpen}
         onClose={() => setIsOtpOpen(false)}
         onLoginSuccess={handleLoginSuccess}
-        defaultRole={otpDefaultRole}
+        accounts={accounts}
         defaultMode={otpDefaultMode}
       />
 

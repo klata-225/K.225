@@ -124,7 +124,8 @@ export const POPULAR_CITIES = [
 export const INITIAL_LOSS_DECLARATIONS: DeclarationPerte[] = [
   {
     id: 'perte-1',
-    userId: 'user-perdant-1',
+    userId: 'user-perdant-demo',
+    ownerPhone: '+225 07 45 21 11 89',
     documentTypeId: 'cni',
     ownerName: 'Yao Kouassi Stéphane',
     ownerBirthDate: '1992-04-14',
@@ -155,19 +156,23 @@ export const INITIAL_LOSS_DECLARATIONS: DeclarationPerte[] = [
 export const INITIAL_FOUND_DECLARATIONS: DeclarationDecouverte[] = [
   {
     id: 'decouverte-1',
-    userId: 'user-inventeur-1',
+    userId: 'user-inventeur-demo',
+    finderPhone: '+225 01 02 03 04 05',
     documentTypeId: 'license',
     ownerName: 'Koffi Konan Jean-Pierre',
     documentNumber: 'CI-07-98442',
     foundDate: '2026-07-08',
     foundPlace: 'Bouaké, Grand Marché',
+    description: "Ramassé devant le Grand Marché de Bouaké, coincé sous un étal. Le permis est en bon état, juste un coin plié.",
+    photoUrl: 'https://images.unsplash.com/photo-1554774853-aae0a22c8aa4?w=600&auto=format&fit=crop&q=60',
     isFeePaid: true,
     status: 'En attente',
     createdAt: '2026-07-08T09:15:00Z'
   },
   {
     id: 'decouverte-yao',
-    userId: 'user-inventeur-2',
+    userId: 'user-inventeur-demo',
+    finderPhone: '+225 01 02 03 04 05',
     documentTypeId: 'cni',
     ownerName: 'Yao Kouassi Stéphane',
     documentNumber: 'C001299200424',

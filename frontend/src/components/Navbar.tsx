@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import { LogIn, LogOut, Menu, X, UserPlus, Coins, ChevronDown } from 'lucide-react';
-import { User, Role } from '../types';
+import { User } from '../types';
 import Logo from './ui/Logo';
 
 interface NavbarProps {
   currentUser: User | null;
   onLogout: () => void;
   /** Ouvre l'authentification : connexion ou inscription */
-  onTriggerAuth: (role: Role | null, mode?: 'login' | 'register') => void;
+  onTriggerAuth: (mode?: 'login' | 'register') => void;
   activeSection: string;
   setActiveSection: (section: string) => void;
   pendingDemandesCount?: number;
@@ -26,14 +26,11 @@ export default function Navbar({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [spaceMenuOpen, setSpaceMenuOpen] = useState(false);
 
-  const menuItems = currentUser?.role === 'INVENTEUR'
+  const menuItems = currentUser
     ? [
-        { id: 'dashboard', label: 'Tableau de bord' }
-      ]
-    : currentUser?.role === 'PERDANT'
-    ? [
-        { id: 'loser-dashboard', label: 'Suivi de mes pièces' },
-        { id: 'declare-lost', label: 'Déclarer une perte' }
+        { id: 'space', label: 'Mon espace' },
+        { id: 'declare-lost', label: "J'ai perdu un document" },
+        { id: 'declare-found', label: "J'ai trouvé un document" }
       ]
     : [
         { id: 'home', label: 'Accueil' },
@@ -50,15 +47,7 @@ export default function Navbar({
           {/* Logo Brand */}
           <div className="flex items-center">
             <button
-              onClick={() => {
-                if (currentUser?.role === 'INVENTEUR') {
-                  setActiveSection('dashboard');
-                } else if (currentUser?.role === 'PERDANT') {
-                  setActiveSection('loser-dashboard');
-                } else {
-                  setActiveSection('home');
-                }
-              }}
+              onClick={() => setActiveSection(currentUser ? 'space' : 'home')}
               className="flex items-center gap-2.5 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-500"
               aria-label="KLATA, retour à l'accueil"
               id="brand-logo-btn"
@@ -81,7 +70,7 @@ export default function Navbar({
                 id={`nav-${item.id}`}
               >
                 <span>{item.label}</span>
-                {item.id === 'dashboard' && pendingDemandesCount > 0 && (
+                {item.id === 'space' && pendingDemandesCount > 0 && (
                   <span className="flex h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white animate-pulse"></span>
                 )}
               </button>
@@ -93,24 +82,11 @@ export default function Navbar({
             {currentUser ? (
               <div className="flex items-center gap-3">
                 {/* Betclic-style Escrow Wallet Pill */}
-                {(currentUser.role === 'INVENTEUR' || currentUser.role === 'PERDANT') && (
-                  <div 
-                    onClick={() => {
-                      const el = document.getElementById(
-                        currentUser.role === 'INVENTEUR'
-                          ? 'inventor-money'
-                          : 'loser-dashboard-container'
-                      );
-                      if (el) {
-                        el.scrollIntoView({ behavior: 'smooth' });
-                      }
-                    }}
+                {pendingEscrowAmount > 0 && (
+                  <div
+                    onClick={() => setActiveSection('space-wallet')}
                     className="flex items-center gap-2 px-3 min-h-10 bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white rounded-full cursor-pointer transition-all select-none"
-                    title={
-                      currentUser.role === 'INVENTEUR'
-                        ? "Votre solde en séquestre (Fonds sécurisés Klata)"
-                        : "Vos fonds sous séquestre sécurisé Klata"
-                    }
+                    title="Votre argent en séquestre chez KLATA"
                   >
                     <Coins className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span className="text-xs font-black tracking-wide font-mono whitespace-nowrap">
@@ -128,13 +104,7 @@ export default function Navbar({
                   />
                   <div className="text-left">
                     <p className="text-xs font-bold text-slate-800 leading-none">{currentUser.fullName}</p>
-                    <span className={`inline-block text-[10px] font-extrabold px-1.5 py-0.5 rounded mt-0.5 ${
-                      currentUser.role === 'PERDANT'
-                        ? 'bg-rose-100 text-rose-700'
-                        : 'bg-emerald-100 text-emerald-700'
-                    }`}>
-                      {currentUser.role === 'PERDANT' ? 'PERDANT' : 'INVENTEUR'}
-                    </span>
+                    <span className="block text-[10px] font-mono text-slate-500 mt-0.5">{currentUser.phone}</span>
                   </div>
                 </div>
                 <button
@@ -179,7 +149,7 @@ export default function Navbar({
                         role="menuitem"
                         onClick={() => {
                           setSpaceMenuOpen(false);
-                          onTriggerAuth(null, item.mode);
+                          onTriggerAuth(item.mode);
                         }}
                         className="w-full flex items-start gap-3 p-3 rounded-xl text-left hover:bg-slate-50 cursor-pointer"
                         id={item.id}
@@ -201,18 +171,9 @@ export default function Navbar({
 
           {/* Mobile Menu Button */}
           <div className="flex items-center md:hidden gap-2">
-            {(currentUser?.role === 'INVENTEUR' || currentUser?.role === 'PERDANT') && (
-              <div 
-                onClick={() => {
-                  const el = document.getElementById(
-                    currentUser.role === 'INVENTEUR'
-                      ? 'inventor-money'
-                      : 'loser-dashboard-container'
-                  );
-                  if (el) {
-                    el.scrollIntoView({ behavior: 'smooth' });
-                  }
-                }}
+            {pendingEscrowAmount > 0 && (
+              <div
+                onClick={() => setActiveSection('space-wallet')}
                 className="flex items-center gap-1.5 px-2.5 min-h-9 bg-emerald-700 active:scale-95 text-white rounded-full cursor-pointer transition-all select-none"
               >
                 <Coins className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -250,7 +211,7 @@ export default function Navbar({
               }`}
             >
               <span>{item.label}</span>
-              {item.id === 'dashboard' && pendingDemandesCount > 0 && (
+              {item.id === 'space' && pendingDemandesCount > 0 && (
                 <span className="bg-rose-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">
                   {pendingDemandesCount}
                 </span>
@@ -272,13 +233,7 @@ export default function Navbar({
                     <p className="text-sm font-bold text-slate-800">{currentUser.fullName}</p>
                     <p className="text-xs text-slate-500">{currentUser.phone}</p>
                   </div>
-                  <span className={`ml-auto text-xs font-bold px-2 py-0.5 rounded ${
-                    currentUser.role === 'PERDANT' 
-                      ? 'bg-rose-100 text-rose-700' 
-                      : 'bg-emerald-100 text-emerald-700'
-                  }`}>
-                    {currentUser.role}
-                  </span>
+
                 </div>
                 <button
                   onClick={() => {
@@ -296,7 +251,7 @@ export default function Navbar({
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     onClick={() => {
-                      onTriggerAuth(null, 'login');
+                      onTriggerAuth('login');
                       setMobileMenuOpen(false);
                     }}
                     id="mobile-auth-login-btn"
@@ -306,7 +261,7 @@ export default function Navbar({
                   </button>
                   <button
                     onClick={() => {
-                      onTriggerAuth(null, 'register');
+                      onTriggerAuth('register');
                       setMobileMenuOpen(false);
                     }}
                     id="mobile-auth-register-btn"

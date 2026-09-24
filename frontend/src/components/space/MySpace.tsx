@@ -1,0 +1,1281 @@
+import React, { useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Camera,
+  Check,
+  X,
+  Coins,
+  Landmark,
+  FileText,
+  Search,
+  Hourglass,
+  HandHeart,
+  CalendarClock,
+  EyeOff,
+  ImageOff,
+  Star,
+  Sparkles,
+  ShieldCheck,
+} from 'lucide-react';
+import { User, Demande, DeclarationPerte, DeclarationDecouverte, Testimonial, Position } from '../../types';
+import { DOCUMENT_CONFIGS, getDocumentPricing } from '../../data';
+import Button from '../ui/Button';
+import { Field, inputClass } from '../declaration/formKit';
+import TestimonialForm from '../TestimonialForm';
+import { Withdrawal, WithdrawMethod, WITHDRAW_METHODS, MIN_WITHDRAWAL, methodName } from '../inventor/withdrawals';
+import { depositDays, DEPOSIT_TIMES, depositDeadline, appointmentLabel } from '../inventor/depositSlots';
+import { STATION_OPTIONS } from '../commissariat/stations';
+import { positionIn, myOwnerDossiers, myFinderDossiers, myDossiers, myFoundDeclarations, myLossDeclarations, stepOf } from '../../lib/dossiers';
+
+export type SpaceView = 'home' | 'requests' | 'matches' | 'wallet' | 'withdraw' | 'payments' | 'pay';
+
+interface MySpaceProps {
+  view?: SpaceView;
+  onBack?: () => void;
+  currentUser: User;
+  demandes: Demande[];
+  setDemandes: React.Dispatch<React.SetStateAction<Demande[]>>;
+  lossDeclarations: DeclarationPerte[];
+  foundDeclarations: DeclarationDecouverte[];
+  withdrawals: Withdrawal[];
+  setWithdrawals: React.Dispatch<React.SetStateAction<Withdrawal[]>>;
+  payingDemandeId?: string | null;
+  onStartPayment?: (demandeId: string) => void;
+  setActiveSection: (section: string) => void;
+  onAddTestimonial: (testimonial: Omit<Testimonial, 'id' | 'date'>) => void;
+  /** Message de bienvenue après rattachement des déclarations */
+  notice?: string;
+  onDismissNotice?: () => void;
+}
+
+const fcfa = (n: number) => `${n.toLocaleString('fr-FR')} F`;
+
+/** Montants du dossier, d'après le type de document. */
+const rewardFor = (demande: Demande) => {
+  const config = DOCUMENT_CONFIGS.find(
+    c => demande.docName.toLowerCase().includes(c.id) || c.name.toLowerCase().includes(demande.docName.toLowerCase())
+  );
+  const pricing = getDocumentPricing(config?.id || demande.docName);
+  return { total: pricing.rewardAmount, share: demande.inventeurPaidAmount || pricing.inventorShare };
+};
+
+/** Cache tout sauf les trois derniers caractères, tant que la récompense n'est pas consignée. */
+const maskValue = (value?: string) => {
+  if (!value) return '—';
+  const clean = value.trim();
+  if (clean.length <= 3) return '•••';
+  return '•'.repeat(Math.max(3, clean.length - 3)) + clean.slice(-3);
+};
+
+const initials = (name: string) =>
+  name
+    .split(' ')
+    .slice(0, 2)
+    .map(part => part[0])
+    .join('')
+    .toUpperCase();
+
+const STEP_ICONS = [Search, Coins, Landmark, Check];
+
+function StepTrack({ step }: { step: number }) {
+  return (
+    <ol className="flex items-center gap-1" aria-label={`Étape ${step} sur 4`}>
+      {STEP_ICONS.map((Icon, i) => {
+        const index = i + 1;
+        const done = index <= step;
+        return (
+          <li key={index} className="flex items-center gap-1 flex-1 last:flex-none">
+            <span
+              className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
+                done ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-400'
+              }`}
+            >
+              <Icon className="w-4 h-4" aria-hidden="true" />
+            </span>
+            {index < 4 && <span className={`h-0.5 flex-1 rounded ${index < step ? 'bg-emerald-600' : 'bg-slate-200'}`} />}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** Étiquette de position : ce dossier me concerne comme propriétaire ou comme inventeur. */
+function PositionTag({ position }: { position: Position }) {
+  const owner = position === 'PROPRIETAIRE';
+  return (
+    <span
+      className={`shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full ${
+        owner ? 'bg-accent-50 text-accent-800' : 'bg-emerald-50 text-emerald-800'
+      }`}
+    >
+      {owner ? 'Pièce perdue' : 'Pièce trouvée'}
+    </span>
+  );
+}
+
+export default function MySpace({
+  view = 'home',
+  onBack,
+  currentUser,
+  demandes,
+  setDemandes,
+  lossDeclarations,
+  foundDeclarations,
+  withdrawals,
+  setWithdrawals,
+  payingDemandeId,
+  onStartPayment,
+  setActiveSection,
+  onAddTestimonial,
+  notice,
+  onDismissNotice,
+}: MySpaceProps) {
+  // Rendez-vous de dépôt
+  const [planFor, setPlanFor] = useState<Demande | null>(null);
+  const [planStation, setPlanStation] = useState<(typeof STATION_OPTIONS)[number] | null>(null);
+  const [planDate, setPlanDate] = useState('');
+  const [planTime, setPlanTime] = useState('');
+  const [planError, setPlanError] = useState('');
+
+  const [reviewFor, setReviewFor] = useState<Demande | null>(null);
+  const [zoomPhoto, setZoomPhoto] = useState<string | null>(null);
+
+  // Paiement
+  const [payMethod, setPayMethod] = useState<WithdrawMethod>('wave');
+  const [payPhone, setPayPhone] = useState(currentUser.phone ?? '');
+  const [payError, setPayError] = useState('');
+  const [isPaying, setIsPaying] = useState(false);
+  const [payDone, setPayDone] = useState(false);
+
+  // Retrait
+  const [wAmount, setWAmount] = useState('');
+  const [wMethod, setWMethod] = useState<WithdrawMethod>('wave');
+  const [wPhone, setWPhone] = useState(currentUser.phone ?? '');
+  const [wError, setWError] = useState<Record<string, string>>({});
+  const [wDone, setWDone] = useState<Withdrawal | null>(null);
+
+  const mine = myDossiers(demandes, currentUser);
+  const asOwner = myOwnerDossiers(demandes, currentUser);
+  const asFinder = myFinderDossiers(demandes, currentUser);
+  const myFound = myFoundDeclarations(foundDeclarations, currentUser);
+  const myLosses = myLossDeclarations(lossDeclarations, currentUser);
+
+  // Demandes d'accès que je dois traiter sur mes pièces trouvées
+  const accessRequests = asFinder.filter(d => d.status === 'pending');
+  // Mes pièces retrouvées, côté propriétaire
+  const myMatches = asOwner.filter(d => !d.isPaid && !d.isReleased);
+
+  const received = asFinder.filter(d => d.isReleased).reduce((sum, d) => sum + rewardFor(d).share, 0);
+  const toReceive = asFinder.filter(d => d.isPaid && !d.isReleased).reduce((sum, d) => sum + rewardFor(d).share, 0);
+  const paidOut = asOwner.filter(d => d.isPaid).reduce((sum, d) => sum + rewardFor(d).total, 0);
+  const toPay = asOwner.filter(d => d.accessGranted && !d.isPaid).reduce((sum, d) => sum + rewardFor(d).total, 0);
+  const withdrawn = withdrawals.reduce((sum, w) => sum + w.amount, 0);
+  const balance = Math.max(0, received - withdrawn);
+
+  const payingDemande = demandes.find(d => d.id === payingDemandeId) ?? null;
+
+  const isHome = view === 'home';
+
+  // ---------------------------------------------------------------- actions
+
+  /** L'inventeur ouvre — ou refuse — l'accès à la photo de la pièce. */
+  const answerAccess = (id: string, grant: boolean) =>
+    setDemandes(prev =>
+      prev.map(d =>
+        d.id === id
+          ? {
+              ...d,
+              status: grant ? 'accepted' : 'declined',
+              accessGranted: grant,
+              accessRefused: !grant,
+            }
+          : d
+      )
+    );
+
+  const openPlan = (demande: Demande) => {
+    setPlanFor(demande);
+    setPlanStation(STATION_OPTIONS.find(c => c.name === demande.plannedDepositStation) ?? null);
+    setPlanDate(demande.plannedDepositDate ?? '');
+    setPlanTime(demande.plannedDepositTime ?? '');
+    setPlanError('');
+  };
+
+  const confirmPlan = () => {
+    if (!planFor) return;
+    if (!planStation) return setPlanError('Choisissez le commissariat.');
+    if (!planDate) return setPlanError('Choisissez le jour.');
+    if (!planTime) return setPlanError("Choisissez l'heure.");
+
+    const chosenDay = depositDays().find(d => d.date === planDate);
+    setDemandes(prev =>
+      prev.map(d =>
+        d.id === planFor.id
+          ? {
+              ...d,
+              plannedDepositDate: planDate,
+              plannedDepositDay: chosenDay?.label,
+              plannedDepositDetail: chosenDay?.detail,
+              plannedDepositTime: planTime,
+              plannedDepositStation: planStation.name,
+              commissariatName: planStation.name,
+              commissariatAddress: planStation.address,
+            }
+          : d
+      )
+    );
+    setPlanFor(null);
+  };
+
+  const submitPayment = () => {
+    if (!payingDemande) return;
+    if (payPhone.replace(/\D/g, '').length < 8) {
+      setPayError('Numéro incomplet.');
+      document.getElementById('pay-phone')?.focus();
+      return;
+    }
+    setPayError('');
+    setIsPaying(true);
+    setTimeout(() => {
+      const limit = depositDeadline();
+      setDemandes(prev =>
+        prev.map(d =>
+          d.id === payingDemande.id
+            ? { ...d, isPaid: true, isConfirmedByLoser: true, depositDeadlineDate: limit.date, depositDeadlineDay: limit.day }
+            : d
+        )
+      );
+      setIsPaying(false);
+      setPayDone(true);
+    }, 1400);
+  };
+
+  const submitWithdrawal = () => {
+    const amount = Number(wAmount);
+    const errors: Record<string, string> = {};
+    if (!amount) errors.amount = 'Indiquez un montant.';
+    else if (amount < MIN_WITHDRAWAL) errors.amount = `Minimum ${fcfa(MIN_WITHDRAWAL)}.`;
+    else if (amount > balance) errors.amount = `Vous avez ${fcfa(balance)} disponibles.`;
+    if (wPhone.replace(/\D/g, '').length < 8) errors.phone = 'Numéro incomplet.';
+    if (Object.keys(errors).length) return setWError(errors);
+
+    const withdrawal: Withdrawal = {
+      id: `retrait-${Date.now()}`,
+      amount,
+      method: wMethod,
+      phone: wPhone,
+      createdAt: new Date().toISOString(),
+    };
+    setWithdrawals(prev => [withdrawal, ...prev]);
+    setWAmount('');
+    setWError({});
+    setWDone(withdrawal);
+  };
+
+  // ---------------------------------------------------------------- une carte de dossier
+
+  const DossierCard = ({ dossier }: { dossier: Demande }) => {
+    const position = positionIn(dossier, currentUser);
+    const owner = position === 'PROPRIETAIRE';
+    const step = stepOf(dossier);
+    const { total, share } = rewardFor(dossier);
+    const counterpart = owner ? dossier.inventeurName : dossier.ownerName;
+
+    return (
+      <div className="p-5 bg-white border border-slate-200 rounded-3xl space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-lg font-semibold text-slate-900 leading-snug">{dossier.docName}</p>
+            {counterpart && <p className="text-sm text-slate-600 truncate">{counterpart}</p>}
+          </div>
+          <div className="text-right shrink-0 space-y-1">
+            {position && <PositionTag position={position} />}
+            <p className={`font-mono text-base font-semibold ${owner ? 'text-slate-900' : 'text-emerald-800'}`}>
+              {owner ? fcfa(total) : fcfa(share)}
+            </p>
+          </div>
+        </div>
+
+        <StepTrack step={step} />
+
+        {/* Ce qui m'attend, selon ma place dans ce dossier */}
+        {step === 1 && owner && (
+          <>
+            {dossier.accessRefused ? (
+              <p className="flex items-start gap-3 p-4 bg-rose-50 text-rose-900 rounded-2xl">
+                <X className="w-5 h-5 mt-0.5 shrink-0" aria-hidden="true" />
+                Désolé, la personne indique que ce n'est pas votre pièce.
+              </p>
+            ) : dossier.accessGranted ? (
+              <Button variant="success" size="lg" className="w-full" onClick={() => setActiveSection('space-matches')}>
+                Voir la pièce et payer
+                <ArrowRight className="w-5 h-5" aria-hidden="true" />
+              </Button>
+            ) : (
+              <p className="flex items-start gap-3 p-4 bg-slate-50 rounded-2xl text-slate-700">
+                <Hourglass className="w-5 h-5 mt-0.5 text-slate-500 shrink-0" aria-hidden="true" />
+                La personne qui détient la pièce doit vous ouvrir l'accès.
+              </p>
+            )}
+          </>
+        )}
+
+        {step === 1 && !owner && (
+          dossier.status === 'pending' ? (
+            <Button size="lg" className="w-full" onClick={() => setActiveSection('space-requests')}>
+              <HandHeart className="w-5 h-5" aria-hidden="true" />
+              Répondre à la demande
+            </Button>
+          ) : (
+            <p className="flex items-start gap-3 p-4 bg-slate-50 rounded-2xl text-slate-700">
+              <Hourglass className="w-5 h-5 mt-0.5 text-slate-500 shrink-0" aria-hidden="true" />
+              Vous avez ouvert l'accès. Le propriétaire doit maintenant payer la récompense.
+            </p>
+          )
+        )}
+
+        {step === 2 && !owner && (
+          <>
+            {dossier.depositDeadlineDay && (
+              <p className="flex items-center gap-2 text-sm text-slate-600">
+                <Hourglass className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
+                À déposer avant {dossier.depositDeadlineDay}
+              </p>
+            )}
+
+            {dossier.plannedDepositDate ? (
+              <div className="p-4 bg-emerald-50 rounded-2xl">
+                <p className="text-sm text-emerald-800">Vous avez annoncé</p>
+                <p className="mt-0.5 text-lg font-semibold text-slate-900">
+                  {appointmentLabel(dossier.plannedDepositDay, dossier.plannedDepositDetail, dossier.plannedDepositTime)}
+                </p>
+                <p className="text-sm text-slate-600">{dossier.plannedDepositStation}</p>
+                <button
+                  type="button"
+                  onClick={() => openPlan(dossier)}
+                  className="mt-2 min-h-11 text-sm font-medium text-indigo-700 underline underline-offset-2 cursor-pointer"
+                >
+                  Changer le rendez-vous
+                </button>
+              </div>
+            ) : (
+              <Button size="lg" className="w-full" onClick={() => openPlan(dossier)}>
+                <CalendarClock className="w-5 h-5" aria-hidden="true" />
+                Quand irez-vous déposer ?
+              </Button>
+            )}
+
+            {dossier.inventeurCode && (
+              <div className="p-4 bg-slate-50 rounded-2xl">
+                <p className="text-sm text-slate-500">Code à donner à l'agent</p>
+                <p className="font-mono text-2xl font-semibold text-slate-900 select-all">{dossier.inventeurCode}</p>
+              </div>
+            )}
+          </>
+        )}
+
+        {step === 2 && owner && (
+          <div className="p-4 bg-slate-50 rounded-2xl space-y-2">
+            {dossier.plannedDepositDate ? (
+              <>
+                <p className="text-sm text-slate-500">Dépôt annoncé</p>
+                <p className="text-lg font-semibold text-slate-900">
+                  {appointmentLabel(dossier.plannedDepositDay, dossier.plannedDepositDetail, dossier.plannedDepositTime)}
+                </p>
+                <p className="text-slate-700">{dossier.plannedDepositStation || dossier.commissariatName}</p>
+              </>
+            ) : (
+              <p className="flex items-center gap-3 text-slate-700">
+                <Hourglass className="w-5 h-5 text-slate-500 shrink-0" aria-hidden="true" />
+                La personne doit encore annoncer quand elle déposera la pièce.
+              </p>
+            )}
+            {dossier.depositDeadlineDay && <p className="text-sm text-slate-600">Au plus tard {dossier.depositDeadlineDay}.</p>}
+          </div>
+        )}
+
+        {step === 3 && (
+          <div className="p-4 bg-emerald-50 rounded-2xl space-y-1">
+            <p className="text-slate-700">
+              {owner ? 'Allez la chercher avec ce code :' : `Déposée à ${dossier.commissariatName}.`}
+            </p>
+            <p className="font-mono text-2xl font-semibold text-slate-900 select-all">
+              {owner ? dossier.perdantCode || dossier.retrievalCode : dossier.inventeurCode || dossier.depositCode}
+            </p>
+            <p className="text-sm text-slate-600">{dossier.commissariatName}</p>
+          </div>
+        )}
+
+        {step === 4 && (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="flex items-center gap-2 text-emerald-800 font-medium">
+              <Check className="w-5 h-5" aria-hidden="true" />
+              {owner ? 'Pièce récupérée' : 'Récompense versée'}
+            </p>
+            {!(owner ? dossier.isReviewedByLoser : dossier.isReviewedByInventeur) && (
+              <button
+                type="button"
+                onClick={() => setReviewFor(dossier)}
+                className="ml-auto inline-flex items-center gap-2 min-h-11 px-3 text-sm font-medium text-indigo-700 cursor-pointer"
+              >
+                <Star className="w-4 h-4" aria-hidden="true" />
+                Donner mon avis
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  // ---------------------------------------------------------------- rendu
+
+  return (
+    <div className="bg-slate-50 min-h-[calc(100vh-4rem)] py-5 sm:py-8" id="my-space">
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 space-y-6">
+        {/* Retour, sur les sous-pages */}
+        {!isHome && (
+          <header>
+            <button
+              type="button"
+              onClick={onBack}
+              className="inline-flex items-center gap-2 min-h-11 -ml-1 pr-3 text-sm font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              Retour
+            </button>
+            <h1 className="mt-2 font-display text-2xl sm:text-3xl font-semibold text-slate-900 tracking-tight">
+              {view === 'requests'
+                ? 'Quelqu’un réclame une pièce'
+                : view === 'matches'
+                  ? 'Mes pièces retrouvées'
+                  : view === 'payments'
+                    ? 'Mes paiements'
+                    : view === 'withdraw'
+                      ? 'Retirer mon argent'
+                      : view === 'pay'
+                        ? 'Payer la récompense'
+                        : 'Mon argent'}
+            </h1>
+          </header>
+        )}
+
+        {/* Rattachement des déclarations au compte */}
+        {isHome && notice && (
+          <p className="flex items-start gap-3 p-4 bg-indigo-50 text-indigo-900 rounded-2xl">
+            <Sparkles className="w-5 h-5 mt-0.5 shrink-0 text-indigo-600" aria-hidden="true" />
+            <span className="flex-1">{notice}</span>
+            <button type="button" onClick={onDismissNotice} className="p-1 -m-1 cursor-pointer" aria-label="Fermer">
+              <X className="w-4 h-4" />
+            </button>
+          </p>
+        )}
+
+        {/* Bandeau argent */}
+        {isHome && (
+          <section id="space-money" className="-mx-4 sm:mx-0 px-4 sm:px-6 pt-5 pb-14 bg-indigo-900 text-white sm:rounded-3xl">
+            <p className="text-sm text-indigo-100/80">Bonjour {currentUser.fullName.split(' ')[0]}</p>
+
+            <div className="mt-3 flex items-end justify-between gap-4">
+              <div>
+                <p className="font-display text-4xl sm:text-5xl font-semibold leading-none">{fcfa(balance)}</p>
+                <p className="mt-1 text-sm text-indigo-100/80">disponibles</p>
+              </div>
+              <div className="text-sm text-indigo-100/80 text-right space-y-1">
+                {toReceive > 0 && (
+                  <p>
+                    À recevoir
+                    <br />
+                    <strong className="font-mono font-semibold text-white">{fcfa(toReceive)}</strong>
+                  </p>
+                )}
+                {toPay > 0 && (
+                  <p>
+                    À payer
+                    <br />
+                    <strong className="font-mono font-semibold text-accent-300">{fcfa(toPay)}</strong>
+                  </p>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Raccourcis */}
+        {isHome && (
+          <section className="-mt-12 grid grid-cols-4 gap-2 p-4 bg-white border border-slate-200 rounded-3xl">
+            {[
+              { icon: FileText, label: 'Perdu', tone: 'bg-accent-100 text-accent-700', onClick: () => setActiveSection('declare-lost') },
+              { icon: Camera, label: 'Trouvé', tone: 'bg-emerald-100 text-emerald-700', onClick: () => setActiveSection('declare-found') },
+              {
+                icon: HandHeart,
+                label: 'Demandes',
+                tone: 'bg-amber-100 text-amber-700',
+                badge: accessRequests.length,
+                onClick: () => setActiveSection('space-requests'),
+              },
+              { icon: Coins, label: 'Argent', tone: 'bg-slate-100 text-slate-700', onClick: () => setActiveSection('space-wallet') },
+            ].map(({ icon: Icon, label, tone, badge, onClick }) => (
+              <button
+                key={label}
+                type="button"
+                onClick={onClick}
+                className="flex flex-col items-center gap-2 py-2 rounded-2xl hover:bg-slate-50 cursor-pointer"
+              >
+                <span className={`relative w-14 h-14 rounded-2xl flex items-center justify-center ${tone}`}>
+                  <Icon className="w-6 h-6" aria-hidden="true" />
+                  {!!badge && badge > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-rose-600 text-white text-xs font-semibold flex items-center justify-center">
+                      {badge}
+                    </span>
+                  )}
+                </span>
+                <span className="text-xs font-medium text-slate-700">{label}</span>
+              </button>
+            ))}
+          </section>
+        )}
+
+        {/* Mes dossiers, des deux côtés */}
+        {isHome && mine.length > 0 && (
+          <section className="space-y-3" id="space-dossiers">
+            <h2 className="text-lg font-semibold text-slate-900">Mes dossiers</h2>
+            {mine.map(d => (
+              <DossierCard key={d.id} dossier={d} />
+            ))}
+          </section>
+        )}
+
+        {isHome && mine.length === 0 && (
+          <section className="p-8 text-center bg-white border border-slate-200 rounded-3xl space-y-4">
+            <p className="text-slate-600">
+              {myLosses.length > 0 || myFound.length > 0
+                ? 'Vos déclarations sont enregistrées. Nous vous prévenons dès qu’une correspondance apparaît.'
+                : 'Vous n’avez encore rien déclaré.'}
+            </p>
+            <div className="flex flex-col xs:flex-row gap-3 justify-center">
+              <Button onClick={() => setActiveSection('declare-lost')}>J'ai perdu un document</Button>
+              <Button variant="secondary" onClick={() => setActiveSection('declare-found')}>
+                J'ai trouvé un document
+              </Button>
+            </div>
+          </section>
+        )}
+
+        {/* Mes annonces de pièces trouvées */}
+        {isHome && myFound.length > 0 && (
+          <section className="space-y-3">
+            <h2 className="text-lg font-semibold text-slate-900">Mes pièces déclarées trouvées</h2>
+            <ul className="bg-white border border-slate-200 rounded-3xl divide-y divide-slate-100">
+              {myFound.map(f => (
+                <li key={f.id} className="flex items-center gap-3 p-4">
+                  <span className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                    <ShieldCheck className="w-5 h-5" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block font-medium text-slate-900 truncate">{f.ownerName}</span>
+                    <span className="block text-sm text-slate-500 truncate">{f.foundPlace}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {/* ------------------------------------------------ Demandes d'accès reçues */}
+        {view === 'requests' && (
+          <section className="space-y-3">
+            {accessRequests.map(d => {
+              const piece = foundDeclarations.find(f => f.id === d.foundDecId);
+              const sameName = piece ? piece.ownerName.trim().toLowerCase() === d.ownerName.trim().toLowerCase() : false;
+              return (
+                <div key={d.id} className="p-5 bg-white border-2 border-amber-200 rounded-3xl space-y-4">
+                  <div className="flex items-center gap-4">
+                    <span className="w-14 h-14 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center text-lg font-semibold shrink-0">
+                      {initials(d.ownerName)}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-lg font-semibold text-slate-900 leading-snug">{d.ownerName}</p>
+                      <p className="text-sm text-slate-600">demande à voir votre {d.docName}</p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="p-4 bg-slate-50 rounded-2xl">
+                      <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Votre pièce</p>
+                      {piece?.photoUrl ? (
+                        <button
+                          type="button"
+                          onClick={() => setZoomPhoto(piece.photoUrl!)}
+                          className="mt-2 block w-full cursor-pointer"
+                          aria-label="Agrandir la photo"
+                        >
+                          <img src={piece.photoUrl} alt="" className="w-full h-28 object-cover rounded-xl" />
+                        </button>
+                      ) : (
+                        <span className="mt-2 flex w-full h-28 rounded-xl bg-slate-100 text-slate-400 items-center justify-center">
+                          <ImageOff className="w-7 h-7" aria-hidden="true" />
+                        </span>
+                      )}
+                      <p className="mt-2 text-base font-semibold text-slate-900">{piece?.ownerName ?? d.ownerName}</p>
+                      <p className="text-sm text-slate-600">Trouvée : {piece?.foundPlace ?? '—'}</p>
+                    </div>
+
+                    <div className="p-4 bg-slate-50 rounded-2xl">
+                      <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Ce qu'elle déclare</p>
+                      <dl className="mt-2 space-y-1.5 text-sm">
+                        <div className="flex gap-2">
+                          <dt className="text-slate-500 shrink-0">Nom</dt>
+                          <dd className={`font-semibold ${sameName ? 'text-emerald-800' : 'text-slate-900'}`}>
+                            {d.ownerName}
+                            {sameName && <Check className="inline w-4 h-4 ml-1" aria-label="identique" />}
+                          </dd>
+                        </div>
+                        {d.ownerBirthDate && (
+                          <div className="flex gap-2">
+                            <dt className="text-slate-500 shrink-0">Né(e) le</dt>
+                            <dd className="text-slate-900">{d.ownerBirthDate}</dd>
+                          </div>
+                        )}
+                        {d.ownerBirthPlace && (
+                          <div className="flex gap-2">
+                            <dt className="text-slate-500 shrink-0">À</dt>
+                            <dd className="text-slate-900">{d.ownerBirthPlace}</dd>
+                          </div>
+                        )}
+                        <div className="flex gap-2">
+                          <dt className="text-slate-500 shrink-0">Perdue le</dt>
+                          <dd className="text-slate-900">{d.lostDate}</dd>
+                        </div>
+                        <div className="flex gap-2">
+                          <dt className="text-slate-500 shrink-0">Perdue à</dt>
+                          <dd className="text-slate-900">{d.lostPlace}</dd>
+                        </div>
+                      </dl>
+                    </div>
+                  </div>
+
+                  {d.lostDescription && (
+                    <div className="p-4 bg-slate-50 rounded-2xl">
+                      <p className="text-xs text-slate-500">Comment elle dit l'avoir perdue</p>
+                      <p className="mt-1 text-slate-800 leading-relaxed">{d.lostDescription}</p>
+                    </div>
+                  )}
+
+                  <p className="text-center text-lg font-semibold text-slate-900">Lui ouvrir l'accès à la photo ?</p>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <Button variant="success" size="lg" onClick={() => answerAccess(d.id, true)} id={`grant-${d.id}`}>
+                      <Check className="w-5 h-5" aria-hidden="true" />
+                      Accorder
+                    </Button>
+                    <Button variant="secondary" size="lg" onClick={() => answerAccess(d.id, false)}>
+                      <X className="w-5 h-5" aria-hidden="true" />
+                      Refuser
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+
+            {accessRequests.length === 0 && (
+              <p className="p-8 text-center text-slate-600 bg-white border border-slate-200 rounded-3xl">
+                Personne ne réclame vos pièces pour le moment.
+              </p>
+            )}
+          </section>
+        )}
+
+        {/* ------------------------------------------------ Mes pièces retrouvées */}
+        {view === 'matches' && (
+          <section className="space-y-3">
+            {myMatches.map(d => {
+              const piece = foundDeclarations.find(f => f.id === d.foundDecId);
+              const { total } = rewardFor(d);
+
+              if (d.accessRefused) {
+                return (
+                  <div key={d.id} className="p-5 bg-white border border-slate-200 rounded-3xl space-y-3">
+                    <p className="text-lg font-semibold text-slate-900">{d.docName}</p>
+                    <p className="flex items-start gap-3 p-4 bg-rose-50 text-rose-900 rounded-2xl">
+                      <X className="w-5 h-5 mt-0.5 shrink-0" aria-hidden="true" />
+                      Désolé, la personne qui détient cette pièce indique que ce n'est pas la vôtre.
+                    </p>
+                    <Button variant="secondary" className="w-full" onClick={() => setActiveSection('declare-lost')}>
+                      Déclarer ma perte
+                    </Button>
+                  </div>
+                );
+              }
+
+              if (!d.accessGranted) {
+                return (
+                  <div key={d.id} className="p-5 bg-white border border-slate-200 rounded-3xl space-y-3">
+                    <p className="text-lg font-semibold text-slate-900">{d.docName}</p>
+                    <p className="flex items-start gap-3 p-4 bg-slate-50 rounded-2xl text-slate-700">
+                      <Hourglass className="w-5 h-5 mt-0.5 text-slate-500 shrink-0" aria-hidden="true" />
+                      Votre demande est partie. La personne qui détient la pièce doit vous ouvrir l'accès. Vous recevrez
+                      un message.
+                    </p>
+                  </div>
+                );
+              }
+
+              return (
+                <div key={d.id} className="p-5 bg-white border-2 border-emerald-200 rounded-3xl space-y-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="text-lg font-semibold text-slate-900">{d.docName}</p>
+                    <span className="shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800">
+                      Accès accordé
+                    </span>
+                  </div>
+
+                  {/* La pièce, numéro masqué tant que la récompense n'est pas consignée */}
+                  <div className="relative overflow-hidden rounded-2xl bg-slate-100">
+                    {piece?.photoUrl ? (
+                      <img src={piece.photoUrl} alt="Pièce retrouvée" className="w-full h-48 object-cover" />
+                    ) : (
+                      <span className="flex w-full h-48 items-center justify-center text-slate-400">
+                        <ImageOff className="w-8 h-8" aria-hidden="true" />
+                      </span>
+                    )}
+                    <div className="absolute inset-x-0 bottom-0 h-16 bg-white/40 backdrop-blur-md flex items-center justify-center gap-2 text-sm font-medium text-slate-800">
+                      <EyeOff className="w-4 h-4" aria-hidden="true" />
+                      Numéro masqué jusqu'au paiement
+                    </div>
+                  </div>
+
+                  <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                    <div>
+                      <dt className="text-slate-500">Nom sur la pièce</dt>
+                      <dd className="text-base font-semibold text-slate-900">{d.ownerName}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-slate-500">Numéro</dt>
+                      <dd className="font-mono text-base text-slate-900">{maskValue(d.docNumber)}</dd>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <dt className="text-slate-500">Trouvée</dt>
+                      <dd className="text-slate-900">{piece?.foundPlace ?? d.lostPlace}</dd>
+                    </div>
+                  </dl>
+
+                  <p className="text-center text-lg font-semibold text-slate-900">Est-ce bien votre pièce ?</p>
+
+                  <Button variant="success" size="lg" className="w-full" onClick={() => onStartPayment?.(d.id)}>
+                    <Coins className="w-5 h-5" aria-hidden="true" />
+                    Oui, payer {fcfa(total)}
+                  </Button>
+                  <p className="text-center text-sm text-slate-500">
+                    L'argent reste bloqué chez KLATA jusqu'à la remise au commissariat.
+                  </p>
+                </div>
+              );
+            })}
+
+            {myMatches.length === 0 && (
+              <p className="p-8 text-center text-slate-600 bg-white border border-slate-200 rounded-3xl">
+                Aucune pièce retrouvée pour le moment. Nous cherchons toujours.
+              </p>
+            )}
+          </section>
+        )}
+
+        {/* ------------------------------------------------ Argent */}
+        {view === 'wallet' && (
+          <>
+            <section className="-mx-4 sm:mx-0 px-4 sm:px-6 py-5 bg-indigo-900 text-white sm:rounded-3xl">
+              <p className="font-display text-4xl sm:text-5xl font-semibold leading-none">{fcfa(balance)}</p>
+              <p className="mt-1 text-sm text-indigo-100/80">disponibles</p>
+              <dl className="mt-4 grid grid-cols-3 gap-3 text-sm">
+                <div>
+                  <dt className="text-indigo-100/70">Reçu</dt>
+                  <dd className="font-mono font-semibold">{fcfa(received)}</dd>
+                </div>
+                <div>
+                  <dt className="text-indigo-100/70">À recevoir</dt>
+                  <dd className="font-mono font-semibold">{fcfa(toReceive)}</dd>
+                </div>
+                <div>
+                  <dt className="text-indigo-100/70">Payé</dt>
+                  <dd className="font-mono font-semibold">{fcfa(paidOut)}</dd>
+                </div>
+              </dl>
+            </section>
+
+            <Button size="lg" className="w-full" disabled={balance < MIN_WITHDRAWAL} onClick={() => setActiveSection('space-withdraw')}>
+              <Coins className="w-5 h-5" aria-hidden="true" />
+              Retirer mon argent
+            </Button>
+
+            <section className="space-y-3">
+              <h2 className="text-lg font-semibold text-slate-900">Mes mouvements</h2>
+              <ul className="bg-white border border-slate-200 rounded-3xl divide-y divide-slate-100">
+                {asFinder
+                  .filter(d => d.isReleased)
+                  .map(d => (
+                    <li key={`in-${d.id}`} className="flex items-center gap-3 p-4">
+                      <span className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                        <Coins className="w-5 h-5" aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-medium text-slate-900 truncate">Récompense · {d.docName}</span>
+                        <span className="block text-sm text-slate-500">{d.releasedAt}</span>
+                      </span>
+                      <span className="font-mono font-semibold text-emerald-800 shrink-0">+{fcfa(rewardFor(d).share)}</span>
+                    </li>
+                  ))}
+
+                {asOwner
+                  .filter(d => d.isPaid)
+                  .map(d => (
+                    <li key={`out-${d.id}`} className="flex items-center gap-3 p-4">
+                      <span className="w-10 h-10 rounded-full bg-accent-50 text-accent-700 flex items-center justify-center shrink-0">
+                        <ShieldCheck className="w-5 h-5" aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-medium text-slate-900 truncate">Récompense payée · {d.docName}</span>
+                        <span className="block text-sm text-slate-500">{d.date}</span>
+                      </span>
+                      <span className="font-mono font-semibold text-slate-700 shrink-0">−{fcfa(rewardFor(d).total)}</span>
+                    </li>
+                  ))}
+
+                {withdrawals.map(w => (
+                  <li key={w.id} className="flex items-center gap-3 p-4">
+                    <span className="w-10 h-10 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                      <ArrowRight className="w-5 h-5" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium text-slate-900 truncate">Retrait {methodName(w.method)}</span>
+                      <span className="block text-sm text-slate-500">{new Date(w.createdAt).toLocaleDateString('fr-FR')}</span>
+                    </span>
+                    <span className="font-mono font-semibold text-slate-700 shrink-0">−{fcfa(w.amount)}</span>
+                  </li>
+                ))}
+
+                {received === 0 && paidOut === 0 && withdrawals.length === 0 && (
+                  <li className="p-8 text-center text-slate-600">Aucun mouvement pour le moment.</li>
+                )}
+              </ul>
+            </section>
+          </>
+        )}
+
+        {/* ------------------------------------------------ Retrait */}
+        {view === 'withdraw' &&
+          (wDone ? (
+            <section className="p-6 bg-white border border-slate-200 rounded-3xl text-center">
+              <span className="mx-auto w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                <Check className="w-7 h-7" aria-hidden="true" />
+              </span>
+              <p className="mt-4 font-display text-3xl font-semibold text-slate-900">{fcfa(wDone.amount)}</p>
+              <p className="mt-2 text-slate-700">
+                Envoyés sur {methodName(wDone.method)}
+                <br />
+                <span className="font-mono">{wDone.phone}</span>
+              </p>
+              <Button
+                size="lg"
+                className="mt-6 w-full"
+                onClick={() => {
+                  setWDone(null);
+                  setActiveSection('space-wallet');
+                }}
+              >
+                Terminer
+              </Button>
+            </section>
+          ) : (
+            <section className="p-5 sm:p-6 bg-white border border-slate-200 rounded-3xl space-y-5">
+              <div className="p-4 bg-slate-50 rounded-2xl text-center">
+                <p className="text-sm text-slate-600">Disponible</p>
+                <p className="font-display text-3xl font-semibold text-slate-900">{fcfa(balance)}</p>
+              </div>
+
+              <Field id="withdraw-amount" label="Combien retirer ?" required error={wError.amount}>
+                <input
+                  id="withdraw-amount"
+                  inputMode="numeric"
+                  value={wAmount}
+                  onChange={e => {
+                    setWAmount(e.target.value.replace(/[^0-9]/g, ''));
+                    setWError({});
+                  }}
+                  placeholder={String(balance)}
+                  className={`${inputClass(!!wError.amount)} font-mono text-2xl h-16 text-center`}
+                />
+              </Field>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setWAmount(String(balance));
+                  setWError({});
+                }}
+                className="w-full min-h-11 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Tout retirer · {fcfa(balance)}
+              </button>
+
+              <fieldset>
+                <legend className="text-sm font-medium text-slate-800 mb-2">Envoyer sur</legend>
+                <div className="grid grid-cols-3 gap-2">
+                  {WITHDRAW_METHODS.map(m => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={wMethod === m.id}
+                      onClick={() => setWMethod(m.id)}
+                      className={`flex flex-col items-center gap-2 p-3 min-h-24 rounded-2xl border cursor-pointer transition-colors ${
+                        wMethod === m.id ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      <img src={m.logo} alt="" referrerPolicy="no-referrer" className="w-10 h-10 rounded-xl object-cover" />
+                      <span className="text-xs font-medium text-slate-700 text-center leading-tight">{m.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+
+              <Field id="withdraw-phone" label="Numéro à créditer" required error={wError.phone}>
+                <input
+                  id="withdraw-phone"
+                  inputMode="tel"
+                  value={wPhone}
+                  onChange={e => {
+                    setWPhone(e.target.value);
+                    setWError({});
+                  }}
+                  className={`${inputClass(!!wError.phone)} font-mono`}
+                />
+              </Field>
+
+              <Button variant="success" size="lg" className="w-full" onClick={submitWithdrawal} id="withdraw-submit">
+                Retirer
+                <ArrowRight className="w-5 h-5" aria-hidden="true" />
+              </Button>
+            </section>
+          ))}
+
+        {/* ------------------------------------------------ Paiements */}
+        {view === 'payments' && (
+          <section className="space-y-3">
+            <p className="p-4 bg-white border border-slate-200 rounded-2xl text-slate-700">
+              Total payé : <strong className="font-mono font-semibold text-slate-900">{fcfa(paidOut)}</strong>
+            </p>
+            <ul className="bg-white border border-slate-200 rounded-3xl divide-y divide-slate-100">
+              {asOwner
+                .filter(d => d.isPaid)
+                .map(d => (
+                  <li key={d.id} className="flex items-center gap-3 p-4">
+                    <span className="w-10 h-10 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                      <Coins className="w-5 h-5" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium text-slate-900 truncate">{d.docName}</span>
+                      <span className="block text-sm text-slate-500">{d.date}</span>
+                    </span>
+                    <span className="font-mono font-semibold text-slate-900 shrink-0">−{fcfa(rewardFor(d).total)}</span>
+                  </li>
+                ))}
+              {asOwner.filter(d => d.isPaid).length === 0 && (
+                <li className="p-8 text-center text-slate-600">Vous n'avez encore rien payé.</li>
+              )}
+            </ul>
+          </section>
+        )}
+
+        {/* ------------------------------------------------ Payer */}
+        {view === 'pay' &&
+          (payingDemande ? (
+            payDone ? (
+              <section className="p-6 bg-white border border-slate-200 rounded-3xl text-center space-y-4">
+                <span className="mx-auto w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                  <Check className="w-7 h-7" aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="font-display text-2xl font-semibold text-slate-900">Récompense consignée</p>
+                  <p className="mt-2 text-slate-700">
+                    L'argent est bloqué chez KLATA. La personne va déposer la pièce au commissariat et vous recevrez le
+                    rendez-vous.
+                  </p>
+                </div>
+                <Button
+                  size="lg"
+                  className="w-full"
+                  onClick={() => {
+                    setPayDone(false);
+                    setActiveSection('space');
+                  }}
+                >
+                  Retour à mon espace
+                </Button>
+              </section>
+            ) : (
+              <section className="p-5 sm:p-6 bg-white border border-slate-200 rounded-3xl space-y-5">
+                <div className="p-4 bg-slate-50 rounded-2xl text-center">
+                  <p className="text-sm text-slate-600">{payingDemande.docName}</p>
+                  <p className="font-display text-4xl font-semibold text-slate-900">{fcfa(rewardFor(payingDemande).total)}</p>
+                </div>
+
+                <fieldset>
+                  <legend className="text-sm font-medium text-slate-800 mb-2">Payer avec</legend>
+                  <div className="grid grid-cols-3 gap-2">
+                    {WITHDRAW_METHODS.map(m => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={payMethod === m.id}
+                        onClick={() => setPayMethod(m.id)}
+                        className={`flex flex-col items-center gap-2 p-3 min-h-24 rounded-2xl border cursor-pointer transition-colors ${
+                          payMethod === m.id ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        <img src={m.logo} alt="" referrerPolicy="no-referrer" className="w-10 h-10 rounded-xl object-cover" />
+                        <span className="text-xs font-medium text-slate-700 text-center leading-tight">{m.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+
+                <Field id="pay-phone" label="Numéro à débiter" required error={payError}>
+                  <input
+                    id="pay-phone"
+                    inputMode="tel"
+                    value={payPhone}
+                    onChange={e => {
+                      setPayPhone(e.target.value);
+                      setPayError('');
+                    }}
+                    className={`${inputClass(!!payError)} font-mono`}
+                  />
+                </Field>
+
+                <Button variant="success" size="lg" className="w-full" disabled={isPaying} onClick={submitPayment} id="pay-submit">
+                  {isPaying ? (
+                    <>
+                      <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" aria-hidden="true" />
+                      Paiement…
+                    </>
+                  ) : (
+                    <>
+                      <Coins className="w-5 h-5" aria-hidden="true" />
+                      Payer {fcfa(rewardFor(payingDemande).total)}
+                    </>
+                  )}
+                </Button>
+              </section>
+            )
+          ) : (
+            <p className="p-8 text-center text-slate-600 bg-white border border-slate-200 rounded-3xl">
+              Aucun dossier à payer.
+            </p>
+          ))}
+      </div>
+
+      {/* Rendez-vous de dépôt */}
+      <AnimatePresence>
+        {planFor && (
+          <div
+            className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
+            onClick={() => setPlanFor(null)}
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="plan-title"
+              initial={{ opacity: 0, y: 32 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 32 }}
+              onClick={e => e.stopPropagation()}
+              className="w-full sm:max-w-md max-h-[92vh] flex flex-col bg-white rounded-t-3xl sm:rounded-3xl overflow-hidden"
+            >
+              <div className="flex items-start justify-between gap-4 p-5 border-b border-slate-200">
+                <h2 id="plan-title" className="text-xl font-semibold text-slate-900">
+                  Quand irez-vous déposer ?
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setPlanFor(null)}
+                  className="p-2 -mr-2 text-slate-500 hover:text-slate-900 cursor-pointer"
+                  aria-label="Fermer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-6">
+                <div>
+                  <p className="text-sm font-medium text-slate-800">Quel commissariat ?</p>
+                  <ul className="mt-2 space-y-2">
+                    {STATION_OPTIONS.slice(0, 4).map(c => {
+                      const active = planStation?.id === c.id;
+                      return (
+                        <li key={c.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPlanStation(c);
+                              setPlanError('');
+                            }}
+                            className={`w-full flex items-center gap-3 p-4 min-h-16 rounded-2xl border text-left cursor-pointer transition-colors ${
+                              active ? 'border-indigo-600 bg-indigo-50' : 'border-slate-200 hover:border-indigo-300'
+                            }`}
+                          >
+                            <Landmark className={`w-5 h-5 shrink-0 ${active ? 'text-indigo-600' : 'text-slate-500'}`} aria-hidden="true" />
+                            <span className="min-w-0">
+                              <span className="block font-medium text-slate-900 truncate">{c.name}</span>
+                              <span className="block text-sm text-slate-500 truncate">{c.address}</span>
+                            </span>
+                            {active && <Check className="w-5 h-5 ml-auto text-indigo-600 shrink-0" aria-hidden="true" />}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+
+                <div>
+                  <p className="text-sm font-medium text-slate-800">Quel jour ?</p>
+                  <div className="mt-2 grid grid-cols-3 gap-2">
+                    {depositDays().map(day => {
+                      const active = planDate === day.date;
+                      return (
+                        <button
+                          key={day.date}
+                          type="button"
+                          onClick={() => {
+                            setPlanDate(day.date);
+                            setPlanError('');
+                          }}
+                          className={`p-3 min-h-20 rounded-2xl border text-center cursor-pointer transition-colors ${
+                            active ? 'border-indigo-600 bg-indigo-50' : 'border-slate-200 hover:border-indigo-300'
+                          }`}
+                        >
+                          <span className="block font-semibold text-slate-900">{day.label}</span>
+                          <span className="block text-xs text-slate-500">{day.detail}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="text-sm font-medium text-slate-800">À quelle heure ?</p>
+                  <div className="mt-2 grid grid-cols-3 gap-2">
+                    {DEPOSIT_TIMES.map(time => {
+                      const active = planTime === time;
+                      return (
+                        <button
+                          key={time}
+                          type="button"
+                          onClick={() => {
+                            setPlanTime(time);
+                            setPlanError('');
+                          }}
+                          className={`min-h-12 rounded-xl border font-mono text-base cursor-pointer transition-colors ${
+                            active
+                              ? 'border-indigo-600 bg-indigo-50 text-indigo-800 font-semibold'
+                              : 'border-slate-200 text-slate-700 hover:border-indigo-300'
+                          }`}
+                        >
+                          {time}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {planFor.depositDeadlineDay && (
+                  <p className="text-sm text-slate-600">
+                    Le propriétaire sera prévenu. La pièce doit être déposée avant {planFor.depositDeadlineDay}.
+                  </p>
+                )}
+
+                {planError && (
+                  <p className="text-sm text-rose-700" role="alert">
+                    {planError}
+                  </p>
+                )}
+              </div>
+
+              <div className="p-4 border-t border-slate-200 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                <Button size="lg" className="w-full" onClick={confirmPlan} id="plan-confirm-btn">
+                  <Check className="w-5 h-5" aria-hidden="true" />
+                  Confirmer le rendez-vous
+                </Button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Photo en grand */}
+      <AnimatePresence>
+        {zoomPhoto && (
+          <div className="fixed inset-0 z-50 bg-slate-900/90 flex items-center justify-center p-4" onClick={() => setZoomPhoto(null)}>
+            <motion.img
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0 }}
+              src={zoomPhoto}
+              alt="Pièce"
+              className="max-h-[85vh] max-w-full rounded-2xl"
+            />
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Avis */}
+      <AnimatePresence>
+        {reviewFor && (
+          <div
+            className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
+            onClick={() => setReviewFor(null)}
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              initial={{ opacity: 0, y: 32 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 32 }}
+              onClick={e => e.stopPropagation()}
+              className="w-full sm:max-w-md max-h-[92vh] overflow-y-auto bg-white rounded-t-3xl sm:rounded-3xl p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+            >
+              <div className="flex items-start justify-between gap-4">
+                <h2 className="text-xl font-semibold text-slate-900">Votre avis</h2>
+                <button
+                  type="button"
+                  onClick={() => setReviewFor(null)}
+                  className="p-2 -mr-2 text-slate-500 hover:text-slate-900 cursor-pointer"
+                  aria-label="Fermer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="mt-4">
+                <TestimonialForm
+                  demande={reviewFor}
+                  role={positionIn(reviewFor, currentUser) === 'PROPRIETAIRE' ? 'PROPRIÉTAIRE' : 'INVENTEUR'}
+                  onAddTestimonial={t => {
+                    onAddTestimonial(t);
+                    setReviewFor(null);
+                  }}
+                  setDemandes={setDemandes}
+                  fullName={currentUser.fullName}
+                />
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

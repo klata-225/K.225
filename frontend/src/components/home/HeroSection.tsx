@@ -1,11 +1,12 @@
 import React from 'react';
 import { Check, ArrowRight } from 'lucide-react';
-import { Role, DeclarationPerte, DeclarationDecouverte } from '../../types';
+import { DeclarationPerte, DeclarationDecouverte } from '../../types';
 import HeroSearch from './HeroSearch';
 import EscrowFlowCard from './EscrowFlowCard';
 
 interface HeroSectionProps {
-  onTriggerAuth: (role: Role) => void;
+  onTriggerAuth: (mode?: 'login' | 'register') => void;
+  isLoggedIn?: boolean;
   setActiveSection: (section: string) => void;
   lossDeclarations: DeclarationPerte[];
   foundDeclarations: DeclarationDecouverte[];
@@ -18,7 +19,7 @@ const PROMISES = [
   "Récompense bloquée jusqu'à la remise",
 ];
 
-export default function HeroSection({ onTriggerAuth, setActiveSection, lossDeclarations, foundDeclarations, onDirectClaim }: HeroSectionProps) {
+export default function HeroSection({ onTriggerAuth, setActiveSection, lossDeclarations, foundDeclarations, onDirectClaim, isLoggedIn }: HeroSectionProps) {
   return (
     <section className="relative overflow-hidden bg-gradient-to-b from-indigo-50/60 via-white to-white" id="hero-banner">
       <div
@@ -49,6 +50,7 @@ export default function HeroSection({ onTriggerAuth, setActiveSection, lossDecla
             </p>
 
             <HeroSearch
+            isLoggedIn={isLoggedIn}
               lossDeclarations={lossDeclarations}
               foundDeclarations={foundDeclarations}
               setActiveSection={setActiveSection}

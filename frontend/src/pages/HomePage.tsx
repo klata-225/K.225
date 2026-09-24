@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Search } from 'lucide-react';
-import { Role, DeclarationPerte, DeclarationDecouverte, Testimonial } from '../types';
+import { DeclarationPerte, DeclarationDecouverte, Testimonial } from '../types';
 import HeroSection from '../components/home/HeroSection';
 import TrustStrip from '../components/home/TrustStrip';
 import WhyCommissariat from '../components/home/WhyCommissariat';
@@ -12,7 +12,9 @@ import PricingGrid from '../components/PricingGrid';
 import FAQ from '../components/FAQ';
 
 interface HomePageProps {
-  onTriggerAuth: (role: Role) => void;
+  onTriggerAuth: (mode?: 'login' | 'register') => void;
+  /** Une personne connectée n'a pas besoin de s'inscrire pour réclamer */
+  isLoggedIn?: boolean;
   setActiveSection: (section: string) => void;
   lossDeclarations: DeclarationPerte[];
   foundDeclarations: DeclarationDecouverte[];
@@ -30,6 +32,7 @@ const focusHeroSearch = () => {
 
 export default function HomePage({
   onTriggerAuth,
+  isLoggedIn,
   setActiveSection,
   lossDeclarations,
   foundDeclarations,
@@ -51,6 +54,7 @@ export default function HomePage({
   return (
     <div id="view-home">
       <HeroSection
+        isLoggedIn={isLoggedIn}
         onTriggerAuth={onTriggerAuth}
         setActiveSection={setActiveSection}
         lossDeclarations={lossDeclarations}

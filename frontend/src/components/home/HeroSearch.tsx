@@ -16,6 +16,8 @@ interface SearchResult {
 }
 
 interface HeroSearchProps {
+  /** Sans compte, réclamer une pièce commence par l'inscription */
+  isLoggedIn?: boolean;
   lossDeclarations: DeclarationPerte[];
   foundDeclarations: DeclarationDecouverte[];
   setActiveSection: (section: string) => void;
@@ -71,7 +73,7 @@ function findMatches(query: string, lossDeclarations: DeclarationPerte[], foundD
   return results;
 }
 
-export default function HeroSearch({ lossDeclarations, foundDeclarations, setActiveSection, onDirectClaim }: HeroSearchProps) {
+export default function HeroSearch({ lossDeclarations, foundDeclarations, setActiveSection, onDirectClaim, isLoggedIn }: HeroSearchProps) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[] | null>(null);
   const [isSearching, setIsSearching] = useState(false);
@@ -92,6 +94,8 @@ export default function HeroSearch({ lossDeclarations, foundDeclarations, setAct
       setIsSearching(false);
     }, 600);
   };
+
+  const found = results ? results.filter(r => r.type === 'decouverte').length : 0;
 
   const claim = (res: SearchResult) => {
     if (res.id && onDirectClaim) {
@@ -173,7 +177,13 @@ export default function HeroSearch({ lossDeclarations, foundDeclarations, setAct
             >
               <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
                 <p className="text-sm font-semibold text-slate-900">
-                  {results.length > 0 ? `${results.length} résultat${results.length > 1 ? 's' : ''}` : 'Aucun résultat'}
+                  {found > 0
+                    ? found > 1
+                      ? `${found} personnes déclarent avoir trouvé une pièce à ce nom`
+                      : 'Une personne déclare avoir trouvé une pièce à ce nom'
+                    : results.length > 0
+                      ? `${results.length} résultat${results.length > 1 ? 's' : ''}`
+                      : 'Aucun résultat'}
                 </p>
                 <button
                   type="button"
@@ -214,7 +224,7 @@ export default function HeroSearch({ lossDeclarations, foundDeclarations, setAct
 
                       {res.type === 'decouverte' ? (
                         <Button variant="success" onClick={() => claim(res)} className="w-full xs:w-auto">
-                          C'est ma pièce, la réclamer
+                          {isLoggedIn ? "C'est ma pièce, la réclamer" : "C'est ma pièce, m'inscrire pour la récupérer"}
                           <ArrowRight className="w-4 h-4" aria-hidden="true" />
                         </Button>
                       ) : (

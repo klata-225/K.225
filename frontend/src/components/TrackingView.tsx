@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { Search, ShieldCheck, MapPin, Calendar, Compass, ArrowRight, UserCheck, AlertCircle, FileText, Sparkles, RefreshCw } from 'lucide-react';
-import { DeclarationDecouverte, DeclarationPerte, Role, User } from '../types';
+import { DeclarationDecouverte, DeclarationPerte, User } from '../types';
 import { DOCUMENT_CONFIGS } from '../data';
 
 interface TrackingViewProps {
-  onTriggerAuth: (role: Role) => void;
+  onTriggerAuth: (mode?: 'login' | 'register') => void;
   setActiveSection: (section: string) => void;
   lossDeclarations: DeclarationPerte[];
   foundDeclarations: DeclarationDecouverte[];
@@ -305,10 +305,10 @@ export default function TrackingView({
               Connectez-vous à votre espace sécurisé en saisissant votre numéro de téléphone afin de vérifier l'état d'avancement, consulter les correspondances d'inventeurs ou procéder à l'arbitrage.
             </p>
 
-            {currentUser?.role === 'PERDANT' ? (
+            {currentUser ? (
               <button
                 type="button"
-                onClick={() => setActiveSection('loser-dashboard')}
+                onClick={() => setActiveSection('space')}
                 className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black uppercase rounded-2xl transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm"
               >
                 <UserCheck className="w-4 h-4" />
@@ -317,7 +317,7 @@ export default function TrackingView({
             ) : (
               <button
                 type="button"
-                onClick={() => onTriggerAuth('PERDANT')}
+                onClick={() => onTriggerAuth('login')}
                 className="w-full py-3 bg-slate-900 hover:bg-slate-950 text-white text-xs font-black uppercase rounded-2xl transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm"
               >
                 S'identifier par SMS

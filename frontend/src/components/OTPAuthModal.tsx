@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, ArrowRight, X, Check, Sparkles, AlertCircle, Smartphone, ShieldCheck, Gift } from 'lucide-react';
-import { User, Role } from '../types';
+import { User } from '../types';
 import { POPULAR_CITIES } from '../data';
 import Button from './ui/Button';
 import { LogoMark } from './ui/Logo';
@@ -11,8 +11,8 @@ interface OTPAuthModalProps {
   isOpen: boolean;
   onClose: () => void;
   onLoginSuccess: (user: User) => void;
-  /** Rôle pré-choisi, ou null quand l'utilisateur n'a pas encore choisi */
-  defaultRole: Role | null;
+  /** Comptes déjà ouverts : un numéro ne peut pas en avoir deux */
+  accounts: User[];
   /** Ouverture directe sur la connexion ou sur l'inscription */
   defaultMode?: Mode;
 }
@@ -26,31 +26,22 @@ const REGISTER_STEPS = [
   { label: 'Vérification', title: 'Votre pièce d’identité', hint: 'Elle reste privée, jamais publiée.' },
 ];
 
-const ROLE_PITCH: Record<string, { badge: string; lines: { icon: React.ElementType; text: string }[] }> = {
-  INVENTEUR: {
-    badge: 'Espace inventeur',
-    lines: [
-      { icon: Gift, text: 'Recevez la récompense par Mobile Money.' },
-      { icon: ShieldCheck, text: 'Aucune rencontre : tout passe par le commissariat.' },
-    ],
-  },
-  NEUTRE: {
-    badge: 'Votre espace KLATA',
-    lines: [
-      { icon: Smartphone, text: 'Suivez vos pièces, perdues comme trouvées.' },
-      { icon: ShieldCheck, text: 'Tout passe par un commissariat partenaire.' },
-    ],
-  },
-  PERDANT: {
-    badge: 'Espace propriétaire',
-    lines: [
-      { icon: Smartphone, text: 'Suivez vos pièces déclarées en temps réel.' },
-      { icon: ShieldCheck, text: 'Votre récompense reste bloquée jusqu’à la remise.' },
-    ],
-  },
+const PITCH = {
+  badge: 'Votre espace KLATA',
+  lines: [
+    { icon: Smartphone, text: 'Un seul compte pour vos pièces perdues et trouvées.' },
+    { icon: ShieldCheck, text: 'Tout passe par un commissariat partenaire.' },
+  ],
 };
 
-export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultRole, defaultMode = 'login' }: OTPAuthModalProps) {
+/** Deux numéros désignent la même ligne, quelle que soit leur écriture. */
+const samePhone = (a: string, b: string) => {
+  const digits = (value: string) => value.replace(/\D/g, '').slice(-8);
+  const left = digits(a);
+  return left.length >= 8 && left === digits(b);
+};
+
+export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, accounts, defaultMode = 'login' }: OTPAuthModalProps) {
   const [mode, setMode] = useState<Mode>(defaultMode);
   const [step, setStep] = useState(0); // étapes d'inscription
   const [onOtp, setOnOtp] = useState(false);
@@ -70,7 +61,7 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultR
   const [notice, setNotice] = useState('');
 
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const pitch = (defaultRole && ROLE_PITCH[defaultRole]) ?? ROLE_PITCH.NEUTRE;
+  const pitch = PITCH;
 
   useEffect(() => {
     if (!onOtp || timer <= 0) return;
@@ -137,6 +128,8 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultR
     }
     if (step === 1) {
       if (phoneNumber.replace(/\D/g, '').length < 8) e.phone = 'Numéro incomplet.';
+      else if (accounts.some(a => samePhone(a.phone, phoneNumber)))
+        e.phone = 'Ce numéro a déjà un compte KLATA. Connectez-vous.';
       if (!address.trim()) e.address = 'Indiquez votre quartier ou adresse.';
     }
     if (step === 2) {
@@ -197,11 +190,19 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultR
     setTimeout(() => {
       setIsSubmitting(false);
       if (code === '123456' || code === '000000' || code.startsWith('123')) {
-        const fullName = mode === 'register' ? `${firstName.trim()} ${lastName.trim()}` : 'Yao Kouassi Stéphane';
+        // À la connexion, on retrouve le compte attaché à ce numéro
+        const existant = accounts.find(a => samePhone(a.phone, phoneNumber));
+        if (mode === 'login' && existant) {
+          onLoginSuccess(existant);
+          onClose();
+          return;
+        }
+
+        const fullName =
+          mode === 'register' ? `${firstName.trim()} ${lastName.trim()}` : existant?.fullName || 'Nouveau membre';
         onLoginSuccess({
           id: `user-${Date.now()}`,
           phone: phoneNumber,
-          role: defaultRole ?? 'PERDANT',
           fullName,
           city,
           isVerified: true,
@@ -518,7 +519,6 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultR
                     loginAsDemo({
                       id: 'user-inventeur-demo',
                       phone: '+225 01 02 03 04 05',
-                      role: 'INVENTEUR',
                       fullName: 'Amadou Diallo',
                       city: 'Abidjan',
                       isVerified: true,
@@ -529,7 +529,7 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultR
                 >
                   <span>
                     <span className="block text-sm font-semibold text-slate-900">Amadou Diallo</span>
-                    <span className="block text-xs text-slate-500">Inventeur</span>
+                    <span className="block text-xs text-slate-500">A trouvé une pièce</span>
                   </span>
                   <ArrowRight className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
                 </button>
@@ -541,7 +541,6 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultR
                     loginAsDemo({
                       id: 'user-perdant-demo',
                       phone: '+225 07 45 21 11 89',
-                      role: 'PERDANT',
                       fullName: 'Koffi Konan Jean-Pierre',
                       city: 'Abidjan',
                       isVerified: true,
@@ -552,7 +551,7 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultR
                 >
                   <span>
                     <span className="block text-sm font-semibold text-slate-900">Koffi Konan Jean-Pierre</span>
-                    <span className="block text-xs text-slate-500">Propriétaire</span>
+                    <span className="block text-xs text-slate-500">A perdu des pièces</span>
                   </span>
                   <ArrowRight className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
                 </button>
