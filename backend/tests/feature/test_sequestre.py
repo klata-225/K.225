@@ -17,14 +17,17 @@ class SequestreTestCase(BaseTestCase):
     def setUp(self):
         self.perdant = creer_compte('PERDANT')
         self.inventeur = creer_compte('INVENTEUR')
-        with self.executer_on_commit():
-            creer_decouverte(self.inventeur)
-        with self.executer_on_commit():
-            creer_perte(self.perdant)
-        self.transaction = Transaction.objects.get()
+        decouverte = creer_decouverte(self.inventeur)
+        perte = creer_perte(self.perdant)
         self.client_perdant = self.client_pour(self.perdant)
         self.client_inventeur = self.client_pour(self.inventeur)
-        self.url = f'/api/transaction/transactions/{self.transaction.pk}/'
+        # Circuit : réclamation par le propriétaire, accès accordé par l'inventeur
+        dossier = self.client_perdant.post('/api/transaction/transactions/reclamer/', {
+            'decouverte': decouverte.pk, 'declaration_perte': perte.pk,
+        }, format='json').json()
+        self.url = f"/api/transaction/transactions/{dossier['id']}/"
+        self.assertEqual(self.client_inventeur.post(f'{self.url}accorder_acces/').status_code, 200)
+        self.transaction = Transaction.objects.get()
 
     def webhook(self, statut='SUCCESS', montant='5000.00', jeton=JETON, reference=None):
         self.transaction.refresh_from_db()
@@ -54,10 +57,13 @@ class SequestreTestCase(BaseTestCase):
         self.assertEqual(self.client_inventeur.get(self.url).json()['role'], 'inventeur')
         self.assertEqual(self.client_pour(creer_compte()).get(self.url).status_code, 404)
 
-    def test_pas_de_donnees_sensibles_partagees(self):
+    def test_pieces_d_identite_jamais_partagees(self):
+        # Nom, naissance et circonstances servent à vérifier la pièce ; les
+        # photos de pièce d'identité du demandeur ne sont jamais transmises.
         detail = self.client_inventeur.get(self.url).json()['declaration_perte_detail']
-        self.assertNotIn('date_naissance', detail)
+        self.assertIn('date_naissance', detail)
         self.assertNotIn('piece_identite_recto', detail)
+        self.assertNotIn('piece_identite_verso', detail)
 
     # --- Paiement --------------------------------------------------------------
 

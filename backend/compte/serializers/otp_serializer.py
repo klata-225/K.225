@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from compte.models.compte import normaliser_telephone, valider_telephone_ci
+from base.utils import normaliser_telephone, valider_telephone_ci
 
 
 class TelephoneField(serializers.CharField):
@@ -20,8 +20,10 @@ class EnvoiOTPSerializer(serializers.Serializer):
     Déclenche l'envoi du SMS OTP.
     """
     telephone = TelephoneField()
+    # Facultatif : le rôle appartient au dossier, pas au compte
     type_compte = serializers.ChoiceField(
-        choices=['INVENTEUR', 'PERDANT']
+        choices=['INVENTEUR', 'PERDANT'],
+        required=False,
     )
 
 

@@ -41,6 +41,10 @@ class OTPTestCase(BaseTestCase):
     def test_code_expose_uniquement_si_configure(self):
         self.assertIn('otp', self.envoyer().json())
 
+    def test_type_de_compte_facultatif(self):
+        reponse = self.client.post(URL_ENVOYER, {'telephone': TEL}, format='json')
+        self.assertEqual(reponse.status_code, 200)
+
     def test_numero_invalide(self):
         self.assertEqual(self.envoyer('0700000001').status_code, 400)
         self.assertEqual(self.envoyer('+22507000').status_code, 400)

@@ -4,10 +4,12 @@ Règles métier du séquestre et des frais d'annonce.
 Toutes les opérations verrouillent la ligne concernée (select_for_update)
 à l'intérieur d'une transaction de base de données.
 """
+from django.conf import settings
 from django.db import transaction as db_transaction
 from django.utils import timezone
 
 from base.utils import generer_code_numerique
+from document.matching import calculer_score
 from document.models.perdu import DeclarationPerte
 from document.models.trouver import DeclarationDecouverte
 from notification.services import notifier
@@ -19,6 +21,125 @@ TENTATIVES_CODE_MAX = 5
 
 class ErreurMetier(Exception):
     """Opération refusée pour une raison métier (renvoyée en 400)."""
+
+
+# --- Demande d'accès -------------------------------------------------------------
+
+def reclamer(demandeur, decouverte, perte=None, infos=None):
+    """
+    « C'est ma pièce » : ouvre un dossier en attente de l'accord de la personne
+    qui a trouvé la pièce. Les informations du demandeur viennent de sa
+    déclaration de perte ; à défaut, `infos` sert à en créer une.
+    """
+    with db_transaction.atomic():
+        decouverte = DeclarationDecouverte.objects.select_for_update().get(pk=decouverte.pk)
+        if not decouverte.active or decouverte.statut != 'en_attente':
+            raise ErreurMetier("Cette pièce n'est plus disponible.")
+        if decouverte.inventeur_id == demandeur.pk:
+            raise ErreurMetier("Vous ne pouvez pas réclamer une pièce que vous avez trouvée.")
+        if Transaction.objects.filter(
+            perdant=demandeur, declaration_decouverte=decouverte, active=True,
+            statut_acces__in=('demande', 'accorde'),
+        ).exists():
+            raise ErreurMetier("Vous avez déjà réclamé cette pièce.")
+        en_attente = Transaction.objects.filter(perdant=demandeur, statut_acces='demande', active=True).count()
+        if en_attente >= settings.RECLAMATIONS_EN_ATTENTE_MAX:
+            raise ErreurMetier("Trop de demandes en attente. Patientez les réponses avant d'en envoyer d'autres.")
+
+        if perte is not None:
+            if (perte.perdant_id != demandeur.pk or not perte.active
+                    or perte.statut != 'en_recherche' or perte.type_document_id != decouverte.type_document_id):
+                raise ErreurMetier("Cette déclaration de perte ne peut pas être utilisée pour cette pièce.")
+        elif infos:
+            perte = DeclarationPerte.objects.create(
+                perdant=demandeur,
+                telephone_contact=demandeur.telephone,
+                type_document=decouverte.type_document,
+                **infos,
+            )
+        else:
+            raise ErreurMetier("Décrivez votre perte pour que la personne puisse vérifier que la pièce est à vous.")
+
+        type_doc = decouverte.type_document
+        dossier = Transaction.objects.create(
+            perdant=demandeur,
+            inventeur=decouverte.inventeur,
+            declaration_perte=perte,
+            declaration_decouverte=decouverte,
+            montant_recompense=type_doc.montant_recompense,
+            commission_klata=type_doc.commission_klata,
+            montant_inventeur=type_doc.montant_inventeur,
+            score_correspondance=calculer_score(
+                perte.numero_normalise, perte.nom_normalise,
+                decouverte.numero_normalise, decouverte.nom_normalise,
+            ),
+            statut_acces='demande',
+        )
+        notifier(decouverte.inventeur, 'ACCES', "Quelqu'un réclame votre pièce",
+                 f"{perte.nom_proprietaire} pense que la pièce ({type_doc}) que vous avez trouvée est la sienne. "
+                 f"Comparez ses informations et ouvrez-lui l'accès si elles correspondent.")
+    return dossier
+
+
+def repondre_acces(dossier_id, inventeur, accorder):
+    """
+    L'inventeur accorde ou refuse l'accès. Accorder réserve la pièce :
+    les autres demandes sur cette même pièce sont refusées.
+    """
+    with db_transaction.atomic():
+        dossier = Transaction.objects.select_for_update().get(pk=dossier_id)
+        if dossier.inventeur_id != inventeur.pk:
+            raise ErreurMetier("Seule la personne qui a trouvé la pièce peut répondre.")
+        if dossier.statut_acces != 'demande' or not dossier.active:
+            raise ErreurMetier("Cette demande a déjà reçu une réponse.")
+
+        maintenant = timezone.now()
+        if not accorder:
+            dossier.statut_acces = 'refuse'
+            dossier.date_reponse_acces = maintenant
+            dossier.save(update_fields=['statut_acces', 'date_reponse_acces', 'updated_at'])
+            notifier(dossier.perdant, 'ACCES', "Demande refusée",
+                     "La personne qui détient la pièce indique qu'elle ne vous appartient pas. "
+                     "Votre déclaration de perte reste active.")
+            return dossier
+
+        reservee = DeclarationDecouverte.objects.filter(
+            pk=dossier.declaration_decouverte_id, statut='en_attente', active=True
+        ).update(statut='matche')
+        if not reservee:
+            raise ErreurMetier("Cette pièce a déjà été attribuée.")
+
+        dossier.statut_acces = 'accorde'
+        dossier.date_reponse_acces = maintenant
+        dossier.save(update_fields=['statut_acces', 'date_reponse_acces', 'updated_at'])
+        if dossier.declaration_perte_id:
+            DeclarationPerte.objects.filter(pk=dossier.declaration_perte_id).update(statut='match_trouve')
+        notifier(dossier.perdant, 'ACCES', "Accès accordé",
+                 f"Vous pouvez voir la pièce et payer la récompense de {dossier.montant_recompense} FCFA "
+                 f"pour organiser sa restitution.")
+
+        autres = Transaction.objects.select_for_update().filter(
+            declaration_decouverte_id=dossier.declaration_decouverte_id, statut_acces='demande', active=True,
+        ).exclude(pk=dossier.pk)
+        for autre in autres:
+            autre.statut_acces = 'refuse'
+            autre.date_reponse_acces = maintenant
+            autre.save(update_fields=['statut_acces', 'date_reponse_acces', 'updated_at'])
+            notifier(autre.perdant, 'ACCES', "Demande refusée",
+                     "Cette pièce a été attribuée à une autre personne. Votre déclaration de perte reste active.")
+    return dossier
+
+
+def annuler_demande(dossier_id, demandeur):
+    with db_transaction.atomic():
+        dossier = Transaction.objects.select_for_update().get(pk=dossier_id)
+        if dossier.perdant_id != demandeur.pk:
+            raise ErreurMetier("Seule la personne qui a fait la demande peut l'annuler.")
+        if dossier.statut_acces != 'demande' or not dossier.active:
+            raise ErreurMetier("Seule une demande en attente de réponse peut être annulée.")
+        dossier.active = False
+        dossier.save(update_fields=['active', 'updated_at'])
+    return dossier
 
 
 # --- Webhook -----------------------------------------------------------------
@@ -90,6 +211,8 @@ def _traiter_paiement_sequestre(sequestre, succes, montant):
 def preparer_paiement_sequestre(sequestre, reference, lien):
     with db_transaction.atomic():
         sequestre = Transaction.objects.select_for_update().get(pk=sequestre.pk)
+        if sequestre.statut_acces != 'accorde':
+            raise ErreurMetier("La personne qui a trouvé la pièce doit d'abord vous ouvrir l'accès.")
         if sequestre.statut not in ('en_attente', 'echoue'):
             raise ErreurMetier("Cette transaction a déjà été payée.")
         sequestre.statut = 'en_attente'

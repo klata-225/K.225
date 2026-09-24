@@ -32,13 +32,14 @@ class TransactionAdmin(admin.ModelAdmin):
         'montant_recompense',
         'commission_klata',
         'montant_inventeur',
+        'statut_acces',
         'statut',
         'confirme_par_inventeur',
         'confirme_par_perdant',
         'date_liberation',
         'created_at'
     ]
-    list_filter = ['statut', 'confirme_par_inventeur', 'confirme_par_perdant']
+    list_filter = ['statut_acces', 'statut', 'confirme_par_inventeur', 'confirme_par_perdant']
     search_fields = [
         'perdant__telephone',
         'inventeur__telephone',
@@ -47,7 +48,7 @@ class TransactionAdmin(admin.ModelAdmin):
     readonly_fields = [
         'perdant', 'inventeur', 'declaration_perte', 'declaration_decouverte',
         'montant_recompense', 'commission_klata', 'montant_inventeur', 'score_correspondance',
-        'statut', 'reference_genius', 'lien_paiement', 'date_paiement', 'code_restitution',
+        'statut_acces', 'date_reponse_acces', 'statut', 'reference_genius', 'lien_paiement', 'date_paiement', 'code_restitution',
         'tentatives_code', 'confirme_par_inventeur', 'confirme_par_perdant',
         'date_liberation', 'created_at', 'updated_at',
     ]

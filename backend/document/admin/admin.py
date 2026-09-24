@@ -23,9 +23,9 @@ class DeclarationDecouverteAdmin(admin.ModelAdmin):
 
 @admin.register(DeclarationPerte)
 class DeclarationPerteAdmin(admin.ModelAdmin):
-    list_display = ['type_document', 'nom_proprietaire', 'perdant',
+    list_display = ['type_document', 'nom_proprietaire', 'perdant', 'telephone_contact',
                     'lieu_perte', 'date_perte', 'statut', 'active']
     list_filter = ['statut', 'type_document', 'active']
-    search_fields = ['nom_proprietaire', 'numero_document', 'lieu_perte', 'perdant__telephone']
+    search_fields = ['nom_proprietaire', 'numero_document', 'lieu_perte', 'perdant__telephone', 'telephone_contact']
     readonly_fields = ['numero_normalise', 'nom_normalise', 'created_at', 'updated_at']
     raw_id_fields = ['perdant']

@@ -190,6 +190,7 @@ REST_FRAMEWORK = {
         'user': os.environ.get('THROTTLE_USER', '120/minute'),
         'otp_burst': os.environ.get('THROTTLE_OTP', '5/minute'),
         'recherche': os.environ.get('THROTTLE_RECHERCHE', '10/minute'),
+        'declaration_anonyme': os.environ.get('THROTTLE_DECLARATION_ANONYME', '5/hour'),
         'webhook': os.environ.get('THROTTLE_WEBHOOK', '120/minute'),
     },
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
@@ -243,6 +244,8 @@ AFRICASTALKING_SENDER_ID = os.environ.get('AFRICASTALKING_SENDER_ID', '')
 GENIUS_PAY_MODE = os.environ.get('GENIUS_PAY_MODE', 'simulation').strip().lower()
 GENIUS_PAY_WEBHOOK_TOKEN = os.environ.get('GENIUS_PAY_WEBHOOK_TOKEN', '')
 FRAIS_DECLARATION_FCFA = int(os.environ.get('FRAIS_DECLARATION_FCFA', '100'))
+# Demandes d'accès sans réponse qu'une personne peut avoir en même temps
+RECLAMATIONS_EN_ATTENTE_MAX = int(os.environ.get('RECLAMATIONS_EN_ATTENTE_MAX', '5'))
 
 
 # Sécurité en production

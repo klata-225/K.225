@@ -74,6 +74,61 @@ class DeclarationPerteTestCase(BaseTestCase):
         self.assertEqual(perte.statut, 'en_recherche')
 
 
+class DeclarationSansCompteTestCase(BaseTestCase):
+
+    def donnees(self, **champs):
+        valeurs = {
+            'type_document': 'cni',
+            'nom_proprietaire': 'Kouassi Aya Marie',
+            'date_perte': '2026-09-01',
+            'lieu_perte': 'Plateau',
+            'telephone_contact': '+225 07 12 34 56 78',
+        }
+        valeurs.update(champs)
+        return valeurs
+
+    def test_declaration_sans_compte(self):
+        reponse = APIClient().post(URL_PERTES, self.donnees(), format='json')
+        self.assertEqual(reponse.status_code, 201, reponse.content)
+        perte = DeclarationPerte.objects.get()
+        self.assertIsNone(perte.perdant)
+        self.assertEqual(perte.telephone_contact, '+2250712345678')
+
+    def test_numero_obligatoire_sans_compte(self):
+        reponse = APIClient().post(URL_PERTES, self.donnees(telephone_contact=''), format='json')
+        self.assertEqual(reponse.status_code, 400)
+        self.assertIn('telephone_contact', reponse.json())
+
+    def test_numero_invalide(self):
+        reponse = APIClient().post(URL_PERTES, self.donnees(telephone_contact='0712'), format='json')
+        self.assertEqual(reponse.status_code, 400)
+
+    def test_consultation_reservee_aux_comptes(self):
+        self.assertEqual(APIClient().get(URL_PERTES).status_code, 401)
+
+    def test_rattachement_a_la_verification_du_numero(self):
+        APIClient().post(URL_PERTES, self.donnees(), format='json')
+        compte = creer_compte(telephone='+2250712345678')
+        compte.otp_envoye_le = None
+        code = compte.generer_otp()
+        reponse = APIClient().post('/api/compte/otp/verifier/', {
+            'telephone': '+2250712345678', 'otp_code': code,
+        }, format='json')
+        self.assertEqual(reponse.status_code, 200)
+        self.assertEqual(reponse.json()['declarations_rattachees'], 1)
+        self.assertEqual(DeclarationPerte.objects.get().perdant, compte)
+        self.assertEqual(self.client_pour(compte).get(URL_PERTES).json()['count'], 1)
+
+    def test_connecte_prend_son_numero_par_defaut(self):
+        compte = creer_compte()
+        donnees = self.donnees()
+        del donnees['telephone_contact']
+        self.client_pour(compte).post(URL_PERTES, donnees, format='json')
+        perte = DeclarationPerte.objects.get()
+        self.assertEqual(perte.perdant, compte)
+        self.assertEqual(perte.telephone_contact, compte.telephone)
+
+
 class DeclarationDecouverteTestCase(BaseTestCase):
 
     def setUp(self):
@@ -115,7 +170,9 @@ class RecherchePubliqueTestCase(BaseTestCase):
         reponse = self.rechercher(numero_document='ci 998877')
         self.assertEqual(reponse.status_code, 200)
         self.assertTrue(reponse.json()['correspondance'])
-        self.assertNotIn('nombre', reponse.json())
+        resultat = reponse.json()['resultats'][0]
+        # L'identifiant permet de réclamer ; ni nom ni numéro ne sont renvoyés
+        self.assertEqual(set(resultat), {'id', 'type_document', 'date_decouverte', 'lieu_decouverte'})
 
     def test_par_nom_complet(self):
         self.assertTrue(self.rechercher(nom_proprietaire='Aya Marie Kouassi').json()['correspondance'])

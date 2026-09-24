@@ -4,21 +4,16 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser, UserManager
-from django.core.validators import RegexValidator
 from django.db import models
 from django.utils import timezone
 
-from base.utils import generer_code_numerique, upload_pieces_identite, valider_taille_image
-
-valider_telephone_ci = RegexValidator(
-    regex=r'^\+225\d{10}$',
-    message="Le numéro doit être au format +225 suivi de 10 chiffres.",
+from base.utils import (
+    generer_code_numerique,
+    normaliser_telephone,
+    upload_pieces_identite,
+    valider_taille_image,
+    valider_telephone_ci,
 )
-
-
-def normaliser_telephone(valeur):
-    """'+225 07 00 00 00 01' -> '+2250700000001'."""
-    return ''.join(valeur.split()).replace('-', '').replace('.', '') if valeur else valeur
 
 
 class CompteManager(UserManager):

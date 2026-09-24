@@ -1,5 +1,9 @@
 """
-Moteur de rapprochement entre déclarations de perte et de découverte.
+Détection des correspondances entre déclarations de perte et de découverte.
+
+Le moteur ne crée pas de dossier : il prévient le propriétaire qu'une pièce
+correspondant à sa déclaration a été trouvée, pour qu'il la réclame. C'est
+ensuite la personne qui a trouvé la pièce qui accorde l'accès.
 
 Règles (même type de document, déclarants différents) :
 - les deux numéros sont renseignés : ils doivent être identiques
@@ -10,7 +14,6 @@ Un nom partiel ('KONE' contre 'KONE AMADOU') ne suffit jamais.
 """
 import logging
 
-from django.db import transaction as db_transaction
 from django.db.models import Q
 
 from document.models.perdu import DeclarationPerte
@@ -21,10 +24,6 @@ logger = logging.getLogger('klata.matching')
 SCORE_NUMERO_ET_NOM = 100
 SCORE_NUMERO = 90
 SCORE_NOM = 70
-
-
-class MatchAbandonne(Exception):
-    """Une des deux déclarations a changé de statut entre-temps."""
 
 
 def calculer_score(numero_a, nom_a, numero_b, nom_b):
@@ -46,101 +45,72 @@ def _filtre_candidats(numero, nom):
     return filtre
 
 
-def _meilleur_candidat(candidats, numero, nom):
-    meilleur, meilleur_score = None, 0
-    for candidat in candidats:
-        score = calculer_score(numero, nom, candidat.numero_normalise, candidat.nom_normalise)
-        if score > meilleur_score:
-            meilleur, meilleur_score = candidat, score
-    return meilleur, meilleur_score
+def _correspond(a_numero, a_nom, b):
+    return calculer_score(a_numero, a_nom, b.numero_normalise, b.nom_normalise) > 0
 
 
-def rapprocher_perte(perte_id):
-    perte = DeclarationPerte.objects.filter(pk=perte_id, statut='en_recherche', active=True).first()
-    if perte is None or not (perte.numero_normalise or perte.nom_normalise):
-        return None
+def decouvertes_correspondantes(perte):
+    """Pièces trouvées, encore disponibles, qui correspondent à cette perte."""
+    if not (perte.numero_normalise or perte.nom_normalise):
+        return []
     candidats = (
         DeclarationDecouverte.objects
         .filter(type_document=perte.type_document, statut='en_attente', active=True)
         .filter(_filtre_candidats(perte.numero_normalise, perte.nom_normalise))
-        .exclude(inventeur=perte.perdant)
         .order_by('created_at')
     )
-    decouverte, score = _meilleur_candidat(candidats, perte.numero_normalise, perte.nom_normalise)
-    if decouverte is None:
-        return None
-    return creer_match(perte, decouverte, score)
+    if perte.perdant_id:
+        candidats = candidats.exclude(inventeur_id=perte.perdant_id)
+    return [d for d in candidats if _correspond(perte.numero_normalise, perte.nom_normalise, d)]
 
 
-def rapprocher_decouverte(decouverte_id):
-    decouverte = DeclarationDecouverte.objects.filter(pk=decouverte_id, statut='en_attente', active=True).first()
-    if decouverte is None or not (decouverte.numero_normalise or decouverte.nom_normalise):
-        return None
+def pertes_correspondantes(decouverte):
+    """Déclarations de perte en recherche qui correspondent à cette pièce trouvée."""
+    if not (decouverte.numero_normalise or decouverte.nom_normalise):
+        return []
     candidats = (
         DeclarationPerte.objects
         .filter(type_document=decouverte.type_document, statut='en_recherche', active=True)
         .filter(_filtre_candidats(decouverte.numero_normalise, decouverte.nom_normalise))
-        .exclude(perdant=decouverte.inventeur)
+        .exclude(perdant_id=decouverte.inventeur_id)
         .order_by('created_at')
     )
-    perte, score = _meilleur_candidat(candidats, decouverte.numero_normalise, decouverte.nom_normalise)
+    return [p for p in candidats if _correspond(decouverte.numero_normalise, decouverte.nom_normalise, p)]
+
+
+def signaler(perte, decouverte):
+    """
+    Prévient le propriétaire, une seule fois par pièce : notification s'il a
+    un compte, SMS au numéro de contact sinon.
+    """
+    from notification.services import alerter_contact, notifier
+
+    if perte.decouvertes_signalees.filter(pk=decouverte.pk).exists():
+        return False
+    perte.decouvertes_signalees.add(decouverte)
+
+    titre = "Votre pièce a peut-être été retrouvée"
+    message = (
+        f"Une {decouverte.type_document} correspondant à votre déclaration a été trouvée. "
+        f"Connectez-vous à KLATA avec votre numéro pour la réclamer."
+    )
+    if perte.perdant_id:
+        notifier(perte.perdant, 'MATCH', titre, message)
+    elif perte.telephone_contact:
+        alerter_contact(perte.telephone_contact, titre, message)
+    logger.info("Correspondance signalée : perte %s, découverte %s.", perte.pk, decouverte.pk)
+    return True
+
+
+def rapprocher_perte(perte_id):
+    perte = DeclarationPerte.objects.filter(pk=perte_id, statut='en_recherche', active=True).first()
     if perte is None:
-        return None
-    return creer_match(perte, decouverte, score)
+        return 0
+    return sum(signaler(perte, d) for d in decouvertes_correspondantes(perte))
 
 
-def creer_match(perte, decouverte, score):
-    """
-    Lie la perte et la découverte, crée la transaction de séquestre et
-    notifie les deux parties. Les statuts sont basculés par une mise à jour
-    conditionnelle : si une autre requête a déjà pris l'une des deux
-    déclarations, rien n'est créé.
-    """
-    from notification.services import notifier
-    from transaction.models.transaction import Transaction
-
-    try:
-        with db_transaction.atomic():
-            perte_prise = DeclarationPerte.objects.filter(
-                pk=perte.pk, statut='en_recherche', active=True
-            ).update(statut='match_trouve')
-            decouverte_prise = DeclarationDecouverte.objects.filter(
-                pk=decouverte.pk, statut='en_attente', active=True
-            ).update(statut='matche')
-            if not (perte_prise and decouverte_prise):
-                raise MatchAbandonne()
-
-            type_doc = perte.type_document
-            sequestre = Transaction.objects.create(
-                perdant=perte.perdant,
-                inventeur=decouverte.inventeur,
-                declaration_perte=perte,
-                declaration_decouverte=decouverte,
-                montant_recompense=type_doc.montant_recompense,
-                commission_klata=type_doc.commission_klata,
-                montant_inventeur=type_doc.montant_inventeur,
-                score_correspondance=score,
-                statut='en_attente',
-            )
-
-            notifier(
-                perte.perdant,
-                'MATCH',
-                "Correspondance trouvée",
-                f"Une correspondance a été trouvée pour votre {type_doc}. "
-                f"Veuillez payer la récompense de {sequestre.montant_recompense} FCFA en séquestre "
-                f"pour organiser la récupération sécurisée.",
-            )
-            notifier(
-                decouverte.inventeur,
-                'MATCH',
-                "Propriétaire localisé",
-                f"Le propriétaire du document que vous avez trouvé ({type_doc}) a été identifié. "
-                f"Dès qu'il aura payé la récompense en séquestre, vous serez mis en relation.",
-            )
-    except MatchAbandonne:
-        logger.info("Rapprochement abandonné (perte %s, découverte %s) : déjà pris.", perte.pk, decouverte.pk)
-        return None
-
-    logger.info("Rapprochement créé : transaction %s (score %s).", sequestre.pk, score)
-    return sequestre
+def rapprocher_decouverte(decouverte_id):
+    decouverte = DeclarationDecouverte.objects.filter(pk=decouverte_id, statut='en_attente', active=True).first()
+    if decouverte is None:
+        return 0
+    return sum(signaler(p, decouverte) for p in pertes_correspondantes(decouverte))

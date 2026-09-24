@@ -8,6 +8,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from base.sms import ErreurEnvoiSMS, envoyer_sms
 from compte.models.compte import Compte
+from document.models.perdu import DeclarationPerte
 from compte.serializers.otp_serializer import (
     EnvoiOTPSerializer,
     VerificationOTPSerializer
@@ -35,7 +36,7 @@ class OTPViewSet(viewsets.ViewSet):
         serializer.is_valid(raise_exception=True)
 
         telephone = serializer.validated_data['telephone']
-        type_compte = serializer.validated_data['type_compte']
+        type_compte = serializer.validated_data.get('type_compte', '')
 
         with transaction.atomic():
             compte, created = Compte.objects.select_for_update().get_or_create(
@@ -45,7 +46,7 @@ class OTPViewSet(viewsets.ViewSet):
             if not compte.is_active:
                 # Réponse identique pour ne pas révéler l'état du compte.
                 return Response({'message': f'Code OTP envoyé au {telephone}'}, status=status.HTTP_200_OK)
-            if not created and not compte.type_compte:
+            if not created and type_compte and not compte.type_compte:
                 compte.type_compte = type_compte
                 compte.save(update_fields=['type_compte'])
             if not compte.peut_renvoyer_otp():
@@ -88,10 +89,17 @@ class OTPViewSet(viewsets.ViewSet):
             if compte is None or not compte.verifier_otp(otp_code):
                 return Response({'erreur': MESSAGE_ECHEC_VERIFICATION}, status=status.HTTP_400_BAD_REQUEST)
 
+        # Les déclarations de perte faites sans compte avec ce numéro
+        # rejoignent le compte, maintenant que le numéro est vérifié.
+        rattachees = DeclarationPerte.objects.filter(
+            perdant__isnull=True, telephone_contact=compte.telephone
+        ).update(perdant=compte)
+
         refresh = RefreshToken.for_user(compte)
         return Response({
             'message': 'Connexion réussie',
             'type_compte': compte.type_compte,
+            'declarations_rattachees': rattachees,
             'access': str(refresh.access_token),
             'refresh': str(refresh),
         }, status=status.HTTP_200_OK)

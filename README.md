@@ -1,7 +1,7 @@
 # KLATA — Plateforme de récupération de documents perdus
 
 > **État du backend** — démarrage, API, règles métier, correspondance avec le frontend et limites restantes.
-> Le backend a été stabilisé en septembre 2026 : il démarre, ses migrations sont à jour et 78 tests passent.
+> Le backend a été stabilisé en septembre 2026 et suit le circuit du frontend (demande d'accès, déclaration sans compte) : il démarre, ses migrations sont à jour et 101 tests passent.
 > Prochaine étape : connecter le frontend (voir section 5 et l'annexe).
 
 ---
@@ -33,7 +33,7 @@ copy .env.example .env            # puis adapter les valeurs
 python manage.py migrate          # crée aussi les 4 types de documents et leurs tarifs
 python manage.py createsuperuser  # identifiant = téléphone au format +225XXXXXXXXXX
 python manage.py runserver
-python manage.py test             # 78 tests
+python manage.py test             # 101 tests
 ```
 
 - Documentation interactive : http://127.0.0.1:8000/api/docs/
@@ -50,19 +50,23 @@ Toutes les routes sont préfixées par `/api/`. Authentification : en-tête `Aut
 
 | Méthode | Route | Accès | Rôle |
 |---|---|---|---|
-| POST | `compte/otp/envoyer/` | public | Envoie un code OTP (`telephone`, `type_compte`) |
-| POST | `compte/otp/verifier/` | public | Vérifie le code, renvoie `access` + `refresh` |
+| POST | `compte/otp/envoyer/` | public | Envoie un code OTP (`telephone` ; `type_compte` facultatif) |
+| POST | `compte/otp/verifier/` | public | Vérifie le code, renvoie `access` + `refresh` et rattache les déclarations faites sans compte (`declarations_rattachees`) |
 | POST | `compte/token/refresh/` | public | Nouveau jeton d'accès |
 | POST | `compte/deconnexion/` | connecté | Révoque le jeton `refresh` |
 | GET, PATCH | `compte/profil/` | connecté | Profil de l'utilisateur connecté |
 | GET | `document/types/` | public | Types de documents et grille tarifaire |
-| CRUD | `document/pertes/` | connecté | Déclarations de perte de l'utilisateur |
-| POST | `document/pertes/rechercher/` | public | Un document correspondant a-t-il été trouvé ? (oui/non) |
+| POST | `document/pertes/` | public | Déclare une perte ; sans compte, `telephone_contact` est obligatoire |
+| GET, PATCH, DELETE | `document/pertes/` | connecté | Déclarations de perte de l'utilisateur |
+| POST | `document/pertes/rechercher/` | public | Pièces trouvées correspondantes : `id`, type, date et lieu (ni nom ni numéro) |
 | CRUD | `document/decouvertes/` | connecté | Déclarations de découverte de l'utilisateur |
 | GET, POST | `transaction/paiements/` | connecté | Frais d'annonce (100 FCFA) d'un groupe de découvertes |
 | POST | `transaction/paiements/{id}/initier_paiement/` | connecté | Lien de paiement Genius Pay |
-| GET | `transaction/transactions/` | parties + admin | Séquestres où l'utilisateur est perdant ou inventeur |
-| POST | `transaction/transactions/{id}/initier_sequestre/` | perdant | Lien de paiement de la récompense |
+| GET | `transaction/transactions/` | parties + admin | Dossiers où l'utilisateur est perdant ou inventeur |
+| POST | `transaction/transactions/reclamer/` | connecté | « C'est ma pièce » : `decouverte` + `declaration_perte` ou les infos de perte |
+| POST | `transaction/transactions/{id}/accorder_acces/`, `refuser_acces/` | inventeur | Répond à la demande d'accès |
+| POST | `transaction/transactions/{id}/annuler/` | perdant | Retire une demande sans réponse |
+| POST | `transaction/transactions/{id}/initier_sequestre/` | perdant | Lien de paiement de la récompense (après accord) |
 | POST | `transaction/transactions/{id}/confirmer_remise/` | inventeur | Saisit le code de restitution donné par le perdant |
 | POST | `transaction/transactions/{id}/confirmer_reception/` | perdant | Confirme avoir récupéré le document |
 | POST | `transaction/transactions/{id}/liberer/` | admin | Verse la récompense à l'inventeur |
@@ -78,18 +82,21 @@ Les listes sont paginées (`count`, `next`, `previous`, `results`, 20 éléments
 
 ## 4. Règles métier
 
-**Rapprochement** (`document/matching.py`), lancé après chaque nouvelle déclaration :
+**Déclaration sans compte** : une perte peut être déclarée avec un simple numéro (`telephone_contact`). Dès que ce numéro est vérifié par SMS, la déclaration rejoint le compte. Le rôle « perdant » ou « inventeur » appartient au dossier, pas au compte.
+
+**Alertes de correspondance** (`document/matching.py`), après chaque nouvelle déclaration :
 - même type de document, déclarants différents ;
 - si les deux numéros sont renseignés, ils doivent être identiques (espaces, tirets et casse ignorés) ;
 - sinon, le nom complet doit être identique, quel que soit l'ordre des mots (au moins deux mots). Un nom partiel ne suffit jamais ;
-- une déclaration ne peut être rapprochée qu'une seule fois, même en cas de requêtes simultanées.
+- le propriétaire est **prévenu** (notification, ou SMS s'il n'a pas de compte), une seule fois par pièce. Aucun dossier n'est créé automatiquement.
 
-**Séquestre** (`transaction/services.py`) :
+**Dossier de restitution** (`transaction/services.py`) :
 
-1. Rapprochement : transaction `en_attente`, les deux parties sont notifiées.
-2. Le perdant paie (`initier_sequestre`), puis Genius Pay confirme via le webhook (jeton et montant vérifiés) : statut `en_sequestre` et création d'un code de restitution à 6 chiffres, visible par le perdant uniquement.
-3. Lors de l'échange, le perdant donne le code ; l'inventeur le saisit (`confirmer_remise`, 5 essais au plus) ; le perdant confirme (`confirmer_reception`).
-4. L'administration libère la récompense (`liberer`, possible seulement après les deux confirmations) ou rembourse le perdant (`rembourser`).
+1. Le propriétaire réclame la pièce (`reclamer`) avec sa déclaration de perte ou ses informations (nom complet, naissance, date, lieu et circonstances de la perte). Au plus 5 demandes sans réponse à la fois.
+2. La personne qui a trouvé la pièce compare ces informations et **accorde ou refuse l'accès**. Avant l'accord, le demandeur ne voit ni la photo ni le numéro de la pièce. Accorder réserve la pièce et refuse automatiquement les autres demandes.
+3. Le propriétaire paie (`initier_sequestre`, seulement après accord), puis Genius Pay confirme via le webhook (jeton et montant vérifiés) : statut `en_sequestre` et création d'un code de restitution à 6 chiffres, visible par le propriétaire uniquement.
+4. Lors de l'échange, le propriétaire donne le code ; l'inventeur le saisit (`confirmer_remise`, 5 essais au plus) ; le propriétaire confirme (`confirmer_reception`).
+5. L'administration libère la récompense (`liberer`, possible seulement après les deux confirmations) ou rembourse le perdant (`rembourser`).
 
 Un paiement échoué peut être retenté. Le webhook est idempotent : une notification déjà traitée ou arrivée en retard ne change plus rien.
 
@@ -103,13 +110,14 @@ Un paiement échoué peut être retenté. Le webhook est idempotent : une notifi
 
 | Frontend (`types.ts`) | Backend |
 |---|---|
-| `User.phone`, `role`, `city`, `isVerified` | `telephone`, `type_compte`, `ville`, `is_verified` |
+| `User.phone`, `city`, `isVerified` | `telephone`, `ville`, `is_verified` (plus de rôle sur le compte) |
 | `User.fullName` | `first_name` + `last_name` (lecture : `nom_complet`) |
 | Inscription `address`, `rectoPhoto`, `versoPhoto` | `adresse`, `piece_identite_recto`, `piece_identite_verso` |
 | `documentTypeId` (`cni`, `passport`...) | `type_document` (accepte ces identifiants) |
 | Perte `ownerName`, `documentNumber` | `nom_proprietaire`, `numero_document` |
 | Perte `ownerBirthDate`, `ownerBirthPlace` | `date_naissance`, `lieu_naissance` |
 | Perte `lostDate`, `lostPlace`, `description` | `date_perte`, `lieu_perte`, `description_perte` |
+| Perte `ownerPhone` | `telephone_contact` |
 | `extraField1` (nationalité, catégorie, banque) | `info_complementaire` |
 | Découverte `ownerName`, `documentNumber` | `nom_sur_document`, `numero_document` |
 | Découverte `foundDate`, `foundPlace`, `description` | `date_decouverte`, `lieu_decouverte`, `description` |
@@ -118,6 +126,11 @@ Un paiement échoué peut être retenté. Le webhook est idempotent : une notifi
 | `MatchingTransaction.amountEscrowed`, `klataCommission`, `inventorReward` | `montant_recompense`, `commission_klata`, `montant_inventeur` |
 | `restitutionCode`, `matchScore` | `code_restitution`, `score_correspondance` |
 | `isConfirmedByPerdant`, `isConfirmedByInventeur` | `confirme_par_perdant`, `confirme_par_inventeur` |
+| `Demande.status` pending / accepted / declined | `statut_acces` : `demande` / `accorde` / `refuse` |
+| `Demande.accessGranted`, `accessRefused` | `statut_acces == 'accorde'`, `statut_acces == 'refuse'` |
+| `Demande.foundDecId`, `loserPhone`, `inventeurPhone` | `declaration_decouverte`, `role` (perdant / inventeur) |
+| `Demande.ownerBirthDate`, `lostDescription`... | `declaration_perte_detail` |
+| `Demande.isPaid`, `isReleased` | `statut` : `en_sequestre` / `libere` |
 | `paymentStatus` : Non payé / En séquestre / Libéré / Remboursé | `statut` : `en_attente` (ou `echoue`) / `en_sequestre` / `libere` / `rembourse` |
 
 ---

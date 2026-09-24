@@ -44,15 +44,6 @@ def normaliser_declarations(apps, schema_editor):
         decouverte.save(update_fields=['numero_normalise', 'nom_normalise'])
 
 
-def supprimer_pertes_sans_perdant(apps, schema_editor):
-    """
-    Le perdant devient obligatoire. Une déclaration de perte sans compte ne peut
-    être ni consultée ni payée : elle est supprimée.
-    """
-    DeclarationPerte = apps.get_model('document', 'DeclarationPerte')
-    DeclarationPerte.objects.filter(perdant__isnull=True).delete()
-
-
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -170,11 +161,10 @@ class Migration(migrations.Migration):
             name='lieu_naissance',
             field=models.CharField(blank=True, max_length=250, verbose_name='Lieu de naissance'),
         ),
-        migrations.RunPython(supprimer_pertes_sans_perdant, migrations.RunPython.noop),
         migrations.AlterField(
             model_name='declarationperte',
             name='perdant',
-            field=models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='declarations_perte', to=settings.AUTH_USER_MODEL, verbose_name='Perdant'),
+            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.CASCADE, related_name='declarations_perte', to=settings.AUTH_USER_MODEL, verbose_name='Perdant'),
         ),
         migrations.AlterField(
             model_name='typedocument',

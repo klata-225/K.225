@@ -14,13 +14,26 @@ from document.viewsets.mixins import DeclarationMixin
 
 class DeclarationPerteViewSet(DeclarationMixin, viewsets.ModelViewSet):
     """
-    Viewset pour les déclarations de perte.
-    La recherche est publique ; le reste nécessite une connexion.
+    Déclarations de perte.
+    - Déclarer est possible sans compte : la déclaration est rattachée au
+      compte créé plus tard avec le même numéro (vérifié par SMS).
+    - La recherche est publique.
+    - Consulter, modifier ou supprimer nécessite une connexion.
     """
     serializer_class = DeclarationPerteSerializer
     permission_classes = [permissions.IsAuthenticated]
     statut_modifiable = 'en_recherche'
-    throttle_scope = None  # défini sur l'action publique 'rechercher'
+    throttle_scope = None  # défini sur les actions publiques
+
+    def get_permissions(self):
+        if self.action == 'create':
+            return [permissions.AllowAny()]
+        return super().get_permissions()
+
+    def get_throttles(self):
+        if self.action == 'create' and not self.request.user.is_authenticated:
+            self.throttle_scope = 'declaration_anonyme'
+        return super().get_throttles()
 
     def get_queryset(self):
         """
@@ -35,9 +48,15 @@ class DeclarationPerteViewSet(DeclarationMixin, viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         """
-        Assigne automatiquement le perdant connecté.
+        Connecté : la déclaration est à lui, avec son numéro par défaut.
+        Sans compte : elle attend le rattachement par telephone_contact.
         """
-        serializer.save(perdant=self.request.user)
+        utilisateur = self.request.user
+        if utilisateur.is_authenticated:
+            telephone = serializer.validated_data.get('telephone_contact') or utilisateur.telephone
+            serializer.save(perdant=utilisateur, telephone_contact=telephone)
+        else:
+            serializer.save(perdant=None)
 
     @swagger_auto_schema(request_body=RechercheSerializer)
     @action(detail=False, methods=['post'],
@@ -46,8 +65,9 @@ class DeclarationPerteViewSet(DeclarationMixin, viewsets.ModelViewSet):
             throttle_scope='recherche')
     def rechercher(self, request):
         """
-        Recherche publique : indique seulement si un document correspondant
-        a été trouvé. Aucun détail n'est renvoyé sans connexion.
+        Recherche publique des pièces trouvées. Il faut le numéro ou le nom
+        complet exact : un nom partiel ne renvoie rien. Chaque résultat donne
+        l'identifiant à réclamer, jamais le nom ni le numéro de la pièce.
         """
         serializer = RechercheSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -66,19 +86,25 @@ class DeclarationPerteViewSet(DeclarationMixin, viewsets.ModelViewSet):
         else:
             candidats = candidats.filter(nom_normalise=nom)
 
-        trouve = any(
-            calculer_score(numero, nom, c.numero_normalise, c.nom_normalise)
-            for c in candidats.only('numero_normalise', 'nom_normalise')[:20]
-        )
-        if trouve:
+        resultats = [
+            {
+                'id': c.pk,
+                'type_document': type_document.slug,
+                'date_decouverte': c.date_decouverte,
+                'lieu_decouverte': c.lieu_decouverte,
+            }
+            for c in candidats.order_by('-created_at')[:20]
+            if calculer_score(numero, nom, c.numero_normalise, c.nom_normalise)
+        ]
+        if resultats:
             return Response({
                 'correspondance': True,
-                'message': 'Un document correspondant a été trouvé. '
-                           'Inscrivez-vous et déclarez votre perte pour le récupérer.',
+                'message': 'Une pièce correspondante a été trouvée. Connectez-vous pour la réclamer.',
+                'resultats': resultats,
             }, status=status.HTTP_200_OK)
 
         return Response({
             'correspondance': False,
-            'message': 'Aucune correspondance trouvée. Déclarez votre perte pour être alerté.'
+            'message': 'Aucune correspondance trouvée. Déclarez votre perte pour être alerté.',
+            'resultats': [],
         }, status=status.HTTP_200_OK)
-

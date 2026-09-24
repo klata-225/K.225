@@ -8,7 +8,11 @@ from rest_framework.response import Response
 from transaction import services
 from transaction.genius_pay import ErreurPaiement, initier_paiement, nouvelle_reference
 from transaction.models.transaction import Transaction
-from transaction.serializers.transaction_serializer import ConfirmationRemiseSerializer, TransactionSerializer
+from transaction.serializers.transaction_serializer import (
+    ConfirmationRemiseSerializer,
+    ReclamationSerializer,
+    TransactionSerializer,
+)
 
 
 def erreur(message, code=status.HTTP_400_BAD_REQUEST):
@@ -17,8 +21,12 @@ def erreur(message, code=status.HTTP_400_BAD_REQUEST):
 
 class TransactionViewSet(viewsets.ReadOnlyModelViewSet):
     """
-    Séquestre de la récompense payée par le perdant.
-    Lecture seule : les changements passent par les actions ci-dessous.
+    Dossiers de restitution, du point de vue des deux parties :
+    1. le propriétaire réclame une pièce trouvée (reclamer) ;
+    2. la personne qui l'a trouvée accorde ou refuse l'accès ;
+    3. le propriétaire paie la récompense en séquestre (initier_sequestre) ;
+    4. remise confirmée des deux côtés, puis libération par l'administration.
+    Lecture seule : les changements passent par ces actions.
     """
     serializer_class = TransactionSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -32,6 +40,59 @@ class TransactionViewSet(viewsets.ReadOnlyModelViewSet):
         if self.request.user.is_staff:
             return queryset
         return queryset.filter(Q(perdant=self.request.user) | Q(inventeur=self.request.user))
+
+    @swagger_auto_schema(request_body=ReclamationSerializer, responses={201: TransactionSerializer})
+    @action(detail=False, methods=['post'])
+    def reclamer(self, request):
+        """
+        « C'est ma pièce » : demande l'accès à une pièce trouvée.
+        """
+        serializer = ReclamationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            dossier = services.reclamer(
+                request.user,
+                serializer.validated_data['decouverte'],
+                perte=serializer.validated_data.get('declaration_perte'),
+                infos=serializer.infos_perte(),
+            )
+        except services.ErreurMetier as exc:
+            return erreur(str(exc))
+        return Response(self.get_serializer(dossier).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['post'])
+    def accorder_acces(self, request, pk=None):
+        """
+        La personne qui a trouvé la pièce ouvre l'accès au demandeur.
+        """
+        return self._repondre(request, accorder=True)
+
+    @action(detail=True, methods=['post'])
+    def refuser_acces(self, request, pk=None):
+        """
+        La personne qui a trouvé la pièce indique qu'elle n'est pas au demandeur.
+        """
+        return self._repondre(request, accorder=False)
+
+    def _repondre(self, request, accorder):
+        dossier = self.get_object()
+        try:
+            dossier = services.repondre_acces(dossier.pk, request.user, accorder)
+        except services.ErreurMetier as exc:
+            return erreur(str(exc))
+        return Response(self.get_serializer(dossier).data, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['post'])
+    def annuler(self, request, pk=None):
+        """
+        Le demandeur retire sa demande tant qu'elle n'a pas reçu de réponse.
+        """
+        dossier = self.get_object()
+        try:
+            services.annuler_demande(dossier.pk, request.user)
+        except services.ErreurMetier as exc:
+            return erreur(str(exc))
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=['post'])
     def initier_sequestre(self, request, pk=None):

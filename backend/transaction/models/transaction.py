@@ -6,6 +6,11 @@ from base.models.utils.standard_model import StandardModel
 
 
 class Transaction(StandardModel):
+    """
+    Dossier de restitution entre la personne qui a perdu une pièce et celle
+    qui l'a trouvée : demande d'accès, puis paiement de la récompense en
+    séquestre, remise et libération.
+    """
 
     class Meta:
         verbose_name = "Transaction"
@@ -29,6 +34,14 @@ class Transaction(StandardModel):
         'rembourse': set(),
     }
     STATUTS_PAIEMENT_ENGAGE = {'en_sequestre', 'libere', 'rembourse'}
+
+    # Étape 1 du dossier : la personne qui a trouvé la pièce compare les
+    # informations du demandeur et lui ouvre (ou non) l'accès à la photo.
+    ACCES_CHOICES = [
+        ('demande', "Demande d'accès en attente"),
+        ('accorde', 'Accès accordé'),
+        ('refuse',  'Accès refusé'),
+    ]
 
     perdant = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -82,11 +95,22 @@ class Transaction(StandardModel):
         verbose_name="Score de correspondance (%)"
     )
 
+    statut_acces = models.CharField(
+        max_length=10,
+        choices=ACCES_CHOICES,
+        default='demande',
+        verbose_name="Accès à la pièce"
+    )
+    date_reponse_acces = models.DateTimeField(
+        blank=True,
+        null=True,
+        verbose_name="Date de réponse à la demande d'accès"
+    )
     statut = models.CharField(
         max_length=20,
         choices=STATUT_CHOICES,
         default='en_attente',
-        verbose_name="Statut de la transaction"
+        verbose_name="Statut du paiement"
     )
     reference_genius = models.CharField(
         max_length=100,

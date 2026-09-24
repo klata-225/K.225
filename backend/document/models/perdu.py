@@ -2,7 +2,13 @@ from django.conf import settings
 from django.db import models
 
 from base.models.utils.standard_model import StandardModel
-from base.utils import normaliser_nom, normaliser_numero, upload_pieces_identite, valider_taille_image
+from base.utils import (
+    normaliser_nom,
+    normaliser_numero,
+    upload_pieces_identite,
+    valider_taille_image,
+    valider_telephone_ci,
+)
 from document.models.type_document import TypeDocument
 
 
@@ -28,11 +34,22 @@ class DeclarationPerte(StandardModel):
         OCR = 'OCR', 'Par photo'
         MANUEL = 'MANUEL', 'Remplie sans photo'
 
+    # Vide tant que la personne n'a pas de compte : la déclaration est alors
+    # rattachée par telephone_contact dès que ce numéro est vérifié par SMS.
     perdant = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
+        null=True,
+        blank=True,
         verbose_name='Perdant',
         related_name='declarations_perte',
+    )
+    telephone_contact = models.CharField(
+        max_length=20,
+        blank=True,
+        db_index=True,
+        validators=[valider_telephone_ci],
+        verbose_name='Téléphone de contact',
     )
     type_document = models.ForeignKey(
         TypeDocument,
@@ -90,6 +107,14 @@ class DeclarationPerte(StandardModel):
     # Valeurs normalisées pour le rapprochement (calculées à l'enregistrement)
     numero_normalise = models.CharField(max_length=100, blank=True, editable=False, db_index=True)
     nom_normalise = models.CharField(max_length=200, blank=True, editable=False, db_index=True)
+
+    # Découvertes déjà signalées au propriétaire (une seule alerte par pièce)
+    decouvertes_signalees = models.ManyToManyField(
+        'document.DeclarationDecouverte',
+        blank=True,
+        related_name='pertes_alertees',
+        verbose_name='Découvertes signalées',
+    )
 
     def save(self, *args, **kwargs):
         self.numero_normalise = normaliser_numero(self.numero_document)

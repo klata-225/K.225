@@ -2,35 +2,34 @@ from rest_framework import serializers
 
 from document.models.perdu import DeclarationPerte
 from document.models.trouver import DeclarationDecouverte
+from document.serializers.perdu_serializer import valider_date_passee
 from transaction.models.transaction import Transaction
 
 
 class ResumePerteSerializer(serializers.ModelSerializer):
-    """Informations partagées avec l'autre partie : pas de pièce d'identité ni de date de naissance."""
+    """
+    Ce que le demandeur a déclaré : sert à la personne qui a trouvé la pièce
+    pour vérifier qu'elle lui appartient. Jamais de pièce d'identité.
+    """
     type_document = serializers.CharField(source='type_document.get_nom_display')
 
     class Meta:
         model = DeclarationPerte
-        fields = ['id', 'type_document', 'nom_proprietaire', 'date_perte', 'lieu_perte', 'statut']
-        read_only_fields = fields
-
-
-class ResumeDecouverteSerializer(serializers.ModelSerializer):
-    type_document = serializers.CharField(source='type_document.get_nom_display')
-
-    class Meta:
-        model = DeclarationDecouverte
-        fields = ['id', 'type_document', 'nom_sur_document', 'date_decouverte', 'lieu_decouverte', 'statut']
+        fields = [
+            'id', 'type_document', 'nom_proprietaire', 'date_naissance', 'lieu_naissance',
+            'date_perte', 'lieu_perte', 'description_perte', 'statut',
+        ]
         read_only_fields = fields
 
 
 class TransactionSerializer(serializers.ModelSerializer):
     """
-    Lecture seule : toutes les évolutions passent par les actions dédiées
-    (initier_sequestre, confirmer_remise, ...) ou par le webhook de paiement.
+    Dossier de restitution, en lecture seule : les changements passent par les
+    actions dédiées (reclamer, accorder_acces, initier_sequestre...) ou par le
+    webhook de paiement.
     """
     declaration_perte_detail = ResumePerteSerializer(source='declaration_perte', read_only=True)
-    declaration_decouverte_detail = ResumeDecouverteSerializer(source='declaration_decouverte', read_only=True)
+    declaration_decouverte_detail = serializers.SerializerMethodField()
     role = serializers.SerializerMethodField()
     code_restitution = serializers.SerializerMethodField()
 
@@ -39,6 +38,8 @@ class TransactionSerializer(serializers.ModelSerializer):
         fields = [
             'id',
             'role',
+            'statut_acces',
+            'date_reponse_acces',
             'declaration_perte',
             'declaration_perte_detail',
             'declaration_decouverte',
@@ -72,12 +73,93 @@ class TransactionSerializer(serializers.ModelSerializer):
             return 'inventeur'
         return 'admin' if utilisateur.is_staff else None
 
+    def get_declaration_decouverte_detail(self, obj):
+        """
+        La personne qui a trouvé la pièce voit tout. Le demandeur ne voit la
+        photo et le numéro qu'une fois l'accès accordé.
+        """
+        decouverte = obj.declaration_decouverte
+        if decouverte is None:
+            return None
+        detail = {
+            'id': decouverte.pk,
+            'type_document': decouverte.type_document.get_nom_display(),
+            'date_decouverte': decouverte.date_decouverte,
+            'lieu_decouverte': decouverte.lieu_decouverte,
+            'description': decouverte.description,
+            'statut': decouverte.statut,
+        }
+        role = self.get_role(obj)
+        if role in ('inventeur', 'admin') or obj.statut_acces == 'accorde':
+            request = self.context.get('request')
+
+            def url(image):
+                if not image:
+                    return None
+                return request.build_absolute_uri(image.url) if request else image.url
+
+            detail.update({
+                'nom_sur_document': decouverte.nom_sur_document,
+                'numero_document': decouverte.numero_document,
+                'photo_document': url(decouverte.photo_document),
+                'photo_document_verso': url(decouverte.photo_document_verso),
+            })
+        return detail
+
     def get_code_restitution(self, obj):
         """Le code n'est visible que par le perdant, une fois la récompense en séquestre."""
         utilisateur = self._utilisateur()
         if utilisateur is not None and obj.perdant_id == utilisateur.pk and obj.statut == 'en_sequestre':
             return obj.code_restitution
         return None
+
+
+class ReclamationSerializer(serializers.Serializer):
+    """
+    « C'est ma pièce » : la pièce trouvée, et soit une de mes déclarations de
+    perte, soit les informations qui permettront de vérifier que la pièce est à moi.
+    """
+    decouverte = serializers.PrimaryKeyRelatedField(
+        queryset=DeclarationDecouverte.objects.filter(active=True, statut='en_attente'),
+        error_messages={'does_not_exist': "Cette pièce n'est plus disponible."},
+    )
+    declaration_perte = serializers.PrimaryKeyRelatedField(
+        queryset=DeclarationPerte.objects.filter(active=True, statut='en_recherche'),
+        required=False,
+        allow_null=True,
+    )
+    nom_proprietaire = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    numero_document = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    date_naissance = serializers.DateField(required=False, allow_null=True, validators=[valider_date_passee])
+    lieu_naissance = serializers.CharField(max_length=250, required=False, allow_blank=True)
+    date_perte = serializers.DateField(required=False, allow_null=True, validators=[valider_date_passee])
+    lieu_perte = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    description_perte = serializers.CharField(required=False, allow_blank=True)
+
+    CHAMPS_PERTE = [
+        'nom_proprietaire', 'numero_document', 'date_naissance', 'lieu_naissance',
+        'date_perte', 'lieu_perte', 'description_perte',
+    ]
+
+    def validate(self, data):
+        if data.get('declaration_perte'):
+            return data
+        manquants = [c for c in ('nom_proprietaire', 'date_perte', 'lieu_perte') if not data.get(c)]
+        if manquants:
+            raise serializers.ValidationError({
+                c: "Ce champ est obligatoire sans déclaration de perte." for c in manquants
+            })
+        if len(data['nom_proprietaire'].split()) < 2:
+            raise serializers.ValidationError(
+                {'nom_proprietaire': "Indiquez le nom et au moins un prénom tels qu'écrits sur la pièce."}
+            )
+        return data
+
+    def infos_perte(self):
+        return {
+            c: self.validated_data[c] for c in self.CHAMPS_PERTE
+            if self.validated_data.get(c) not in (None, '')
+        }
 
 
 class ConfirmationRemiseSerializer(serializers.Serializer):

@@ -13,6 +13,7 @@ class Notification(StandardModel):
 
     TYPE_CHOICES = [
         ('MATCH',         'Correspondance trouvée'),
+        ('ACCES',         "Demande d'accès"),
         ('CONFIRMATION',  'Double confirmation'),
         ('PAIEMENT',      'Paiement effectué'),
         ('SEQUESTRE',     'Séquestre reçu'),

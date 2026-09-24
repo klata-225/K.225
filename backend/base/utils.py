@@ -6,6 +6,20 @@ import uuid
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import RegexValidator
+
+
+valider_telephone_ci = RegexValidator(
+    regex=r'^\+225\d{10}$',
+    message="Le numéro doit être au format +225 suivi de 10 chiffres.",
+)
+
+
+def normaliser_telephone(valeur):
+    """'+225 07 00 00 00 01' -> '+2250700000001'."""
+    if not valeur:
+        return valeur
+    return ''.join(valeur.split()).replace('-', '').replace('.', '')
 
 
 def normaliser_texte(texte):
