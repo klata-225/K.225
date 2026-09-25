@@ -9,8 +9,8 @@ import { defineConfig, devices } from '@playwright/test';
  * codes OTP affichés) et un serveur Vite qui le relaie. E2E_PYTHON indique le
  * Python du backend (celui de l'environnement virtuel).
  */
-const BACKEND_PORT = process.env.E2E_BACKEND_PORT ?? '8010';
-const FRONTEND_PORT = process.env.E2E_FRONTEND_PORT ?? '3010';
+const BACKEND_PORT = process.env.E2E_BACKEND_PORT ?? '8765';
+const FRONTEND_PORT = process.env.E2E_FRONTEND_PORT ?? '3765';
 const PYTHON = process.env.E2E_PYTHON ?? 'python';
 
 export default defineConfig({

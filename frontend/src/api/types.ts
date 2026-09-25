@@ -25,6 +25,7 @@ export interface ApiCompte {
   adresse: string;
   is_verified: boolean;
   identite_verifiee: boolean;
+  is_staff: boolean;
   piece_identite_recto: string | null;
   piece_identite_verso: string | null;
 }
@@ -55,6 +56,7 @@ export interface ApiPerte {
   lieu_perte: string;
   description_perte: string;
   statut: StatutPerte;
+  reference_suivi: string;
   created_at: string;
 }
 
@@ -318,7 +320,68 @@ export interface ApiAlerte {
   motif: string;
   gravite: 'CRITIQUE' | 'HAUTE' | 'MOYENNE';
   statut: 'active' | 'en_cours' | 'localise';
+  est_vol: boolean;
   recompense: number;
   agent: string;
   created_at: string;
+}
+
+export interface ApiSuivi {
+  reference: string;
+  type_document: string;
+  statut: StatutPerte;
+  statut_libelle: string;
+  date_perte: string;
+  declaree_le: string;
+  compte_cree: boolean;
+  pieces_correspondantes: number;
+}
+
+export interface ApiInventaire {
+  id: number;
+  date?: string;
+  agent?: string;
+  pieces_attendues: number;
+  manquants: number[];
+  conforme: boolean;
+}
+
+export interface ApiSupervision {
+  genere_le: string;
+  indicateurs: {
+    pertes_declarees: number;
+    pieces_trouvees: number;
+    dossiers: number;
+    dossiers_payes: number;
+    restitutions: number;
+    remboursements: number;
+    taux_restitution: number | null;
+    delai_moyen_restitution_heures: number | null;
+    commissions_encaissees: number;
+    recompenses_versees: number;
+    sommes_en_sequestre: number;
+    restitutions_30_jours: number;
+  };
+  a_traiter: {
+    retraits_en_attente: number;
+    retraits_montant: number;
+    identites_a_verifier: number;
+    sms_abandonnes: number;
+    ecarts_paiement: number;
+    depots_en_litige: number;
+    comptes_a_risque: { compte: number; telephone: string; score: number; raisons: string[] }[];
+  };
+  postes: {
+    id: number;
+    code: string;
+    libelle: string;
+    en_garde: number;
+    en_garde_plus_7_jours: number;
+    depots_30_jours: number;
+    restitutions_30_jours: number;
+    agents_actifs: number;
+    derniere_activite: string | null;
+    dernier_inventaire: string | null;
+  }[];
+  dossiers_en_retard: { dossier: number; code_depot: string; date_limite_depot: string; depassee: boolean }[];
 }

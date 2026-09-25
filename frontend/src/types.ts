@@ -21,6 +21,8 @@ export interface User {
   hasIdDocument?: boolean;
   /** Pièce d'identité vérifiée par KLATA : exigée avant le premier versement */
   idVerified?: boolean;
+  /** Membre de l'équipe KLATA : accès à la supervision */
+  isStaff?: boolean;
 }
 
 export interface DocumentTypeConfig {

@@ -182,5 +182,7 @@ class DeclarationPerteViewSet(DeclarationMixin, viewsets.ModelViewSet):
             'date_perte': perte.date_perte,
             'declaree_le': perte.created_at,
             'compte_cree': perte.perdant_id is not None,
+            # Nombre seulement : ni nom, ni lieu, ni photo sans compte
+            'pieces_correspondantes': len(decouvertes_correspondantes(perte)) if perte.statut == 'en_recherche' else 0,
         })
 

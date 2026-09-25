@@ -34,8 +34,8 @@ copy .env.example .env            # puis adapter les valeurs
 python manage.py migrate          # crée aussi les 4 types de documents et leurs tarifs
 python manage.py createsuperuser  # identifiant = téléphone au format +225XXXXXXXXXX
 python manage.py runserver
-python manage.py test             # 223 tests
-python manage.py verifier_delais_depot  # à planifier toutes les 15 min (rappels et remboursements)
+python manage.py test             # 247 tests
+python manage.py lancer_taches    # processus de fond : SMS, délais, purge, rapprochement des paiements
 ```
 
 Frontend (dans un second terminal, backend lancé) :
@@ -44,6 +44,7 @@ Frontend (dans un second terminal, backend lancé) :
 cd frontend
 npm install
 npm run dev                       # http://localhost:3000
+npm run test:e2e                  # parcours complet et accessibilité dans Chromium (E2E_PYTHON = Python du backend)
 ```
 
 - Vite relaie `/api` et `/media` vers `http://127.0.0.1:8000` : pas de CORS à configurer. Autre port : `VITE_BACKEND_URL` (voir `frontend/.env.example`).
@@ -95,6 +96,9 @@ Le frontend affiche `erreur`, et place `champs` sous les champs du formulaire.
 | POST | `transaction/transactions/{id}/rembourser/` | admin | Rembourse le perdant tant que la pièce n'est pas déposée ; après dépôt, `forcer=true` (dépôt frauduleux) place le dépôt en litige |
 | POST | `transaction/webhook/genius_pay/` | Genius Pay | Notification de paiement (jeton obligatoire) |
 | GET, POST | `transaction/packs/` | perdant | Pack multi-documents : `dossiers` (au moins 3 pièces trouvées par la même personne) |
+| POST | `document/pertes/suivi/` | public | Suivi sans compte : `reference` (PER-XXXXXX) et `telephone` ; renvoie le statut et le nombre de pièces correspondantes |
+| GET | `supervision/` | équipe KLATA | Indicateurs, postes, dossiers en retard, points à traiter |
+| GET, POST | `commissariat/inventaires/` | agent | Inventaire du coffre : `presents` (dépôts présents), pièces manquantes signalées |
 | GET | `transaction/packs/propositions/` | perdant | Packs possibles calculés par le serveur (dossiers à regrouper, prix du pack, total au tarif unitaire), sans révéler qui a trouvé les pièces |
 | POST | `transaction/packs/{id}/payer/`, `dissoudre/` | perdant | Paiement unique du pack (15 000 FCFA) ; retour au tarif unitaire |
 | GET | `transaction/portefeuille/` | connecté | Solde : `disponible`, `a_venir`, `total_gagne`, `total_retire`, `retrait_minimum` |

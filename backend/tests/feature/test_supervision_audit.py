@@ -78,6 +78,7 @@ class SuiviPublicTestCase(DossierTestCase):
                                               'telephone': perte.telephone_contact}, format='json')
         self.assertEqual(reponse.status_code, 200, reponse.content)
         self.assertEqual(reponse.json()['statut'], perte.statut)
+        self.assertIn('pieces_correspondantes', reponse.json())
         self.assertNotIn('nom_proprietaire', reponse.json())
 
     def test_mauvais_telephone_refuse(self):

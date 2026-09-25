@@ -7,6 +7,7 @@ import SignatureQr from './commissariat/SignatureQr';
 import { commissariat } from '../api/klata';
 import { ApiReclamationGuichet } from '../api/types';
 import { dateFr } from '../api/conversion';
+import CodeScanner, { scannerDisponible } from './ui/CodeScanner';
 
 interface AgentValidationPanelProps {
   /** Code pré-rempli (reprise d'une restitution) */
@@ -126,6 +127,7 @@ export default function AgentValidationPanel({ prefillCode = '', onRestituted }:
   const [now, setNow] = useState(() => Date.now());
   const [signed, setSigned] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [scanning, setScanning] = useState(false);
 
   useEffect(() => {
     if (prefillCode) setCodeToValidate(prefillCode);
@@ -263,6 +265,12 @@ export default function AgentValidationPanel({ prefillCode = '', onRestituted }:
               </Field>
             </div>
 
+            {scannerDisponible() && (
+              <Button variant="secondary" size="lg" className="mt-4 w-full" onClick={() => setScanning(true)}>
+                Scanner le QR code du propriétaire
+              </Button>
+            )}
+
             <Button type="submit" size="lg" className="mt-6 w-full" disabled={isLoading}>
               {isLoading ? (
                 <>
@@ -373,6 +381,15 @@ export default function AgentValidationPanel({ prefillCode = '', onRestituted }:
           </motion.div>
         )}
       </AnimatePresence>
+      {scanning && (
+        <CodeScanner
+          onClose={() => setScanning(false)}
+          onScan={value => {
+            setScanning(false);
+            setCodeToValidate(value.toUpperCase());
+          }}
+        />
+      )}
     </div>
   );
 }

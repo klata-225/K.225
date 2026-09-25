@@ -89,7 +89,7 @@ export default function CommissariatLogin({ onLoginSuccess, onBackToHome }: Comm
 
         <div className="relative flex items-center justify-between gap-4">
           <Logo tone="dark" />
-          <span className="flex h-6 w-9 rounded-sm overflow-hidden shrink-0 ring-1 ring-white/20" aria-label="Côte d'Ivoire">
+          <span className="flex h-6 w-9 rounded-sm overflow-hidden shrink-0 ring-1 ring-white/20" role="img" aria-label="Drapeau de la Côte d'Ivoire">
             <span className="flex-1 bg-[#FF8C00]" />
             <span className="flex-1 bg-white" />
             <span className="flex-1 bg-[#009E60]" />

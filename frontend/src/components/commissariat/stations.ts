@@ -16,4 +16,5 @@ export interface StationOption {
   address: string;
   /** Guichet ouvert le samedi et le dimanche matin */
   openWeekend?: boolean;
+  city?: string;
 }

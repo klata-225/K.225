@@ -2,7 +2,7 @@
 Backend des tests de bout en bout : base SQLite neuve, un agent de poste, puis
 le serveur de développement. Lancé par playwright.config.ts (webServer).
 
-Variables : E2E_PORT (8010 par défaut), E2E_DB (fichier temporaire).
+Variables : E2E_PORT (8765 par défaut), E2E_DB (fichier temporaire).
 """
 import os
 import sys
@@ -47,4 +47,8 @@ Agent.objects.create(
     commissariat=Commissariat.objects.get(code='ABJ-12'),
 )
 
-call_command('runserver', f"127.0.0.1:{os.environ.get('E2E_PORT', '8010')}", use_reloader=False)
+# Membre de l'équipe KLATA (supervision)
+Compte.objects.create_user(telephone='+2250700000098', type_compte='PERDANT', is_verified=True, is_staff=True,
+                           first_name='Équipe', last_name='KLATA')
+
+call_command('runserver', f"127.0.0.1:{os.environ.get('E2E_PORT', '8765')}", use_reloader=False)

@@ -23,6 +23,9 @@ import {
   ApiRecherche,
   ApiReclamationGuichet,
   ApiRetrait,
+  ApiSuivi,
+  ApiSupervision,
+  ApiInventaire,
   ApiTemoignage,
   ApiTypeDocument,
   ApiValidationRestitution,
@@ -111,6 +114,10 @@ export const documents = {
   modifierDecouverte: (id: string, champs: { date_decouverte?: string; lieu_decouverte?: string; description?: string }) =>
     api.patch<ApiDecouverte>(`/document/decouvertes/${id}/`, champs),
   supprimerDecouverte: (id: string) => api.delete<void>(`/document/decouvertes/${id}/`),
+
+  /** Suivi sans compte : numéro de suivi et téléphone laissé à la déclaration */
+  suivi: (reference: string, telephone: string) =>
+    api.post<ApiSuivi>('/document/pertes/suivi/', { reference, telephone }, { auth: false }),
 
   /** Pièces trouvées qui correspondent à mes pertes en recherche */
   correspondances: () => api.get<ApiCorrespondance[]>('/document/pertes/correspondances/'),
@@ -281,7 +288,23 @@ export const commissariat = {
   confirmerRestitution: (id: number) =>
     api.post<{ date_restitution: string }>(`/commissariat/reclamations/${id}/confirmer-scan/`, undefined, AGENT),
   alertes: () => toutesLesPages<ApiAlerte>('/commissariat/alertes/', AGENT),
-  creerAlerte: (alerte: { type_document: string; nom_proprietaire: string; motif: string; gravite: string; lieu_perte?: string }) =>
+  creerAlerte: (alerte: {
+    type_document: string;
+    nom_proprietaire: string;
+    motif: string;
+    gravite: string;
+    lieu_perte?: string;
+    est_vol?: boolean;
+  }) =>
     api.post<ApiAlerte>('/commissariat/alertes/', alerte, AGENT),
   localiserAlerte: (id: string) => api.post<ApiAlerte>(`/commissariat/alertes/${id}/localiser/`, undefined, AGENT),
+  inventaires: () => api.get<ApiInventaire[]>('/commissariat/inventaires/', AGENT),
+  faireInventaire: (presents: number[], commentaire = '') =>
+    api.post<ApiInventaire>('/commissariat/inventaires/', { presents, commentaire }, AGENT),
+};
+
+// ---------------------------------------------------------------- équipe KLATA
+
+export const supervision = {
+  tableau: () => api.get<ApiSupervision>('/supervision/'),
 };

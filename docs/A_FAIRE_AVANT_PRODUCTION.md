@@ -11,13 +11,14 @@ Le développement se fait en local. Tout ce qui touche aux services externes (pa
   - Brancher le remboursement au propriétaire.
 - [ ] **Retraits Mobile Money** (Wave, Orange Money, MTN MoMo) : les demandes de retrait sont traitées **à la main** par l'administration (admin Django « Retraits » : marquer payé ou rejeter). À automatiser avec l'API de versement.
 - [ ] **Paiements en double** : les traiter (références marquées `doublon` dans l'admin « Références de paiement »), et mettre en place une procédure de remboursement.
-- [ ] **Réconciliation** : chaque jour, comparer les paiements reçus par Genius Pay avec les références enregistrées.
+- [x] **Rapprochement interne** : `rapprocher_paiements` (chaque nuit dans `lancer_taches`) signale les écarts entre paiements reçus et dossiers.
+- [ ] **Rapprochement avec Genius Pay** : ajouter à `transaction/rapprochement.py` la comparaison avec le relevé du prestataire (paiements reçus chez lui mais jamais notifiés), dès que l'API live est disponible.
 
 ## 2. SMS (Africa's Talking)
 
 - [ ] Configurer `SMS_BACKEND=africastalking` et les variables `AFRICASTALKING_USERNAME`, `AFRICASTALKING_API_KEY` et `AFRICASTALKING_SENDER_ID` (nom d'expéditeur « KLATA » à faire valider).
 - [ ] Tester l'envoi réel : le code est écrit (`backend/base/sms.py`) mais n'a jamais été testé avec de vrais identifiants.
-- [ ] Envoyer les SMS dans une **file d'attente** (Celery, RQ ou django-q), avec des reprises en cas d'échec. Aujourd'hui, ils partent pendant la requête, ce qui peut faire attendre le guichet plusieurs secondes.
+- [x] **File d'envoi** : les SMS de notification passent par `EnvoiSMS`, relancés en cas d'échec par `lancer_taches` (admin « File d'envoi des SMS »). Les codes OTP restent envoyés pendant la requête.
 - [ ] Ajuster les plafonds (`SMS_OTP_MAX_PAR_HEURE`, `OTP_ENVOIS_MAX_24H`) selon le budget SMS.
 
 ## 3. E-mail et notifications Push
@@ -27,7 +28,7 @@ Le développement se fait en local. Tout ce qui touche aux services externes (pa
 
 ## 4. OCR (lecture automatique de la pièce en photo) — reporté
 
-- [ ] Le frontend simule l'OCR (`frontend/src/components/declaration/ocr.ts` renvoie des identités fictives). Il n'y a rien côté backend.
+- [ ] Il n'y a pas d'OCR : l'ancienne simulation du frontend a été retirée (elle remplissait le formulaire avec des identités fictives). Le déclarant saisit le nom et le numéro.
 - [ ] Choisir le service :
   - **Google Cloud Vision** : payant et fiable ;
   - **Tesseract** : gratuit, hébergé par nous, moins fiable sur les photos prises au téléphone.
@@ -35,14 +36,17 @@ Le développement se fait en local. Tout ce qui touche aux services externes (pa
 
 ## 5. Hébergement et déploiement
 
-- [ ] **Serveur d'application** : ajouter gunicorn (ou uvicorn), un Dockerfile, et une CI qui lance `manage.py check --deploy`, les tests et `makemigrations --check`.
-- [ ] **Base de données** : MySQL (`DB_ENGINE=mysql`, `mysqlclient`), `CONN_MAX_AGE`, sauvegardes quotidiennes testées.
+- [ ] **Serveur d'application** : ajouter gunicorn (ou uvicorn) et un Dockerfile. L'intégration continue existe (`.github/workflows/ci.yml` : migrations, tests, types, build, parcours Playwright) ; y ajouter `manage.py check --deploy` avec les variables de production.
+- [ ] **Base de données** : PostgreSQL recommandé (`DB_ENGINE=postgresql`, `psycopg[binary]`) ; MySQL reste possible. Sauvegardes quotidiennes de la base **et** des photos, avec un test de restauration mensuel.
 - [ ] **Redis** (`REDIS_URL`) : obligatoire en production pour les limites de débit partagées.
 - [ ] **Proxy** : déclarer le nombre de proxys de confiance (`NUM_PROXIES=1` derrière nginx).
 - [ ] **Fichiers statiques** : WhiteNoise ou nginx.
 - [ ] **Photos de pièces d'identité** : stockage **privé** (S3 ou équivalent), avec des liens signés de courte durée. Elles ne doivent jamais être servies publiquement dans `/media/`.
-- [ ] **Tâche planifiée** : `python manage.py verifier_delais_depot` toutes les 15 minutes (cron ou Celery beat). Elle gère l'expiration des paiements, les rappels et les remboursements.
-- [ ] **Supervision** : Sentry, endpoint de santé, journaux centralisés (`klata.guichet`, `klata.paiement`, `klata.compte`).
+- [ ] **Processus de fond** : lancer `python manage.py lancer_taches` en service permanent (systemd, ou NSSM sous Windows). Il relance les SMS, traite les délais toutes les 15 minutes, purge les données et rapproche les paiements chaque jour.
+- [ ] **Supervision** : `LOG_FORMAT=json` et centralisation des journaux (chaque ligne porte l'identifiant de requête) ; `pip install sentry-sdk` et `SENTRY_DSN` ; endpoint de santé à ajouter.
+- [ ] **Chiffrement** : générer `CHIFFREMENT_CLES` (obligatoire en production) et la conserver dans un coffre de secrets : sans elle, les numéros de pièce sont illisibles. Durée de conservation : `DUREE_CONSERVATION_JOURS` (365 par défaut) à valider avec un juriste (ARTCI).
+- [ ] **Frontend** : le serveur web doit renvoyer `index.html` pour toutes les adresses de l'application (`/espace`, `/commissariat`, `/suivi`…). Le service worker (application installable) exige HTTPS.
+- [ ] **Environnement de recette** (staging) : même configuration que la production, Genius Pay en bac à sable, pour tester avec de vrais téléphones.
 - [ ] **Secrets** : `SECRET_KEY` longue et aléatoire (et `SECRET_KEY_FALLBACKS` pour la rotation), jeton du webhook, `DEBUG=False`, HTTPS.
 
 ## 6. Données à compléter ou vérifier
@@ -57,3 +61,12 @@ Le développement se fait en local. Tout ce qui touche aux services externes (pa
 ## 7. Villes suivantes (versions à venir)
 
 - [ ] Pour ouvrir une ville : cocher « Service KLATA disponible » dans l'admin « Villes », ajouter ses communes, puis ses commissariats avec leurs positions vérifiées.
+
+## 8. Prévu, pas encore fait
+
+- [ ] **Langues** : anglais, puis messages audio ou pictogrammes (dioula, baoulé). Demande d'abord d'extraire tous les textes des écrans.
+- [ ] **Code unique par pack** : aujourd'hui, chaque pièce d'un pack garde ses codes DEP et RET.
+- [ ] **API pour les partenaires** (banques, ONECI) : à concevoir avec eux.
+- [ ] **Pilote** : ouvrir 3 ou 4 commissariats avant les 44, avec formation des agents (connexion par SMS, dépôt avec photo, restitution par QR, inventaire mensuel) et un numéro d'assistance.
+- [ ] **Équipe KLATA** : créer les comptes « staff » (admin Django) pour la page Supervision et la validation des pièces d'identité avant versement.
+

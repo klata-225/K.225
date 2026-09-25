@@ -25,6 +25,7 @@ export default function AlertsPanel({ alerts, actions, tone = 'dark' }: AlertsPa
   const [owner, setOwner] = useState('');
   const [reason, setReason] = useState('');
   const [severity, setSeverity] = useState<Severity>('HAUTE');
+  const [stolen, setStolen] = useState(false);
 
   const open = alerts.filter(a => a.status !== 'Localisé');
 
@@ -46,7 +47,8 @@ export default function AlertsPanel({ alerts, actions, tone = 'dark' }: AlertsPa
     setIsSaving(true);
     setError('');
     try {
-      await actions.onCreate({ documentType: doc, ownerName: owner.trim(), reason: reason.trim(), severity });
+      await actions.onCreate({ documentType: doc, ownerName: owner.trim(), reason: reason.trim(), severity, stolen });
+      setStolen(false);
       setOwner('');
       setReason('');
       setShowForm(false);
@@ -170,6 +172,18 @@ export default function AlertsPanel({ alerts, actions, tone = 'dark' }: AlertsPa
                     ))}
                   </div>
                 </fieldset>
+
+                <label className="flex items-start gap-3 p-3 bg-slate-50 rounded-xl cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={stolen}
+                    onChange={e => setStolen(e.target.checked)}
+                    className="w-5 h-5 mt-0.5 accent-indigo-600"
+                  />
+                  <span className="text-sm text-slate-800">
+                    Pièce déclarée volée : si elle est déposée dans un poste, le dossier sera bloqué en litige.
+                  </span>
+                </label>
 
                 <Button type="submit" size="lg" className="w-full" disabled={isSaving}>
                   Publier l'alerte

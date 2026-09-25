@@ -22,6 +22,7 @@ import { DOCUMENT_CONFIGS, getDocumentPricing } from '../../data';
 import { argent, compte, documents, dossiers, frais, temoignages } from '../../api/klata';
 import { ApiNotification, ApiPropositionPack } from '../../api/types';
 import NotificationsList from './NotificationsList';
+import { QRCodeSVG } from 'qrcode.react';
 import { ApiError } from '../../api/client';
 import { dateFr, dateIso, telephoneApi, telephoneValide } from '../../api/conversion';
 import Button from '../ui/Button';
@@ -186,6 +187,10 @@ export default function MySpace({
   const [planStation, setPlanStation] = useState<StationOption | null>(null);
   const [planSaving, setPlanSaving] = useState(false);
   const [showAllStations, setShowAllStations] = useState(false);
+  /** Ville choisie pour le dépôt (d'autres villes s'ouvriront après Abidjan) */
+  const cities = [...new Set(stations.map(s => s.city).filter(Boolean))] as string[];
+  const [planCity, setPlanCity] = useState('');
+  const cityStations = planCity ? stations.filter(s => s.city === planCity) : stations;
   const [stationsError, setStationsError] = useState(false);
 
   const reloadStations = () => {
@@ -613,9 +618,13 @@ export default function MySpace({
             )}
 
             {dossier.inventeurCode && (
-              <div className="p-4 bg-slate-50 rounded-2xl">
-                <p className="text-sm text-slate-500">Code à donner à l'agent</p>
-                <p className="font-mono text-2xl font-semibold text-slate-900 select-all">{dossier.inventeurCode}</p>
+              <div className="p-4 bg-slate-50 rounded-2xl flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm text-slate-500">Code à donner à l'agent</p>
+                  <p className="font-mono text-2xl font-semibold text-slate-900 select-all">{dossier.inventeurCode}</p>
+                  <p className="text-xs text-slate-500">L'agent peut aussi scanner le QR code.</p>
+                </div>
+                <QRCodeSVG value={dossier.inventeurCode} size={88} marginSize={1} title="QR code du code de dépôt" className="shrink-0 bg-white rounded-lg" />
               </div>
             )}
           </>
@@ -650,6 +659,15 @@ export default function MySpace({
               {owner ? dossier.perdantCode || dossier.retrievalCode : dossier.inventeurCode || dossier.depositCode}
             </p>
             <p className="text-sm text-slate-600">{dossier.commissariatName}</p>
+            {owner && (dossier.perdantCode || dossier.retrievalCode) && (
+              <QRCodeSVG
+                value={(dossier.perdantCode || dossier.retrievalCode)!}
+                size={112}
+                marginSize={1}
+                title="QR code du code de retrait"
+                className="mt-2 bg-white rounded-lg"
+              />
+            )}
           </div>
         )}
 
@@ -1609,6 +1627,24 @@ export default function MySpace({
               <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-6">
                 <div>
                   <p className="text-sm font-medium text-slate-800">Quel commissariat ?</p>
+                  {cities.length > 1 && (
+                    <select
+                      aria-label="Ville"
+                      value={planCity}
+                      onChange={e => {
+                        setPlanCity(e.target.value);
+                        setShowAllStations(false);
+                      }}
+                      className="mt-2 w-full min-h-11 px-3 rounded-xl border border-slate-300 bg-white"
+                    >
+                      <option value="">Toutes les villes</option>
+                      {cities.map(city => (
+                        <option key={city} value={city}>
+                          {city}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   {stations.length === 0 && (
                     <div className="mt-2 p-4 bg-slate-50 rounded-2xl text-sm text-slate-700 space-y-2" role="status">
                       <p>{stationsError ? 'La liste des commissariats n’a pas pu être chargée.' : 'Chargement des commissariats…'}</p>
@@ -1620,7 +1656,7 @@ export default function MySpace({
                     </div>
                   )}
                   <ul className="mt-2 space-y-2">
-                    {(showAllStations ? stations : stations.slice(0, 4)).map(c => {
+                    {(showAllStations ? cityStations : cityStations.slice(0, 4)).map(c => {
                       const active = planStation?.id === c.id;
                       return (
                         <li key={c.id}>
@@ -1650,13 +1686,13 @@ export default function MySpace({
                       );
                     })}
                   </ul>
-                  {stations.length > 4 && (
+                  {cityStations.length > 4 && (
                     <button
                       type="button"
                       onClick={() => setShowAllStations(v => !v)}
                       className="mt-2 min-h-11 text-sm font-medium text-indigo-700 cursor-pointer"
                     >
-                      {showAllStations ? 'Moins de postes' : `Voir les ${stations.length - 4} autres postes`}
+                      {showAllStations ? 'Moins de postes' : `Voir les ${cityStations.length - 4} autres postes`}
                     </button>
                   )}
                 </div>

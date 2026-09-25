@@ -21,6 +21,8 @@ import { Field, inputClass, PhotoSlot } from './declaration/formKit';
 import { commissariat } from '../api/klata';
 import { ApiDepot, ApiDossierGuichet } from '../api/types';
 import { dateFr, ETAT_VERS_API, heureFr } from '../api/conversion';
+import CodeScanner, { scannerDisponible } from './ui/CodeScanner';
+import { imprimerRecuDepot } from '../lib/recu';
 
 interface DepotFormProps {
   /** Le dépôt vient d'être inscrit au registre du poste */
@@ -124,6 +126,7 @@ export default function DepotForm({ onDepositSuccess, onGoToRegister }: DepotFor
   const [isSaving, setIsSaving] = useState(false);
 
   const [saved, setSaved] = useState<ApiDepot | null>(null);
+  const [scanning, setScanning] = useState(false);
 
   const openDossier = async (rawCode: string) => {
     const wanted = normalize(rawCode);
@@ -222,7 +225,17 @@ export default function DepotForm({ onDepositSuccess, onGoToRegister }: DepotFor
             </p>
           </div>
 
+          {saved.statut === 'litige' && (
+            <p className="p-4 bg-rose-50 border border-rose-200 text-rose-900 rounded-2xl text-left" role="alert">
+              Cette pièce est signalée volée. Gardez-la au poste : le dossier est bloqué en litige et KLATA est prévenu.
+            </p>
+          )}
+
           <CodeDisplay code={saved.code_depot} label="Référence au registre" />
+
+          <Button variant="secondary" className="w-full" onClick={() => imprimerRecuDepot(saved)}>
+            Imprimer le reçu de dépôt
+          </Button>
 
           <p className="text-sm text-slate-600">
             Le propriétaire est prévenu. Il se présentera avec son code de retrait, visible seulement dans son espace KLATA.
@@ -283,6 +296,12 @@ export default function DepotForm({ onDepositSuccess, onGoToRegister }: DepotFor
                   className={`${inputClass(!!codeError)} font-mono text-2xl tracking-[0.12em] text-center h-16`}
                 />
               </Field>
+
+              {scannerDisponible() && (
+                <Button variant="secondary" size="lg" className="w-full mt-2" onClick={() => setScanning(true)}>
+                  Scanner le QR code
+                </Button>
+              )}
 
               <Button type="submit" size="lg" className="w-full mt-2" disabled={isSearching} id="depot-search-btn">
                 {isSearching ? (
@@ -453,6 +472,16 @@ export default function DepotForm({ onDepositSuccess, onGoToRegister }: DepotFor
           </motion.div>
         )}
       </AnimatePresence>
+      {scanning && (
+        <CodeScanner
+          onClose={() => setScanning(false)}
+          onScan={value => {
+            setScanning(false);
+            setCode(value.toUpperCase());
+            void openDossier(value);
+          }}
+        />
+      )}
     </div>
   );
 }

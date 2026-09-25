@@ -144,7 +144,9 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
    * Déclarations déjà enregistrées pendant cet envoi : si la suite échoue
    * (autre document, paiement des frais), un nouvel essai ne les recrée pas.
    */
-  const createdLosses = useRef<Record<string, { lossId: string; ownerName: string }>>({});
+  const createdLosses = useRef<Record<string, { lossId: string; ownerName: string; reference: string }>>({});
+  /** Numéros de suivi des pertes qu'on vient de déclarer */
+  const [trackingRefs, setTrackingRefs] = useState<string[]>([]);
   const createdFound = useRef<Record<string, string>>({});
 
   const cardRef = useRef<HTMLDivElement>(null);
@@ -290,7 +292,7 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
             description: `${prefix}${description}`.trim(),
             telephoneContact: telephoneApi(ownerPhone),
           });
-          createdLosses.current[docId] = { lossId: String(perte.id), ownerName };
+          createdLosses.current[docId] = { lossId: String(perte.id), ownerName, reference: perte.reference_suivi };
           saved = true;
         } catch (error) {
           setActiveDoc(docId);
@@ -304,6 +306,7 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
     }
 
     const created = Object.entries(createdLosses.current).map(([docId, c]) => ({ docId, ...c }));
+    setTrackingRefs(created.map(c => c.reference).filter(Boolean));
     setDone({ kind: 'loss', count: created.length });
     setFoundMatches([]);
     setSearching(true);
@@ -436,6 +439,13 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
             </div>
           ) : done ? (
             <div className="p-6 sm:p-10 text-center animate-scale-in" id="declaration-success" role="status">
+              {done.kind === 'loss' && trackingRefs.length > 0 && (
+                <p className="mb-6 p-3 bg-slate-50 rounded-2xl text-sm text-slate-700" id="tracking-refs">
+                  {trackingRefs.length > 1 ? 'Vos numéros de suivi : ' : 'Votre numéro de suivi : '}
+                  <strong className="font-mono text-slate-900 select-all">{trackingRefs.join(', ')}</strong>
+                  <span className="block text-xs text-slate-500">Notez-le : il permet de suivre la déclaration sans compte, rubrique « Suivi ».</span>
+                </p>
+              )}
               {done.kind === 'loss' && foundMatches.length > 0 ? (
                 <>
                   <span className="mx-auto w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">

@@ -173,7 +173,8 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
       focusHeading();
       setTimeout(() => document.getElementById('otp-0')?.focus(), 300);
     } catch (erreur) {
-      setErrors({ phone: messageErreur(erreur) });
+      // Le champ téléphone n'est pas affiché à la dernière étape de l'inscription : message en haut
+      setErrors({ phone: messageErreur(erreur), general: messageErreur(erreur) });
     } finally {
       setIsSubmitting(false);
     }
@@ -198,12 +199,22 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
   };
 
   const setOtpDigit = (index: number, value: string) => {
-    if (value && isNaN(Number(value))) return;
-    const next = [...otpCode];
-    next[index] = value.slice(-1);
-    setOtpCode(next);
+    const digits = value.replace(/\D/g, '');
+    if (value && !digits) return;
     clear('otp');
-    if (value && index < 5) document.getElementById(`otp-${index + 1}`)?.focus();
+    // Code collé ou rempli depuis le SMS : les 6 chiffres d'un coup
+    if (digits.length >= 6) {
+      setOtpCode(digits.slice(0, 6).split(''));
+      document.getElementById('otp-5')?.focus();
+      return;
+    }
+    // Mise à jour à partir de l'état le plus récent : une saisie rapide ne perd aucun chiffre
+    setOtpCode(prev => {
+      const next = [...prev];
+      next[index] = digits.slice(-1);
+      return next;
+    });
+    if (digits && index < 5) document.getElementById(`otp-${index + 1}`)?.focus();
   };
 
   const verifyOtp = async (e: React.FormEvent) => {
@@ -324,6 +335,13 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
 
         {/* Contenu */}
         <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5">
+          {errors.general && !onOtp && (
+            <p className="mb-4 flex items-start gap-2.5 p-3 bg-rose-50 text-rose-800 rounded-xl text-sm" role="alert">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              {errors.general}
+            </p>
+          )}
+
           {notice && (
             <p className="mb-4 flex items-start gap-2.5 p-3 bg-indigo-50 text-indigo-900 rounded-xl text-sm">
               <Sparkles className="w-4 h-4 shrink-0 mt-0.5 text-indigo-500" aria-hidden="true" />
@@ -349,7 +367,8 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
                           key={i}
                           id={`otp-${i}`}
                           inputMode="numeric"
-                          maxLength={1}
+                          autoComplete={i === 0 ? 'one-time-code' : 'off'}
+                          maxLength={i === 0 ? 6 : 1}
                           value={digit}
                           aria-label={`Chiffre ${i + 1}`}
                           onChange={e => setOtpDigit(i, e.target.value)}
@@ -397,6 +416,7 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
                       onChange={e => {
                         setPhoneNumber(e.target.value);
                         clear('phone');
+                        clear('general');
                       }}
                       placeholder="07 01 02 03 04"
                       className={`${inputClass(!!errors.phone)} font-mono text-lg`}
@@ -452,6 +472,7 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
                             onChange={e => {
                               setPhoneNumber(e.target.value);
                               clear('phone');
+                              clear('general');
                             }}
                             placeholder="07 01 02 03 04"
                             className={`${inputClass(!!errors.phone)} font-mono text-lg`}

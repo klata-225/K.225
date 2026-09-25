@@ -53,7 +53,8 @@ export default function Navbar({
     ? [
         { id: 'space', label: 'Mon espace' },
         { id: 'declare-lost', label: "J'ai perdu un document" },
-        { id: 'declare-found', label: "J'ai trouvé un document" }
+        { id: 'declare-found', label: "J'ai trouvé un document" },
+        ...(currentUser.isStaff ? [{ id: 'supervision', label: 'Supervision' }] : []),
       ]
     : [
         { id: 'home', label: 'Accueil' },

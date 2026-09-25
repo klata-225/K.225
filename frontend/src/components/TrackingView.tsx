@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { Search, ShieldCheck, MapPin, Calendar, Compass, ArrowRight, UserCheck, AlertCircle, FileText, Sparkles, RefreshCw } from 'lucide-react';
 import { User } from '../types';
 import { chercherPieces, PieceTrouvee } from '../api/recherche';
+import { documents } from '../api/klata';
+import { ApiSuivi } from '../api/types';
+import { telephoneApi } from '../api/conversion';
 import { DOCUMENT_CONFIGS } from '../data';
 
 interface TrackingViewProps {
@@ -24,6 +27,28 @@ export default function TrackingView({
   const [searchError, setSearchError] = useState('');
 
   const [searchType, setSearchType] = useState<string | undefined>(undefined);
+
+  // Suivi d'une déclaration sans compte : numéro de suivi et téléphone
+  const [trackRef, setTrackRef] = useState('');
+  const [trackPhone, setTrackPhone] = useState('');
+  const [trackResult, setTrackResult] = useState<ApiSuivi | null>(null);
+  const [trackError, setTrackError] = useState('');
+  const [tracking, setTracking] = useState(false);
+
+  const track = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!trackRef.trim() || !trackPhone.trim()) return;
+    setTracking(true);
+    setTrackError('');
+    setTrackResult(null);
+    try {
+      setTrackResult(await documents.suivi(trackRef.trim(), telephoneApi(trackPhone)));
+    } catch (erreur) {
+      setTrackError(erreur instanceof Error ? erreur.message : 'Suivi impossible.');
+    } finally {
+      setTracking(false);
+    }
+  };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -74,7 +99,7 @@ export default function TrackingView({
               <h3 className="text-base font-black text-slate-800 uppercase tracking-wide">
                 1. Rechercher une pièce trouvée
               </h3>
-              <p className="text-xs text-slate-400 font-medium">
+              <p className="text-xs text-slate-500 font-medium">
                 Saisissez le nom complet écrit sur la pièce (nom et prénoms)
               </p>
             </div>
@@ -114,7 +139,7 @@ export default function TrackingView({
             {hasSearched && !isSearching && searchResults !== null && (
               <div className="space-y-4">
                 <div className="flex justify-between items-center border-b border-slate-100 pb-2">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
                     Résultats de l'enquête
                   </span>
                   <span className="bg-indigo-100 text-indigo-700 text-[9px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider">
@@ -146,7 +171,7 @@ export default function TrackingView({
                             Type : <span className="text-slate-800 font-bold">{res.docName}</span>
                           </div>
 
-                          <div className="flex items-center gap-3 text-[10px] text-slate-400 font-medium">
+                          <div className="flex items-center gap-3 text-[10px] text-slate-500 font-medium">
                             <span className="flex items-center gap-0.5">
                               <MapPin className="w-3 h-3 text-slate-400" />
                               {res.place}
@@ -217,10 +242,59 @@ export default function TrackingView({
               <h3 className="text-base font-black text-slate-800 uppercase tracking-wide">
                 2. Suivre un dossier
               </h3>
-              <p className="text-xs text-slate-400 font-medium">
+              <p className="text-xs text-slate-500 font-medium">
                 Vous avez déjà déclaré un document égaré ?
               </p>
             </div>
+
+            <form onSubmit={track} className="space-y-2" id="tracking-form">
+              <label htmlFor="track-ref" className="block text-xs font-bold text-slate-700">Numéro de suivi</label>
+              <input
+                id="track-ref"
+                value={trackRef}
+                onChange={e => setTrackRef(e.target.value.toUpperCase())}
+                placeholder="PER-XXXXXX"
+                autoComplete="off"
+                className="w-full text-sm px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+              />
+              <label htmlFor="track-phone" className="block text-xs font-bold text-slate-700">Téléphone laissé à la déclaration</label>
+              <input
+                id="track-phone"
+                inputMode="tel"
+                value={trackPhone}
+                onChange={e => setTrackPhone(e.target.value)}
+                placeholder="07 01 02 03 04"
+                className="w-full text-sm px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+              />
+              <button
+                type="submit"
+                disabled={tracking}
+                className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black uppercase rounded-xl cursor-pointer disabled:opacity-60"
+              >
+                {tracking ? 'Recherche…' : 'Suivre ma déclaration'}
+              </button>
+              {trackError && (
+                <p className="text-xs text-rose-700" role="alert">
+                  {trackError}
+                </p>
+              )}
+              {trackResult && (
+                <div className="p-3 bg-emerald-50 border border-emerald-100 rounded-xl text-xs text-emerald-900 space-y-1" role="status">
+                  <p className="font-bold">{trackResult.statut_libelle}</p>
+                  <p>Perte du {new Date(trackResult.date_perte).toLocaleDateString('fr-FR')}, déclarée le {new Date(trackResult.declaree_le).toLocaleDateString('fr-FR')}.</p>
+                  {trackResult.pieces_correspondantes > 0 && (
+                    <p className="font-bold">
+                      {trackResult.pieces_correspondantes > 1
+                        ? `${trackResult.pieces_correspondantes} pièces trouvées correspondent à votre déclaration.`
+                        : 'Une pièce trouvée correspond à votre déclaration.'}
+                    </p>
+                  )}
+                  {!trackResult.compte_cree && (
+                    <p>Créez votre compte avec ce numéro pour réclamer une pièce dès qu'elle est retrouvée.</p>
+                  )}
+                </div>
+              )}
+            </form>
 
             <p className="text-xs text-slate-500 leading-relaxed font-medium">
               Connectez-vous à votre espace sécurisé en saisissant votre numéro de téléphone afin de vérifier l'état d'avancement, consulter les correspondances d'inventeurs ou procéder à l'arbitrage.

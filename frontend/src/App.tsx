@@ -56,6 +56,8 @@ const DepositDetail = lazy(() => import('./components/commissariat/DepositDetail
 const LegalPage = lazy(() => import('./pages/LegalPage'));
 const AboutPage = lazy(() => import('./pages/AboutPage'));
 const MySpace = lazy(() => import('./components/space/MySpace'));
+const SupervisionPage = lazy(() => import('./pages/SupervisionPage'));
+const InventoryPanel = lazy(() => import('./components/commissariat/InventoryPanel'));
 
 /** Les écrans de l'espace personnel : un seul espace, quels que soient mes dossiers. */
 const SPACE_SECTIONS = [
@@ -280,12 +282,13 @@ export default function App() {
   }, []);
 
   const alertActions: AlertActions = {
-    onCreate: async ({ documentType, ownerName, reason, severity }) => {
+    onCreate: async ({ documentType, ownerName, reason, severity, stolen }) => {
       const alerte = await commissariat.creerAlerte({
         type_document: documentType,
         nom_proprietaire: ownerName,
         motif: reason,
         gravite: severity,
+        est_vol: stolen,
       });
       setUrgentAlerts(prev => [versAlerte(alerte), ...prev]);
     },
@@ -361,7 +364,8 @@ export default function App() {
 
   // Lien vers l'espace sans être connecté : connexion d'abord, puis retour à cet écran
   useEffect(() => {
-    if (!sessionChecked || currentUser || !SPACE_SECTIONS.includes(activeSection)) return;
+    const needsAccount = SPACE_SECTIONS.includes(activeSection) || activeSection === 'supervision';
+    if (!sessionChecked || currentUser || !needsAccount) return;
     setReturnSection(activeSection);
     setActiveSectionState('home');
     window.history.replaceState(null, '', '/');
@@ -742,6 +746,18 @@ export default function App() {
           </div>
         )}
 
+        {activeSection === 'supervision' && currentUser && (
+          <div className="animate-fade-in">
+            {currentUser.isStaff ? (
+              <SupervisionPage onBack={() => goTo('space')} />
+            ) : (
+              <p className="max-w-xl mx-auto my-16 p-6 text-center bg-white border border-slate-200 rounded-3xl text-slate-700">
+                Cette page est réservée à l'équipe KLATA.
+              </p>
+            )}
+          </div>
+        )}
+
         {activeSection === 'commissariat' && (
           <div className="animate-fade-in text-left" id="view-commissariat">
             {!agentInfo ? (
@@ -776,6 +792,8 @@ export default function App() {
                     mobilePanels={<StationsRail tone="light" stations={stationCards} />}
                   />
                 )}
+
+                {commissariatTab === 'register' && <InventoryPanel deposits={deposits} />}
 
                 {commissariatTab === 'register' && (
                   <RegisterTable

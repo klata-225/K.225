@@ -67,6 +67,7 @@ export const versUtilisateur = (compte: ApiCompte): User => ({
   isVerified: compte.is_verified,
   hasIdDocument: Boolean(compte.piece_identite_recto && compte.piece_identite_verso),
   idVerified: compte.identite_verifiee,
+  isStaff: compte.is_staff,
 });
 
 // ---------------------------------------------------------------- déclarations
@@ -255,6 +256,7 @@ export const versPoste = (poste: ApiPoste): StationOption => ({
   name: poste.libelle,
   address: poste.adresse || poste.quartier,
   openWeekend: poste.ouvert_weekend,
+  city: poste.ville,
 });
 
 /** Fiche complète d'un poste (annuaire du commissariat). */
@@ -317,4 +319,5 @@ export const versAlerte = (alerte: ApiAlerte): UrgentRequest => ({
   rewardAmount: alerte.recompense,
   status: STATUTS_ALERTE[alerte.statut],
   severity: alerte.gravite,
+  stolen: alerte.est_vol,
 });

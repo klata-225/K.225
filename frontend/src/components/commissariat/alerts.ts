@@ -3,7 +3,7 @@ export type AlertStatus = 'Alerte Active' | 'Recherche En Cours' | 'Localisé';
 
 /** Actions sur les alertes, exécutées par l'API */
 export interface AlertActions {
-  onCreate: (alert: { documentType: string; ownerName: string; reason: string; severity: Severity }) => Promise<void>;
+  onCreate: (alert: { documentType: string; ownerName: string; reason: string; severity: Severity; stolen: boolean }) => Promise<void>;
   onMarkFound: (id: string) => Promise<void>;
 }
 
@@ -19,6 +19,8 @@ export interface UrgentRequest {
   rewardAmount: number;
   status: AlertStatus;
   severity: Severity;
+  /** Pièce déclarée volée : si elle est déposée au guichet, le dossier passe en litige */
+  stolen?: boolean;
 }
 
 /** Teintes pastel appliquées aux cartes d'alerte, en rotation. */

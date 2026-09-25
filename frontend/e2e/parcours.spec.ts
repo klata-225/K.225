@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, Page, test } from '@playwright/test';
 
 /**
@@ -12,6 +13,24 @@ const PNG = Buffer.from(
   'base64'
 );
 const photo = (name: string) => ({ name, mimeType: 'image/png', buffer: PNG });
+
+/**
+ * Aucune violation d'accessibilité grave ou critique sur l'écran affiché.
+ * La mesure est refaite quelques fois : un écran encore en train d'apparaître
+ * (fondu) donne un faux défaut de contraste, un vrai défaut échoue à chaque essai.
+ */
+async function verifierAccessibilite(page: Page, ecran: string) {
+  let graves: string[] = [];
+  for (let essai = 0; essai < 4; essai += 1) {
+    if (essai) await page.waitForTimeout(500);
+    const resultat = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+    graves = resultat.violations
+      .filter(v => v.impact === 'serious' || v.impact === 'critical')
+      .map(v => `${ecran} — ${v.id} : ${v.nodes.slice(0, 3).map(n => `${n.target.join(' ')} (${n.failureSummary ?? ''})`).join(' | ')}`);
+    if (graves.length === 0) return;
+  }
+  expect(graves, graves.join('\n')).toEqual([]);
+}
 
 /** Bandeau des conditions d'utilisation : accepté comme le ferait la personne. */
 async function accepterConditions(page: Page) {
@@ -56,6 +75,7 @@ test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ 
   await amadou.locator('#nav-auth-register-btn').click();
   await inscrire(amadou, 'Amadou', 'Diallo', '01 01 01 01 21');
   await expect(amadou).toHaveURL(/\/espace$/);
+  await verifierAccessibilite(amadou, 'espace personnel');
 
   await amadou.goto('/declarer/trouvaille');
   await amadou.locator('#submit-declaration-btn').click();
@@ -81,6 +101,17 @@ test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ 
   await aya.locator('#decl-phone').fill('07 07 07 07 21');
   await aya.locator('#submit-declaration-btn').click();
   await expect(aya.getByText('Votre pièce a été déclarée trouvée')).toBeVisible();
+  const numeroSuivi = (await aya.locator('#tracking-refs strong').textContent())!.trim();
+  expect(numeroSuivi).toMatch(/^PER-[A-Z2-9]{6}$/);
+
+  // Suivi sans compte, depuis un autre navigateur
+  const visiteur = await (await browser.newContext()).newPage();
+  await visiteur.goto('/suivi');
+  await accepterConditions(visiteur);
+  await visiteur.locator('#track-ref').fill(numeroSuivi);
+  await visiteur.locator('#track-phone').fill('07 07 07 07 21');
+  await visiteur.getByRole('button', { name: 'Suivre ma déclaration' }).click();
+  await expect(visiteur.getByText('Une pièce trouvée correspond à votre déclaration.')).toBeVisible();
 
   // 3. Elle la réclame : inscription avec le même numéro, puis demande envoyée
   await aya.getByRole('button', { name: /m'inscrire pour la récupérer/ }).click();
@@ -95,7 +126,9 @@ test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ 
 
   // 5. Aya voit la pièce et paie la récompense, avec un pourboire
   await aya.goto('/espace/pieces-retrouvees');
+  await verifierAccessibilite(aya, 'pièces retrouvées');
   await aya.getByRole('button', { name: /Oui, payer/ }).click();
+  await verifierAccessibilite(aya, 'paiement');
   await aya.getByRole('radio', { name: /^1[\s ]000 F$/ }).click();
   await aya.locator('#pay-submit').click();
   await expect(aya.getByText('Récompense consignée')).toBeVisible();
@@ -123,6 +156,8 @@ test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ 
   await expect(notice).toBeVisible();
   await agent.locator('#agent-code').fill((await notice.textContent())!.match(/(\d{6})/)![1]);
   await agent.locator('#commissariat-login-btn').click();
+  await expect(agent.getByRole('button', { name: /Enregistrer un dépôt/ }).first()).toBeVisible();
+  await verifierAccessibilite(agent, 'tableau de bord agent');
   await agent.getByRole('button', { name: /Enregistrer un dépôt/ }).first().click();
   await agent.locator('#depot-code').fill(codeDepot);
   await agent.locator('#depot-search-btn').click();
@@ -132,6 +167,13 @@ test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ 
   await agent.locator('#depot-check-document').check();
   await agent.locator('#depot-submit-btn').click();
   await expect(agent.getByText('Dépôt enregistré')).toBeVisible();
+
+  // Inventaire du coffre : la pièce est bien là
+  await agent.getByRole('button', { name: /Registre des pièces/ }).first().click();
+  await agent.locator('#inventory-start').click();
+  await agent.getByRole('dialog').getByRole('checkbox').first().check();
+  await agent.getByRole('button', { name: 'Tout est présent, enregistrer' }).click();
+  await expect(agent.getByText(/conforme\./)).toBeVisible();
 
   // 8. Aya voit son code de retrait
   await aya.goto('/espace');
@@ -155,7 +197,22 @@ test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ 
   await agent.getByRole('button', { name: 'Confirmer la remise' }).click();
   await expect(agent.getByText('Restitution Clôturée')).toBeVisible();
 
-  // 10. Amadou reçoit sa récompense, pourboire compris : 4 500 + 1 000 F
+  // 10. L'équipe KLATA voit l'activité dans la supervision
+  const equipe = await (await browser.newContext()).newPage();
+  await equipe.goto('/');
+  await accepterConditions(equipe);
+  await equipe.locator('#nav-auth-menu-btn').click();
+  await equipe.locator('#nav-auth-login-btn').click();
+  await equipe.locator('#auth-phone').fill('07 00 00 00 98');
+  await equipe.locator('#submit-phone-btn').click();
+  await saisirCode(equipe);
+  await expect(equipe.locator('#otp-auth-modal')).toBeHidden();
+  await equipe.goto('/supervision');
+  await expect(equipe.getByRole('heading', { name: 'Supervision' })).toBeVisible();
+  await expect(equipe.getByText('Restitutions', { exact: true })).toBeVisible();
+  await verifierAccessibilite(equipe, 'supervision');
+
+  // 11. Amadou reçoit sa récompense, pourboire compris : 4 500 + 1 000 F
   await amadou.goto('/espace/argent');
   await expect(amadou.getByText(/5[\s ]500 F/).first()).toBeVisible();
 });

@@ -75,7 +75,7 @@ export default function EscrowFlowCard() {
                 <Icon className="w-3.5 h-3.5" aria-hidden="true" />
               </span>
               <div className="relative z-10 min-w-0">
-                <p className="text-xs font-medium text-slate-500">{step.who}</p>
+                <p className="text-xs font-medium text-slate-600">{step.who}</p>
                 <p className="font-semibold text-slate-900">{step.title}</p>
                 <p className="text-sm text-slate-600">{step.detail}</p>
               </div>
