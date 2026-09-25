@@ -106,8 +106,14 @@ class TransactionViewSet(viewsets.ReadOnlyModelViewSet):
         if sequestre.statut not in ('en_attente', 'echoue'):
             return erreur('Transaction déjà traitée')
 
-        # Double clic ou retour sur la page : le lien récent est réutilisé
+        # Double clic ou retour sur la page : le lien récent est réutilisé (pourboire inchangé)
         existant = services.lien_paiement_existant(sequestre)
+        if existant is None and 'pourboire' in request.data:
+            try:
+                sequestre = services.appliquer_pourboire(sequestre, request.data.get('pourboire') or 0)
+            except (services.ErreurMetier, ArithmeticError, ValueError, TypeError) as exc:
+                message = str(exc) if isinstance(exc, services.ErreurMetier) else "Pourboire invalide."
+                return erreur(message)
         if existant is not None and sequestre.statut == 'en_attente':
             return Response({
                 'lien_paiement': existant.lien_paiement,

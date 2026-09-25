@@ -93,7 +93,7 @@ def trouver_dossier(code, agent):
 
 # --- Dépôt ---------------------------------------------------------------------
 
-def deposer(agent, code_depot, etat_piece, numero_piece_deposant):
+def deposer(agent, code_depot, etat_piece, numero_piece_deposant, photo=None):
     """La personne qui a trouvé la pièce la remet au poste avec son code DEP."""
     verifier_guichet_ouvert(agent)
     code = normaliser_code(code_depot)
@@ -119,6 +119,7 @@ def deposer(agent, code_depot, etat_piece, numero_piece_deposant):
             agent_depot=agent,
             etat_piece=etat_piece,
             numero_piece_deposant=numero_piece_deposant.strip(),
+            photo_depot=photo,
         )
         notifier(dossier.perdant, 'RDV', "Votre pièce est au commissariat",
                  f"Votre pièce vous attend au {agent.commissariat.libelle} ({agent.commissariat.adresse}). "

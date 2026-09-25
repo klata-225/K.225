@@ -19,13 +19,13 @@ import {
 } from 'lucide-react';
 import { User, Demande, DeclarationPerte, DeclarationDecouverte, Position } from '../../types';
 import { DOCUMENT_CONFIGS, getDocumentPricing } from '../../data';
-import { argent, documents, dossiers, frais, temoignages } from '../../api/klata';
+import { argent, compte, documents, dossiers, frais, temoignages } from '../../api/klata';
 import { ApiNotification, ApiPropositionPack } from '../../api/types';
 import NotificationsList from './NotificationsList';
 import { ApiError } from '../../api/client';
 import { dateFr, dateIso, telephoneApi, telephoneValide } from '../../api/conversion';
 import Button from '../ui/Button';
-import { Field, inputClass, SHORT_DOC_NAMES } from '../declaration/formKit';
+import { Field, inputClass, PhotoSlot, SHORT_DOC_NAMES } from '../declaration/formKit';
 import TestimonialForm from '../TestimonialForm';
 import PhotoCarousel, { CarouselPhoto } from './PhotoCarousel';
 import { Withdrawal, WithdrawMethod, WITHDRAW_METHODS, MIN_WITHDRAWAL, methodName } from '../inventor/withdrawals';
@@ -60,6 +60,8 @@ interface MySpaceProps {
   onClaim: (foundDecId: string, lossId: string) => void;
   notifications: ApiNotification[];
   onReadNotifications: () => void;
+  /** Profil mis à jour (pièce d'identité envoyée) */
+  onUserUpdated: (user: User) => void;
   /** Message de bienvenue après rattachement des déclarations */
   notice?: string;
   onDismissNotice?: () => void;
@@ -172,6 +174,7 @@ export default function MySpace({
   onClaim,
   notifications,
   onReadNotifications,
+  onUserUpdated,
   notice,
   onDismissNotice,
 }: MySpaceProps) {
@@ -196,6 +199,14 @@ export default function MySpace({
 
   // Paiement
   const [payError, setPayError] = useState('');
+  /** Pourboire facultatif, versé en entier à la personne qui a trouvé la pièce */
+  const [tip, setTip] = useState(0);
+
+  // Pièce d'identité, exigée avant un retrait
+  const [idRecto, setIdRecto] = useState<string | null>(null);
+  const [idVerso, setIdVerso] = useState<string | null>(null);
+  const [idSending, setIdSending] = useState(false);
+  const [idError, setIdError] = useState('');
   const [isPaying, setIsPaying] = useState(false);
   const [payDone, setPayDone] = useState(false);
 
@@ -253,6 +264,8 @@ export default function MySpace({
   const minWithdrawal = wallet?.minimum || MIN_WITHDRAWAL;
 
   const payingDemande = demandes.find(d => d.id === payingDemandeId) ?? null;
+  /** Récompense sans l'ancien pourboire, plus celui choisi maintenant */
+  const payTotal = payingDemande ? rewardFor(payingDemande).total - (payingDemande.tip ?? 0) + tip : 0;
 
   /**
    * Les photos à montrer pour un dossier : la pièce concernée, recto et verso,
@@ -332,7 +345,7 @@ export default function MySpace({
     setPayError('');
     setIsPaying(true);
     try {
-      await dossiers.payerRecompense(payingDemande.id);
+      await dossiers.payerRecompense(payingDemande.id, tip);
       await onRefresh();
       setPayDone(true);
     } catch (error) {
@@ -363,6 +376,29 @@ export default function MySpace({
       setWError(champ ? { phone: champ } : { amount: errorText(error) });
     } finally {
       setWSending(false);
+    }
+  };
+
+  const sendIdDocument = async () => {
+    if (!idRecto || !idVerso) {
+      setIdError('Ajoutez le recto et le verso.');
+      return;
+    }
+    setIdSending(true);
+    setIdError('');
+    try {
+      const profil = await compte.completerProfil({ recto: idRecto, verso: idVerso });
+      onUserUpdated({
+        ...currentUser,
+        hasIdDocument: Boolean(profil.piece_identite_recto && profil.piece_identite_verso),
+        idVerified: profil.identite_verifiee,
+      });
+      setIdRecto(null);
+      setIdVerso(null);
+    } catch (error) {
+      setIdError(errorText(error));
+    } finally {
+      setIdSending(false);
     }
   };
 
@@ -987,6 +1023,9 @@ export default function MySpace({
                   )}
 
                   <p className="text-center text-lg font-semibold text-slate-900">Lui ouvrir l'accès à la photo ?</p>
+                  <p className="text-center text-sm text-slate-500">
+                    Répondez sous 48 heures : sans réponse, la demande est annulée.
+                  </p>
 
                   {actionError && busyId === null && (
                     <p className="text-sm text-rose-700" role="alert">
@@ -1306,7 +1345,33 @@ export default function MySpace({
               </Button>
             </section>
           ) : (
+            !currentUser.hasIdDocument ? (
+            <section className="p-5 sm:p-6 bg-white border border-slate-200 rounded-3xl space-y-4" id="withdraw-id">
+              <h2 className="text-lg font-semibold text-slate-900">Votre pièce d'identité</h2>
+              <p className="text-sm text-slate-600">
+                Avant le premier versement, KLATA vérifie votre identité. Elle reste privée et n'est jamais publiée.
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                <PhotoSlot id="withdraw-id-recto" label="Recto" preview={idRecto} onChange={url => { setIdRecto(url); setIdError(''); }} />
+                <PhotoSlot id="withdraw-id-verso" label="Verso" preview={idVerso} onChange={url => { setIdVerso(url); setIdError(''); }} />
+              </div>
+              {idError && (
+                <p className="text-sm text-rose-700" role="alert">
+                  {idError}
+                </p>
+              )}
+              <Button size="lg" className="w-full" disabled={idSending} onClick={sendIdDocument}>
+                {idSending ? 'Envoi…' : 'Envoyer ma pièce'}
+              </Button>
+            </section>
+            ) : (
             <section className="p-5 sm:p-6 bg-white border border-slate-200 rounded-3xl space-y-5">
+              {!currentUser.idVerified && (
+                <p className="p-4 bg-amber-50 text-amber-900 rounded-2xl text-sm">
+                  Votre pièce d'identité est en cours de vérification. Vous pouvez faire la demande : elle sera versée
+                  dès la vérification terminée.
+                </p>
+              )}
               <div className="p-4 bg-slate-50 rounded-2xl text-center">
                 <p className="text-sm text-slate-600">Disponible</p>
                 <p className="font-display text-3xl font-semibold text-slate-900">{fcfa(balance)}</p>
@@ -1380,6 +1445,7 @@ export default function MySpace({
                 <ArrowRight className="w-5 h-5" aria-hidden="true" />
               </Button>
             </section>
+            )
           ))}
 
         {/* ------------------------------------------------ Paiements */}
@@ -1440,8 +1506,31 @@ export default function MySpace({
               <section className="p-5 sm:p-6 bg-white border border-slate-200 rounded-3xl space-y-5">
                 <div className="p-4 bg-slate-50 rounded-2xl text-center">
                   <p className="text-sm text-slate-600">{payingDemande.docName}</p>
-                  <p className="font-display text-4xl font-semibold text-slate-900">{fcfa(rewardFor(payingDemande).total)}</p>
+                  <p className="font-display text-4xl font-semibold text-slate-900">{fcfa(payTotal)}</p>
+                  {tip > 0 && <p className="text-sm text-slate-600">dont {fcfa(tip)} de pourboire</p>}
                 </div>
+
+                <fieldset>
+                  <legend className="text-sm font-medium text-slate-800 mb-2">
+                    Un pourboire pour la personne qui a trouvé votre pièce ? (facultatif, versé en entier)
+                  </legend>
+                  <div className="grid grid-cols-4 gap-2">
+                    {[0, 500, 1000, 2000].map(amount => (
+                      <button
+                        key={amount}
+                        type="button"
+                        role="radio"
+                        aria-checked={tip === amount}
+                        onClick={() => setTip(amount)}
+                        className={`min-h-12 rounded-xl border text-sm font-semibold cursor-pointer transition-colors ${
+                          tip === amount ? 'border-emerald-600 bg-emerald-50 text-emerald-800' : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {amount === 0 ? 'Non merci' : fcfa(amount)}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
 
                 <p className="p-4 bg-slate-50 rounded-2xl text-sm text-slate-700">
                   Vous choisirez Wave, Orange Money, MTN MoMo ou la carte bancaire sur la page sécurisée de Genius Pay.
@@ -1463,7 +1552,7 @@ export default function MySpace({
                   ) : (
                     <>
                       <Coins className="w-5 h-5" aria-hidden="true" />
-                      Payer {fcfa(rewardFor(payingDemande).total)} avec Genius Pay
+                      Payer {fcfa(payTotal)} avec Genius Pay
                     </>
                   )}
                 </Button>

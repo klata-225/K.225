@@ -13,7 +13,12 @@ class RetraitAdmin(admin.ModelAdmin):
        (indiquer la référence du transfert dans le champ prévu avant l'action) ;
     ou « Rejeter » : le montant revient au solde de la personne.
     """
-    list_display = ['inventeur', 'montant', 'operateur', 'telephone', 'statut', 'created_at', 'traite_le']
+    list_display = ['inventeur', 'identite', 'montant', 'operateur', 'telephone', 'statut', 'created_at', 'traite_le']
+    list_select_related = ['inventeur']
+
+    @admin.display(description="Identité vérifiée", boolean=True)
+    def identite(self, retrait):
+        return retrait.inventeur.identite_verifiee
     list_filter = ['statut', 'operateur']
     search_fields = ['inventeur__telephone', 'telephone', 'reference_operateur']
     readonly_fields = ['inventeur', 'montant', 'operateur', 'telephone', 'statut', 'traite_par', 'traite_le',

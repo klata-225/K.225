@@ -199,7 +199,7 @@ class RecherchePubliqueTestCase(BaseTestCase):
         self.assertTrue(reponse.json()['correspondance'])
         resultat = reponse.json()['resultats'][0]
         # L'identifiant permet de réclamer ; ni nom ni numéro ne sont renvoyés
-        self.assertEqual(set(resultat), {'id', 'type_document', 'date_decouverte', 'lieu_decouverte'})
+        self.assertEqual(set(resultat), {'id', 'type_document', 'date_decouverte', 'lieu_decouverte', 'approchant'})
 
     def test_par_nom_complet(self):
         self.assertTrue(self.rechercher(nom_proprietaire='Aya Marie Kouassi').json()['correspondance'])

@@ -80,6 +80,10 @@ def upload_documents_trouves(instance, filename):
     return _nom_aleatoire('documents_trouves', filename)
 
 
+def upload_photos_depot(instance, filename):
+    return _nom_aleatoire('photos_depot', filename)
+
+
 def valider_taille_image(fichier):
     limite = settings.MAX_UPLOAD_IMAGE_MB * 1024 * 1024
     if fichier.size > limite:

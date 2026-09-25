@@ -5,6 +5,7 @@ Toutes les opérations verrouillent les lignes concernées (select_for_update)
 à l'intérieur d'une transaction de base de données.
 """
 import logging
+from decimal import Decimal
 from datetime import datetime, time, timedelta
 
 from django.conf import settings
@@ -235,6 +236,29 @@ def lien_paiement_existant(objet):
     """Lien récent encore en attente, à réutiliser plutôt que d'en créer un autre."""
     seuil = timezone.now() - timedelta(minutes=settings.LIEN_PAIEMENT_VALIDITE_MINUTES)
     return objet.references_paiement.filter(statut='en_attente', created_at__gte=seuil).first()
+
+
+def appliquer_pourboire(sequestre, pourboire):
+    """
+    Pourboire facultatif du propriétaire, avant paiement : ajouté à la récompense
+    et versé en entier à la personne qui a trouvé la pièce (pas de commission).
+    """
+    pourboire = Decimal(pourboire or 0)
+    if pourboire < 0 or pourboire > settings.POURBOIRE_MAX:
+        raise ErreurMetier(f"Le pourboire va de 0 à {settings.POURBOIRE_MAX} FCFA.")
+    with db_transaction.atomic():
+        sequestre = Transaction.objects.select_for_update().get(pk=sequestre.pk)
+        if sequestre.statut not in ('en_attente', 'echoue'):
+            raise ErreurMetier("Cette transaction a déjà été payée.")
+        if sequestre.lot_id and sequestre.lot.statut == 'en_attente':
+            raise ErreurMetier("Le pourboire n'est pas disponible pour un pack.")
+        ecart = pourboire - sequestre.pourboire
+        if ecart:
+            sequestre.montant_recompense += ecart
+            sequestre.montant_inventeur += ecart
+            sequestre.pourboire = pourboire
+            sequestre.save(update_fields=['montant_recompense', 'montant_inventeur', 'pourboire', 'updated_at'])
+    return sequestre
 
 
 def preparer_paiement_sequestre(sequestre, reference, lien):
@@ -559,6 +583,111 @@ def traiter_delais_depot(maintenant=None):
                  f"d'identité et votre code de retrait.")
         logger.warning("Pièce en garde depuis plus de %s jours : dépôt %s.", settings.RAPPEL_RETRAIT_JOURS, depot.pk)
     return rappels, remboursements
+
+
+def traiter_reponses_acces(maintenant=None):
+    """
+    Demandes d'accès sans réponse de la personne qui a trouvé la pièce :
+    relance après RELANCE_ACCES_HEURES, puis la demande est libérée après
+    DELAI_REPONSE_ACCES_HEURES (la perte du demandeur repart en recherche).
+    Renvoie (relances, demandes libérées).
+    """
+    maintenant = maintenant or timezone.now()
+    en_attente = Transaction.objects.filter(active=True, statut_acces='demande')
+
+    relances = 0
+    for dossier in en_attente.filter(
+        relance_acces_envoyee=False,
+        created_at__lte=maintenant - timedelta(hours=settings.RELANCE_ACCES_HEURES),
+        created_at__gt=maintenant - timedelta(hours=settings.DELAI_REPONSE_ACCES_HEURES),
+    ):
+        if not Transaction.objects.filter(pk=dossier.pk, relance_acces_envoyee=False).update(relance_acces_envoyee=True):
+            continue
+        notifier(dossier.inventeur, 'ACCES', "Rappel : une personne attend votre réponse",
+                 "Quelqu'un pense que la pièce que vous avez trouvée est la sienne. Comparez ses informations "
+                 "dans votre espace KLATA : sans réponse, la demande sera annulée.")
+        relances += 1
+
+    liberees = 0
+    for dossier in en_attente.filter(created_at__lte=maintenant - timedelta(hours=settings.DELAI_REPONSE_ACCES_HEURES)):
+        with db_transaction.atomic():
+            dossier = Transaction.objects.select_for_update().get(pk=dossier.pk)
+            if not dossier.active or dossier.statut_acces != 'demande':
+                continue
+            _remettre_a_disposition(dossier, "sans réponse de la personne qui a trouvé la pièce")
+            notifier(dossier.perdant, 'ACCES', "Demande sans réponse",
+                     "La personne qui détient la pièce n'a pas répondu à temps. Votre déclaration de perte "
+                     "reste active et vous pouvez refaire une demande.")
+        liberees += 1
+    return relances, liberees
+
+
+def traiter_pieces_oubliees(maintenant=None):
+    """
+    Pièces jamais réclamées ou jamais retirées :
+    - annonce sans réclamation depuis DECOUVERTE_DUREE_MAX_JOURS : close, et la
+      personne est invitée à remettre la pièce à un commissariat ou à l'administration ;
+    - pièce en garde depuis DEPOT_DUREE_MAX_JOURS : transférée à l'administration
+      émettrice ; la personne qui l'a trouvée a fait sa part, sa récompense est versée.
+    Renvoie (annonces closes, dépôts transférés).
+    """
+    maintenant = maintenant or timezone.now()
+
+    closes = 0
+    anciennes = DeclarationDecouverte.objects.filter(
+        active=True, statut='en_attente',
+        created_at__lte=maintenant - timedelta(days=settings.DECOUVERTE_DUREE_MAX_JOURS),
+    )
+    for decouverte in anciennes:
+        if dossiers_actifs_sur(declaration_decouverte=decouverte).exists():
+            continue
+        if not DeclarationDecouverte.objects.filter(pk=decouverte.pk, statut='en_attente').update(
+            statut='cloture', expiree_le=maintenant,
+        ):
+            continue
+        notifier(decouverte.inventeur, 'MATCH', "Pièce jamais réclamée",
+                 f"Personne n'a réclamé la pièce ({decouverte.type_document}) que vous avez signalée. "
+                 f"Merci de la remettre au commissariat le plus proche : elle sera transmise à l'administration.")
+        closes += 1
+
+    from commissariat.models import Depot
+    transferes = 0
+    for depot in Depot.objects.filter(
+        statut='en_garde', date_depot__lte=maintenant - timedelta(days=settings.DEPOT_DUREE_MAX_JOURS),
+    ):
+        try:
+            transferer_depot(depot.pk)
+        except ErreurMetier:
+            continue
+        transferes += 1
+    return closes, transferes
+
+
+def transferer_depot(depot_id):
+    """Pièce jamais retirée : transférée à l'administration, récompense versée à l'inventeur."""
+    from commissariat.models import Depot
+    with db_transaction.atomic():
+        depot = Depot.objects.select_for_update().select_related('commissariat').get(pk=depot_id)
+        if depot.statut != 'en_garde':
+            raise ErreurMetier("Seule une pièce en garde peut être transférée.")
+        sequestre = Transaction.objects.select_for_update().get(pk=depot.dossier_id)
+        if sequestre.statut != 'en_sequestre':
+            raise ErreurMetier("Le séquestre n'est pas payé.")
+        depot.statut = 'transferee'
+        depot.jeton_decharge = ''
+        depot.save(update_fields=['statut', 'jeton_decharge', 'updated_at'])
+        sequestre.statut = 'libere'
+        sequestre.date_liberation = timezone.now()
+        sequestre.save(update_fields=['statut', 'date_liberation', 'updated_at'])
+        _cloturer_declarations(sequestre)
+        notifier(sequestre.perdant, 'RDV', "Pièce transmise à l'administration",
+                 f"Votre pièce n'a pas été retirée au {depot.commissariat.libelle} dans le délai. Elle est "
+                 f"transmise à l'administration qui l'a délivrée : adressez-vous à elle pour la récupérer.")
+        notifier(sequestre.inventeur, 'LIBERATION', "Récompense libérée",
+                 f"La pièce que vous avez déposée n'a pas été retirée et a été transmise à l'administration. "
+                 f"Votre récompense de {sequestre.montant_inventeur} FCFA est disponible.")
+        logger.warning("Dépôt %s transféré à l'administration après %s jours.", depot.pk, settings.DEPOT_DUREE_MAX_JOURS)
+    return depot
 
 
 # --- Libération et remboursement ---------------------------------------------------

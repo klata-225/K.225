@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Search, ShieldCheck, MapPin, Calendar, Compass, ArrowRight, UserCheck, AlertCircle, FileText, Sparkles, RefreshCw } from 'lucide-react';
 import { User } from '../types';
 import { chercherPieces, PieceTrouvee } from '../api/recherche';
+import { DOCUMENT_CONFIGS } from '../data';
 
 interface TrackingViewProps {
   onTriggerAuth: (mode?: 'login' | 'register') => void;
@@ -22,16 +23,23 @@ export default function TrackingView({
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
 
-  const handleSearchSubmit = async (e: React.FormEvent) => {
+  const [searchType, setSearchType] = useState<string | undefined>(undefined);
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    void search();
+  };
+
+  const search = async (type?: string) => {
     if (!searchQuery.trim()) return;
 
     setIsSearching(true);
     setHasSearched(true);
     setSearchResults(null);
     setSearchError('');
+    setSearchType(type);
     try {
-      setSearchResults(await chercherPieces(searchQuery));
+      setSearchResults(await chercherPieces(searchQuery, type));
     } catch (erreur) {
       setSearchError(erreur instanceof Error ? erreur.message : 'La recherche a échoué.');
       setHasSearched(false);
@@ -127,6 +135,11 @@ export default function TrackingView({
                             <span className="text-[8px] font-black px-1.5 py-0.5 rounded uppercase tracking-wider bg-emerald-100 text-emerald-800">
                               Retrouvée par inventeur
                             </span>
+                            {res.approximate && (
+                              <span className="text-[8px] font-black px-1.5 py-0.5 rounded uppercase tracking-wider bg-amber-100 text-amber-800">
+                                Nom proche
+                              </span>
+                            )}
                           </div>
                           
                           <div className="text-xs font-semibold text-slate-600">
@@ -167,6 +180,21 @@ export default function TrackingView({
                         Cette pièce n'a peut-être pas encore été trouvée ou enregistrée. Créez une alerte de perte pour être notifié dès qu'un inventeur la dépose.
                       </p>
                     </div>
+                    {!searchType && (
+                      <div className="flex flex-wrap justify-center gap-2 px-4">
+                        <p className="w-full text-xs text-slate-500">Précisez le document pour accepter les petites fautes :</p>
+                        {DOCUMENT_CONFIGS.map(d => (
+                          <button
+                            key={d.id}
+                            type="button"
+                            onClick={() => void search(d.id)}
+                            className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:border-indigo-300 cursor-pointer"
+                          >
+                            {d.name}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     <button
                       type="button"
                       onClick={() => setActiveSection('declare-lost')}

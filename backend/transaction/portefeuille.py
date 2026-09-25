@@ -41,6 +41,11 @@ def solde(compte):
 def demander_retrait(compte, montant, operateur, telephone):
     """Crée une demande de retrait si le solde le permet (compte verrouillé : pas de double retrait)."""
     montant = Decimal(montant)
+    if not (compte.piece_identite_recto and compte.piece_identite_verso):
+        raise ErreurRetrait(
+            "Ajoutez votre pièce d'identité (recto et verso) dans votre profil : KLATA la vérifie avant "
+            "le premier versement."
+        )
     if montant < settings.RETRAIT_MINIMUM:
         raise ErreurRetrait(f"Le retrait minimum est de {settings.RETRAIT_MINIMUM} FCFA.")
     with db_transaction.atomic():
@@ -55,6 +60,8 @@ def marquer_paye(retrait, admin, reference=''):
         retrait = Retrait.objects.select_for_update().get(pk=retrait.pk)
         if retrait.statut != 'demande':
             raise ErreurRetrait("Ce retrait a déjà été traité.")
+        if not retrait.inventeur.identite_verifiee:
+            raise ErreurRetrait("Vérifiez d'abord la pièce d'identité de cette personne (fiche du compte).")
         retrait.statut = 'paye'
         retrait.reference_operateur = reference
         retrait.traite_par = admin

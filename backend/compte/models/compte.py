@@ -98,6 +98,12 @@ class Compte(AbstractUser):
         default=False,
         verbose_name="Téléphone vérifié"
     )
+    identite_verifiee = models.BooleanField(
+        default=False,
+        verbose_name="Pièce d'identité vérifiée par KLATA",
+        help_text="Obligatoire avant de verser un retrait.",
+    )
+    identite_verifiee_le = models.DateTimeField(null=True, blank=True, verbose_name="Identité vérifiée le")
     groups = models.ManyToManyField(
         'auth.Group',
         blank=True,

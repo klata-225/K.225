@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Search, PackageCheck, ChevronRight, Archive } from 'lucide-react';
-import { DepositRecord, formatDateTime, isToday, matchesQuery } from './register';
+import { DepositRecord, formatDateTime, isToday, matchesQuery, DEPOSIT_STATUS_LABELS } from './register';
 import { inputClass } from '../declaration/formKit';
 
 type Filter = 'garde' | 'restituees' | 'toutes';
@@ -31,7 +31,7 @@ const StatusBadge = ({ status }: { status: DepositRecord['status'] }) => (
     }`}
   >
     <span className={`w-1.5 h-1.5 rounded-full ${status === 'en_garde' ? 'bg-indigo-500' : 'bg-emerald-500'}`} aria-hidden="true" />
-    {status === 'en_garde' ? 'En garde' : 'Restituée'}
+    {DEPOSIT_STATUS_LABELS[status]}
   </span>
 );
 

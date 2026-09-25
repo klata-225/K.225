@@ -284,6 +284,18 @@ RECLAMATIONS_PAR_JOUR_MAX = int(os.environ.get('RECLAMATIONS_PAR_JOUR_MAX', '5')
 # Une pièce trouvée n'est publiée qu'une fois ses frais d'annonce payés
 FRAIS_DECLARATION_OBLIGATOIRES = env_bool('FRAIS_DECLARATION_OBLIGATOIRES', True)
 # Pack multi-documents : même propriétaire, même personne qui a trouvé les pièces
+# Réponse de la personne qui a trouvé la pièce à une demande d'accès : relance, puis libération
+RELANCE_ACCES_HEURES = int(os.environ.get('RELANCE_ACCES_HEURES', '24'))
+DELAI_REPONSE_ACCES_HEURES = int(os.environ.get('DELAI_REPONSE_ACCES_HEURES', '48'))
+# Pièces jamais réclamées : annonce close et invitation à remettre la pièce aux autorités
+DECOUVERTE_DUREE_MAX_JOURS = int(os.environ.get('DECOUVERTE_DUREE_MAX_JOURS', '180'))
+# Pièce jamais retirée au poste : transférée à l'administration émettrice, récompense versée
+DEPOT_DUREE_MAX_JOURS = int(os.environ.get('DEPOT_DUREE_MAX_JOURS', '180'))
+# Pourboire facultatif ajouté par le propriétaire, versé en entier à la personne qui a trouvé la pièce
+POURBOIRE_MAX = int(os.environ.get('POURBOIRE_MAX', '5000'))
+# Recherche tolérante : similarité minimale des noms (0 à 1) quand le type est précisé
+RECHERCHE_SEUIL_APPROCHANT = float(os.environ.get('RECHERCHE_SEUIL_APPROCHANT', '0.85'))
+
 PACK_MIN_DOCUMENTS = int(os.environ.get('PACK_MIN_DOCUMENTS', '3'))
 PACK_PRIX = int(os.environ.get('PACK_PRIX', '15000'))
 PACK_COMMISSION_TAUX = os.environ.get('PACK_COMMISSION_TAUX', '0.20')

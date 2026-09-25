@@ -682,6 +682,7 @@ export default function App() {
               pendingMatches={pendingMatches}
               notifications={notificationList}
               onReadNotifications={() => void lireNotifications()}
+              onUserUpdated={setCurrentUser}
               onClaim={handleClaimAfterDeclaration}
               notice={mergeNotice}
               onDismissNotice={() => setMergeNotice('')}

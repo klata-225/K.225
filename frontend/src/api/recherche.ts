@@ -14,6 +14,8 @@ export interface PieceTrouvee {
   docName: string;
   place: string;
   date: string;
+  /** Nom proche mais pas identique (petite faute) : à vérifier */
+  approximate: boolean;
 }
 
 /** Le backend exige le nom complet : au moins deux mots. */
@@ -30,5 +32,6 @@ export async function chercherPieces(nom: string, typeDocument?: string): Promis
     docName: DOCUMENT_CONFIGS.find(d => d.id === r.type_document)?.name ?? r.type_document,
     place: r.lieu_decouverte,
     date: dateFr(r.date_decouverte),
+    approximate: Boolean(r.approchant),
   }));
 }

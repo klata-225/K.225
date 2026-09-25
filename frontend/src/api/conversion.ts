@@ -65,6 +65,8 @@ export const versUtilisateur = (compte: ApiCompte): User => ({
   fullName: compte.nom_complet || compte.telephone,
   city: compte.ville,
   isVerified: compte.is_verified,
+  hasIdDocument: Boolean(compte.piece_identite_recto && compte.piece_identite_verso),
+  idVerified: compte.identite_verifiee,
 });
 
 // ---------------------------------------------------------------- déclarations
@@ -218,6 +220,7 @@ export const versDemande = (dossier: ApiDossier, utilisateur: User): Demande => 
     isReviewedByLoser: proprietaire && dossier.temoignage_laisse,
     isReviewedByInventeur: !proprietaire && dossier.temoignage_laisse,
     lotId: dossier.lot ? String(dossier.lot) : undefined,
+    tip: montant(dossier.pourboire) || undefined,
   };
 };
 
@@ -292,7 +295,8 @@ export const versDepot = (depot: ApiDepot): DepositRecord => ({
   depositorPhone: depot.deposant_telephone,
   depositedAt: depot.date_depot,
   agent: depot.agent_depot,
-  status: depot.statut === 'restituee' ? 'restituee' : 'en_garde',
+  status: depot.statut,
+  photoUrl: depot.photo_depot ?? undefined,
   retrievedAt: depot.date_restitution ?? undefined,
 });
 

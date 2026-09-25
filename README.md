@@ -34,7 +34,7 @@ copy .env.example .env            # puis adapter les valeurs
 python manage.py migrate          # crée aussi les 4 types de documents et leurs tarifs
 python manage.py createsuperuser  # identifiant = téléphone au format +225XXXXXXXXXX
 python manage.py runserver
-python manage.py test             # 208 tests
+python manage.py test             # 223 tests
 python manage.py verifier_delais_depot  # à planifier toutes les 15 min (rappels et remboursements)
 ```
 
@@ -141,17 +141,20 @@ Les listes sont paginées (`count`, `next`, `previous`, `results`, 20 éléments
    - une déclaration de perte ne sert qu'à un dossier actif à la fois.
 
    Le SMS envoyé à celui qui a trouvé la pièce a un texte fixe, sans contenu saisi par le demandeur.
-2. La personne qui a trouvé la pièce compare ces informations et **accorde ou refuse l'accès**. Avant l'accord, le demandeur ne voit ni la photo ni le numéro de la pièce. Accorder réserve la pièce et refuse automatiquement les autres demandes.
-3. Le propriétaire paie (`initier_sequestre`) dans les 72 h après l'accord, sinon la pièce redevient réclamable. Il peut aussi se retirer avant de payer. Genius Pay confirme ensuite le paiement par le webhook, qui vérifie le jeton et le montant.
+2. La personne qui a trouvé la pièce compare ces informations et **accorde ou refuse l'accès**, sous 48 h : relance à 24 h, puis la demande est annulée et la perte repart en recherche (`RELANCE_ACCES_HEURES`, `DELAI_REPONSE_ACCES_HEURES`). Avant l'accord, le demandeur ne voit ni la photo ni le numéro de la pièce. Accorder réserve la pièce et refuse automatiquement les autres demandes.
+3. Le propriétaire paie (`initier_sequestre`, avec un `pourboire` facultatif de 0 à 5 000 FCFA, ajouté à la récompense et versé en entier à l'inventeur, sans commission) dans les 72 h après l'accord, sinon la pièce redevient réclamable. Il peut aussi se retirer avant de payer. Genius Pay confirme ensuite le paiement par le webhook, qui vérifie le jeton et le montant.
    - Toutes les références de paiement sont conservées (`ReferencePaiement`) : un double clic réutilise le même lien, un paiement fait avec un ancien lien est reconnu, un succès arrivant après un échec est pris en compte, et un paiement en double est marqué « à rembourser ».
 4. Le paiement crée le code de dépôt `DEP-XXXXXX` (montré à celui qui a trouvé la pièce), le code de retrait `RET-XXXXXX` (montré au propriétaire une fois la pièce déposée) et une échéance de 48 heures ouvrées (le week-end ne compte pas : paiement le vendredi à 14 h, échéance le mardi à 14 h). Celui qui a trouvé choisit un rendez-vous : poste ouvert, créneau de 08:00 à 17:00 (08:00 à 11:00 le week-end, seulement dans les postes ouverts ce jour-là), avant l'échéance.
-5. **Dépôt au commissariat** : l'agent saisit le code DEP, vérifie l'identité du déposant et la pièce, et note son état. Le poste enregistré est celui de l'agent connecté. Le propriétaire est prévenu avec son code RET.
+5. **Dépôt au commissariat** : l'agent saisit le code DEP, vérifie l'identité du déposant et la pièce, note son état et la photographie (`photo`, preuve de l'état en cas de contestation ; exigée par le frontend, facultative dans l'API). Le poste enregistré est celui de l'agent connecté. Le propriétaire est prévenu avec son code RET.
 6. **Restitution** dans le poste de garde : l'agent saisit le code RET (le code DEP est refusé), compare la pièce d'identité du propriétaire avec le dossier et génère un QR de décharge valable 10 minutes. Le propriétaire le signe **depuis son propre compte**, puis l'agent confirme : la pièce est remise et la récompense libérée automatiquement, sans visa.
 7. **Délais** : `verifier_delais_depot` fait quatre choses :
    - elle expire les dossiers accordés et non payés ;
    - elle envoie un rappel 12 h avant l'échéance de dépôt ;
    - elle rembourse le propriétaire si la pièce n'est pas déposée à temps ;
-   - elle rappelle au propriétaire que sa pièce l'attend au commissariat depuis 7 jours.
+   - elle rappelle au propriétaire que sa pièce l'attend au commissariat depuis 7 jours ;
+   - elle relance puis annule les demandes d'accès sans réponse (voir 2) ;
+   - elle clôt les annonces jamais réclamées après 180 jours (`DECOUVERTE_DUREE_MAX_JOURS`) et invite la personne à remettre la pièce à un commissariat ;
+   - elle transfère à l'administration émettrice les pièces jamais retirées après 180 jours (`DEPOT_DUREE_MAX_JOURS`) : le dépôt passe « transférée » et la récompense est versée, la personne qui a trouvé la pièce ayant fait sa part.
 
    Une fois la pièce déposée, le remboursement n'est possible que par l'admin avec `forcer=true` (le dépôt passe en litige). Après restitution, il est impossible. Les jours fériés (table `JourFerie`) ne comptent pas dans le délai : les fêtes fixes et chrétiennes 2026 à 2030 sont chargées, et les fêtes musulmanes sont à saisir dans l'admin à leur annonce.
 8. **Guichet** : avec un code DEP, l'agent voit le dossier à déposer, sans l'identité du propriétaire. Avec un code RET, seulement une pièce gardée dans son poste. Un dossier clos n'est plus consultable. Après 20 codes inconnus en une heure, l'agent est bloqué, et chaque consultation est journalisée.
@@ -159,6 +162,10 @@ Les listes sont paginées (`count`, `next`, `previous`, `results`, 20 éléments
 Un paiement échoué peut être retenté. Le webhook est idempotent : une notification déjà traitée ou arrivée en retard ne change plus rien.
 
 **OTP** : code à 6 chiffres généré par `secrets` et stocké sous forme d'empreinte (table `CodeOTP`). Il est valable 5 minutes, avec 5 essais au plus. Il faut 60 secondes entre deux envois. Par numéro, sur 24 h : 5 codes au plus, et blocage après 15 essais faux. Un plafond global limite le nombre de SMS par heure. Le compte n'est créé qu'à la première vérification réussie. La réponse est identique que le numéro existe ou non. `X-Forwarded-For` n'est pris en compte que derrière un proxy déclaré (`NUM_PROXIES`).
+
+**Recherche tolérante** : sans résultat exact, et si le type de document est précisé, la recherche accepte une petite faute ou un autre ordre des mots (`RECHERCHE_SEUIL_APPROCHANT`, 0,85). Ces résultats portent `approchant: true` : le frontend demande de vérifier.
+
+**Retraits** : il faut avoir envoyé sa pièce d'identité (recto et verso) pour demander un retrait, et KLATA doit l'avoir validée (admin « Comptes », action « Valider la pièce d'identité ») avant de le marquer payé.
 
 **Déclarations** : modifiables et supprimables seulement tant qu'aucune correspondance n'est en cours. La suppression est « douce » (`active=False`). Les images sont limitées à 5 Mo et stockées sous un nom aléatoire.
 

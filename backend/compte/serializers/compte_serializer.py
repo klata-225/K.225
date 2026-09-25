@@ -22,12 +22,14 @@ class CompteSerializer(serializers.ModelSerializer):
             'piece_identite_recto',
             'piece_identite_verso',
             'is_verified',
+            'identite_verifiee',
             'date_joined',
         ]
         read_only_fields = [
             'id',
             'telephone',
             'is_verified',
+            'identite_verifiee',
             'date_joined',
         ]
 

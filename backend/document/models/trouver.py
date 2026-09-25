@@ -89,6 +89,9 @@ class DeclarationDecouverte(StandardModel):
         default='en_attente'
     )
 
+    # Annonce jamais réclamée, close automatiquement (voir DECOUVERTE_DUREE_MAX_JOURS)
+    expiree_le = models.DateTimeField(null=True, blank=True, verbose_name="Close sans réclamation le")
+
     # Valeurs normalisées pour le rapprochement (calculées à l'enregistrement)
     numero_normalise = models.CharField(max_length=100, blank=True, editable=False, db_index=True)
     nom_normalise = models.CharField(max_length=200, blank=True, editable=False, db_index=True)

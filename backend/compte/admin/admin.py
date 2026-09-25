@@ -1,4 +1,5 @@
-from django.contrib import admin
+from django.contrib import admin, messages
+from django.utils import timezone
 from django.contrib.auth.admin import UserAdmin
 from compte.models import CodeOTP, Compte
 
@@ -12,13 +13,25 @@ class CompteAdmin(UserAdmin):
         'last_name',
         'type_compte',
         'is_verified',
+        'identite_verifiee',
         'is_staff',
         'date_joined'
     ]
-    list_filter = ['type_compte', 'is_verified', 'is_staff', 'is_active']
+    list_filter = ['type_compte', 'is_verified', 'identite_verifiee', 'is_staff', 'is_active']
+    actions = ['valider_identite']
     search_fields = ['telephone', 'first_name', 'last_name']
     ordering = ['-date_joined']
-    readonly_fields = ['date_joined', 'last_login']
+    readonly_fields = ['date_joined', 'last_login', 'identite_verifiee_le']
+
+    @admin.action(description="Valider la pièce d'identité (après comparaison des photos)")
+    def valider_identite(self, request, queryset):
+        sans_photos = queryset.filter(piece_identite_recto='') | queryset.filter(piece_identite_recto__isnull=True)
+        for compte in sans_photos:
+            self.message_user(request, f"{compte} : aucune photo de pièce d'identité.", messages.WARNING)
+        nombre = queryset.exclude(pk__in=sans_photos.values('pk')).update(
+            identite_verifiee=True, identite_verifiee_le=timezone.now(),
+        )
+        self.message_user(request, f"{nombre} identité(s) validée(s).")
 
     fieldsets = (
         (None, {'fields': ('telephone', 'password')}),
@@ -31,6 +44,8 @@ class CompteAdmin(UserAdmin):
                 'piece_identite_recto',
                 'piece_identite_verso',
                 'is_verified',
+                'identite_verifiee',
+                'identite_verifiee_le',
             )
         }),
         ('Permissions', {'fields': ('is_active', 'is_staff', 'is_superuser', 'groups', 'user_permissions')}),

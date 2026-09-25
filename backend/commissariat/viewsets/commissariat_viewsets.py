@@ -122,6 +122,7 @@ class DepotViewSet(mixins.CreateModelMixin,
         try:
             depot = services.deposer(
                 agent_de(request.user), donnees['code_dossier'], donnees['etat'], donnees['numero_piece_deposant'],
+                photo=donnees.get('photo'),
             )
         except services.GuichetBloque as exc:
             return erreur(str(exc), status.HTTP_429_TOO_MANY_REQUESTS)

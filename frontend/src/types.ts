@@ -17,6 +17,10 @@ export interface User {
   city: string;
   avatarUrl?: string;
   isVerified: boolean;
+  /** Pièce d'identité envoyée (recto et verso) : exigée avant un retrait */
+  hasIdDocument?: boolean;
+  /** Pièce d'identité vérifiée par KLATA : exigée avant le premier versement */
+  idVerified?: boolean;
 }
 
 export interface DocumentTypeConfig {
@@ -164,6 +168,8 @@ export interface Demande {
   depositDeadlineIso?: string;
   /** Déclaration de perte utilisée par ce dossier */
   lossId?: string;
+  /** Pourboire déjà ajouté à la récompense */
+  tip?: number;
 }
 
 export interface Testimonial {

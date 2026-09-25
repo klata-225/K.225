@@ -1,4 +1,11 @@
-export type DepositStatus = 'en_garde' | 'restituee';
+export type DepositStatus = 'en_garde' | 'restituee' | 'litige' | 'transferee';
+
+export const DEPOSIT_STATUS_LABELS: Record<DepositStatus, string> = {
+  en_garde: 'En garde',
+  restituee: 'Restituée',
+  litige: 'En litige',
+  transferee: "Transférée à l'administration",
+};
 
 export interface DepositRecord {
   id: string;
@@ -17,6 +24,8 @@ export interface DepositRecord {
   agent: string;
   status: DepositStatus;
   retrievedAt?: string;
+  /** Photo de la pièce prise au dépôt */
+  photoUrl?: string;
 }
 
 export const formatDateTime = (isoString: string) =>

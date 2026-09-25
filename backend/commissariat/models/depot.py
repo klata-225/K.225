@@ -1,6 +1,7 @@
 from django.db import models
 
 from base.models.utils.standard_model import StandardModel
+from base.utils import upload_photos_depot, valider_taille_image
 from commissariat.models.agent import Agent
 from commissariat.models.commissariat import Commissariat
 
@@ -20,6 +21,7 @@ class Depot(StandardModel):
         ('en_garde', 'En garde au poste'),
         ('restituee', 'Restituée au propriétaire'),
         ('litige', "En litige (remboursement forcé par l'administration)"),
+        ('transferee', "Transférée à l'administration (jamais retirée)"),
     ]
     ETAT_CHOICES = [
         ('bon', 'Bon état'),
@@ -64,6 +66,10 @@ class Depot(StandardModel):
     decharge_signee_le = models.DateTimeField(null=True, blank=True, verbose_name="Décharge signée le")
     date_restitution = models.DateTimeField(null=True, blank=True, verbose_name="Date de restitution")
     rappel_retrait_envoye = models.BooleanField(default=False, verbose_name="Rappel de retrait envoyé")
+    photo_depot = models.ImageField(
+        upload_to=upload_photos_depot, blank=True, null=True, validators=[valider_taille_image],
+        verbose_name="Photo de la pièce prise au dépôt",
+    )
 
     def __str__(self):
         return f"Dépôt {self.dossier.code_depot} — {self.commissariat} — {self.get_statut_display()}"

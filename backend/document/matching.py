@@ -125,3 +125,19 @@ def rapprocher_decouverte(decouverte_id):
     if decouverte is None:
         return 0
     return sum(signaler(p, decouverte) for p in pertes_correspondantes(decouverte))
+
+
+def nom_approchant(recherche, nom_piece):
+    """
+    Noms proches malgré une petite faute ou un ordre différent des mots
+    (« KOUAME KONAN YAO » / « KONAN KOUAMEE YAO »). Les deux noms sont déjà
+    normalisés (majuscules, sans accents).
+    """
+    from difflib import SequenceMatcher
+
+    mots_a, mots_b = sorted(recherche.split()), sorted(nom_piece.split())
+    if not mots_a or not mots_b or abs(len(mots_a) - len(mots_b)) > 1:
+        return False
+    ratio = SequenceMatcher(None, ' '.join(mots_a), ' '.join(mots_b)).ratio()
+    return ratio >= settings.RECHERCHE_SEUIL_APPROCHANT
+

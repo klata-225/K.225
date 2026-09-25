@@ -4,7 +4,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from base.utils import normaliser_nom, normaliser_numero
-from document.matching import calculer_score, decouvertes_correspondantes, decouvertes_publiees
+from document.matching import calculer_score, decouvertes_correspondantes, decouvertes_publiees, nom_approchant
 from document.models.perdu import DeclarationPerte
 from document.serializers.perdu_serializer import DeclarationPerteSerializer
 from document.serializers.trouver_serializer import RechercheSerializer
@@ -90,11 +90,31 @@ class DeclarationPerteViewSet(DeclarationMixin, viewsets.ModelViewSet):
                 'type_document': c.type_document.slug,
                 'date_decouverte': c.date_decouverte,
                 'lieu_decouverte': c.lieu_decouverte,
+                'approchant': False,
             }
             for c in candidats.order_by('-created_at')[:20]
             if calculer_score(numero, nom, c.numero_normalise, c.nom_normalise)
             or (not c.numero_normalise and c.nom_normalise == nom)
         ]
+
+        # Rien d'exact : avec le type précisé, on accepte une petite faute ou un autre ordre des mots
+        if not resultats and type_document is not None and nom:
+            proches = (
+                decouvertes_publiees().filter(type_document=type_document)
+                .select_related('type_document').order_by('-created_at')[:500]
+            )
+            resultats = [
+                {
+                    'id': c.pk,
+                    'type_document': c.type_document.slug,
+                    'date_decouverte': c.date_decouverte,
+                    'lieu_decouverte': c.lieu_decouverte,
+                    'approchant': True,
+                }
+                for c in proches
+                if nom_approchant(nom, c.nom_normalise)
+                and (not numero or not c.numero_normalise or c.numero_normalise == numero)
+            ][:5]
         if resultats:
             return Response({
                 'correspondance': True,

@@ -17,7 +17,7 @@ import {
   Hourglass,
 } from 'lucide-react';
 import Button from './ui/Button';
-import { Field, inputClass } from './declaration/formKit';
+import { Field, inputClass, PhotoSlot } from './declaration/formKit';
 import { commissariat } from '../api/klata';
 import { ApiDepot, ApiDossierGuichet } from '../api/types';
 import { dateFr, ETAT_VERS_API, heureFr } from '../api/conversion';
@@ -116,6 +116,8 @@ export default function DepotForm({ onDepositSuccess, onGoToRegister }: DepotFor
   const [dossier, setDossier] = useState<ApiDossierGuichet | null>(null);
   const [condition, setCondition] = useState(CONDITIONS[0]);
   const [depositorId, setDepositorId] = useState('');
+  /** Photo de la pièce prise par l'agent : preuve de son état */
+  const [photo, setPhoto] = useState<string | null>(null);
   const [idChecked, setIdChecked] = useState(false);
   const [docChecked, setDocChecked] = useState(false);
   const [formError, setFormError] = useState('');
@@ -144,6 +146,7 @@ export default function DepotForm({ onDepositSuccess, onGoToRegister }: DepotFor
         setDossier(found);
         setCondition(CONDITIONS[0]);
         setDepositorId('');
+        setPhoto(null);
         setIdChecked(false);
         setDocChecked(false);
         setFormError('');
@@ -162,6 +165,10 @@ export default function DepotForm({ onDepositSuccess, onGoToRegister }: DepotFor
       document.getElementById('depot-depositor-id')?.focus();
       return;
     }
+    if (!photo) {
+      setFormError("Photographiez la pièce : la photo prouve son état au moment du dépôt.");
+      return;
+    }
     if (!idChecked || !docChecked) {
       setFormError('Confirmez les deux vérifications avant d’enregistrer.');
       return;
@@ -170,7 +177,7 @@ export default function DepotForm({ onDepositSuccess, onGoToRegister }: DepotFor
     setIsSaving(true);
     setFormError('');
     try {
-      const depot = await commissariat.deposer(dossier.code_depot, ETAT_VERS_API[condition] ?? 'bon', depositorId.trim());
+      const depot = await commissariat.deposer(dossier.code_depot, ETAT_VERS_API[condition] ?? 'bon', depositorId.trim(), photo);
       onDepositSuccess?.(depot);
       setSaved(depot);
     } catch (error) {
@@ -405,6 +412,18 @@ export default function DepotForm({ onDepositSuccess, onGoToRegister }: DepotFor
                   ))}
                 </select>
               </Field>
+
+              <div className="max-w-xs">
+                <PhotoSlot
+                  id="depot-photo"
+                  label="Photo de la pièce déposée"
+                  preview={photo}
+                  onChange={url => {
+                    setPhoto(url);
+                    setFormError('');
+                  }}
+                />
+              </div>
 
               <label className="flex items-start gap-3 p-4 bg-slate-50 rounded-2xl cursor-pointer">
                 <input

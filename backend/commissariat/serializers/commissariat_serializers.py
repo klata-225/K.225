@@ -1,3 +1,4 @@
+from base.utils import valider_taille_image
 from rest_framework import serializers
 
 from commissariat.models import Agent, Alerte, Commissariat, Depot
@@ -58,7 +59,7 @@ class DepotSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'code_depot', 'type_document', 'numero_document', 'nom_proprietaire',
             'deposant_nom', 'deposant_telephone', 'numero_piece_deposant',
-            'etat_piece', 'etat_piece_libelle', 'statut', 'commissariat',
+            'etat_piece', 'etat_piece_libelle', 'photo_depot', 'statut', 'commissariat',
             'agent_depot', 'date_depot', 'agent_restitution', 'numero_piece_proprietaire',
             'decharge_signee_le', 'date_restitution',
         ]
@@ -136,6 +137,8 @@ class DepotCreationSerializer(serializers.Serializer):
     numero_piece_deposant = serializers.CharField(max_length=50)
     identite_verifiee = serializers.BooleanField()
     piece_conforme = serializers.BooleanField()
+    # Photo de la pièce prise par l'agent : preuve de son état en cas de contestation
+    photo = serializers.ImageField(required=False, allow_null=True, validators=[valider_taille_image])
 
     def validate_identite_verifiee(self, valeur):
         if not valeur:

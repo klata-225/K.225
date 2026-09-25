@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { motion } from 'motion/react';
 import { X, PackageCheck, Phone } from 'lucide-react';
 import Button from '../ui/Button';
-import { DepositRecord, formatDateTime } from './register';
+import { DepositRecord, formatDateTime, DEPOSIT_STATUS_LABELS } from './register';
 
 interface DepositDetailProps {
   deposit: DepositRecord;
@@ -54,8 +54,20 @@ export default function DepositDetail({ deposit, onClose, onHandOver }: DepositD
             deposit.status === 'en_garde' ? 'bg-indigo-50 text-indigo-700' : 'bg-emerald-50 text-emerald-800'
           }`}
         >
-          {deposit.status === 'en_garde' ? 'En garde au poste' : `Restituée le ${deposit.retrievedAt ? formatDateTime(deposit.retrievedAt) : ''}`}
+          {deposit.status === 'en_garde'
+            ? 'En garde au poste'
+            : deposit.status === 'restituee'
+              ? `Restituée le ${deposit.retrievedAt ? formatDateTime(deposit.retrievedAt) : ''}`
+              : DEPOSIT_STATUS_LABELS[deposit.status]}
         </span>
+
+        {deposit.photoUrl && (
+          <img
+            src={deposit.photoUrl}
+            alt="Photo de la pièce prise au dépôt"
+            className="mt-4 w-full max-h-64 object-contain rounded-2xl border border-slate-200 bg-slate-50"
+          />
+        )}
 
         <section className="mt-6">
           <h3 className="text-sm font-semibold text-slate-900">La pièce</h3>

@@ -108,6 +108,11 @@ class PortefeuilleTestCase(DossierTestCase):
     def setUp(self):
         super().setUp()
         Transaction.objects.update(statut='libere')  # récompense de 4 500 FCFA libérée
+        # Pièce d'identité fournie : exigée avant toute demande de retrait
+        from compte.models import Compte
+        Compte.objects.filter(pk=self.inventeur.pk).update(
+            piece_identite_recto='pieces_identite/r.png', piece_identite_verso='pieces_identite/v.png')
+        self.inventeur.refresh_from_db()
 
     def test_solde_et_retrait(self):
         solde = self.client_inventeur.get('/api/v1/transaction/portefeuille/').json()

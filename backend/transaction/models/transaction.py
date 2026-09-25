@@ -168,6 +168,11 @@ class Transaction(StandardModel):
         verbose_name="Date limite de dépôt"
     )
     rappel_depot_envoye = models.BooleanField(default=False, verbose_name="Rappel de dépôt envoyé")
+    relance_acces_envoyee = models.BooleanField(default=False, verbose_name="Relance de la demande d'accès envoyée")
+    pourboire = models.DecimalField(
+        max_digits=10, decimal_places=2, default=0,
+        verbose_name="Pourboire (inclus dans la récompense, versé en entier à l'inventeur)",
+    )
     rdv_commissariat = models.ForeignKey(
         'commissariat.Commissariat',
         on_delete=models.PROTECT,

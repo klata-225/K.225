@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Search, MapPin, CalendarDays, X, SearchX, ArrowRight } from 'lucide-react';
 import Button from '../ui/Button';
 import { chercherPieces, PieceTrouvee } from '../../api/recherche';
+import { DOCUMENT_CONFIGS } from '../../data';
 
 interface HeroSearchProps {
   /** Sans compte, réclamer une pièce commence par l'inscription */
@@ -22,20 +23,27 @@ export default function HeroSearch({ setActiveSection, onDirectClaim, isLoggedIn
     setResults(null);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!query.trim()) return;
+  /** Type choisi pour élargir la recherche (tolère une petite faute dans le nom) */
+  const [searchType, setSearchType] = useState<string | undefined>(undefined);
 
+  const search = async (type?: string) => {
+    if (!query.trim()) return;
     setIsSearching(true);
     setResults(null);
     setError('');
+    setSearchType(type);
     try {
-      setResults(await chercherPieces(query));
+      setResults(await chercherPieces(query, type));
     } catch (erreur) {
       setError(erreur instanceof Error ? erreur.message : 'La recherche a échoué.');
     } finally {
       setIsSearching(false);
     }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void search();
   };
 
   const found = results ? results.length : 0;
@@ -140,6 +148,9 @@ export default function HeroSearch({ setActiveSection, onDirectClaim, isLoggedIn
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <p className="font-semibold text-slate-900 truncate">{query.trim()}</p>
+                          {res.approximate && (
+                            <p className="text-xs font-medium text-amber-700">Nom proche : vérifiez qu'il s'agit bien de vous</p>
+                          )}
                           <p className="text-sm text-slate-600">{res.docName}</p>
                         </div>
                         <span className="shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800">
@@ -174,6 +185,23 @@ export default function HeroSearch({ setActiveSection, onDirectClaim, isLoggedIn
                       Aucun inventeur n'a enregistré de pièce à ce nom. Déclarez votre perte gratuitement : vous serez prévenu dès qu'elle apparaît.
                     </p>
                   </div>
+                  {!searchType && (
+                    <div className="space-y-2">
+                      <p className="text-sm text-slate-600">Précisez le document pour une recherche plus large (petites fautes acceptées) :</p>
+                      <div className="flex flex-wrap justify-center gap-2">
+                        {DOCUMENT_CONFIGS.map(d => (
+                          <button
+                            key={d.id}
+                            type="button"
+                            onClick={() => void search(d.id)}
+                            className="min-h-11 px-3 rounded-xl border border-slate-200 text-sm font-medium text-slate-700 hover:border-indigo-300 cursor-pointer"
+                          >
+                            {d.name}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   <Button onClick={() => setActiveSection('declare-lost')} className="w-full xs:w-auto">
                     Déclarer ma perte gratuitement
                   </Button>

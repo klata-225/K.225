@@ -187,7 +187,8 @@ export const dossiers = {
   refuser: (id: string) => api.post<ApiDossier>(`/transaction/transactions/${id}/refuser_acces/`),
   annuler: (id: string) => api.post<void>(`/transaction/transactions/${id}/annuler/`),
 
-  payerRecompense: (id: string) => payer(api.post<ApiLienPaiement>(`/transaction/transactions/${id}/initier_sequestre/`)),
+  payerRecompense: (id: string, pourboire = 0) =>
+    payer(api.post<ApiLienPaiement>(`/transaction/transactions/${id}/initier_sequestre/`, { pourboire })),
 
   planifierDepot: (id: string, posteId: string, date: string, heure: string) =>
     api.post<ApiDossier>(`/transaction/transactions/${id}/planifier_depot/`, {
@@ -256,18 +257,17 @@ export const commissariat = {
   moi: () => api.get<ApiAgent>('/commissariat/moi/', AGENT),
   registre: () => toutesLesPages<ApiDepot>('/commissariat/depots/', AGENT),
   dossier: (code: string) => api.get<ApiDossierGuichet>(`/commissariat/dossiers/${encodeURIComponent(code)}/`, AGENT),
-  deposer: (code: string, etat: string, numeroPieceDeposant: string) =>
-    api.post<ApiDepot>(
-      '/commissariat/depots/',
-      {
-        code_dossier: code,
-        etat,
-        numero_piece_deposant: numeroPieceDeposant,
-        identite_verifiee: true,
-        piece_conforme: true,
-      },
-      AGENT
-    ),
+  deposer(code: string, etat: string, numeroPieceDeposant: string, photo?: string) {
+    const formulaire = new FormData();
+    formulaire.append('code_dossier', code);
+    formulaire.append('etat', etat);
+    formulaire.append('numero_piece_deposant', numeroPieceDeposant);
+    formulaire.append('identite_verifiee', 'true');
+    formulaire.append('piece_conforme', 'true');
+    const fichier = photo ? dataUrlVersFichier(photo, 'depot') : null;
+    if (fichier) formulaire.append('photo', fichier);
+    return api.post<ApiDepot>('/commissariat/depots/', formulaire, AGENT);
+  },
   ouvrirRestitution: (codeRetrait: string) =>
     api.post<ApiReclamationGuichet>('/commissariat/reclamations/', { code_retrait: codeRetrait }, AGENT),
   validerRestitution: (id: number, numeroPieceProprietaire: string) =>

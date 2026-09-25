@@ -24,6 +24,9 @@ export interface ApiCompte {
   ville: string;
   adresse: string;
   is_verified: boolean;
+  identite_verifiee: boolean;
+  piece_identite_recto: string | null;
+  piece_identite_verso: string | null;
 }
 
 export interface ApiConnexion {
@@ -78,6 +81,8 @@ export interface ApiResultatRecherche {
   type_document: string;
   date_decouverte: string;
   lieu_decouverte: string;
+  /** Nom proche, pas identique : à vérifier */
+  approchant?: boolean;
 }
 
 export interface ApiRecherche {
@@ -119,6 +124,7 @@ export interface ApiDossier {
   montant_recompense: string;
   commission_klata: string;
   montant_inventeur: string;
+  pourboire: string;
   score_correspondance: number;
   statut: 'en_attente' | 'en_sequestre' | 'libere' | 'rembourse' | 'echoue';
   date_paiement: string | null;
@@ -254,7 +260,8 @@ export interface ApiDepot {
   numero_piece_deposant: string;
   etat_piece: 'bon' | 'abime' | 'tres_abime';
   etat_piece_libelle: string;
-  statut: 'en_garde' | 'restituee' | 'litige';
+  photo_depot: string | null;
+  statut: 'en_garde' | 'restituee' | 'litige' | 'transferee';
   commissariat: string;
   agent_depot: string;
   date_depot: string;
