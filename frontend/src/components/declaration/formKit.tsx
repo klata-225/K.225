@@ -95,13 +95,46 @@ export function DocTypeGrid({ selected, multiple, tone, onToggle }: DocTypeGridP
   );
 }
 
-export const readFileAsDataUrl = (file: File) =>
+const readRaw = (file: File) =>
   new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onloadend = () => resolve(reader.result as string);
     reader.onerror = reject;
     reader.readAsDataURL(file);
   });
+
+/** Côté le plus long d'une photo envoyée : assez pour lire une pièce, bien moins lourd qu'une photo brute */
+const MAX_SIDE = 1600;
+
+/**
+ * Lit une photo et la réduit avant l'envoi (JPEG, 1600 px au plus) : une photo
+ * de téléphone de 4 Mo passe à environ 300 Ko, ce qui compte sur un forfait mobile.
+ * En cas d'échec (format non lisible par le navigateur), la photo est gardée telle quelle.
+ */
+export const readFileAsDataUrl = async (file: File): Promise<string> => {
+  const raw = await readRaw(file);
+  if (!file.type.startsWith('image/')) return raw;
+  try {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = raw;
+    });
+    const scale = Math.min(1, MAX_SIDE / Math.max(image.naturalWidth, image.naturalHeight));
+    if (scale === 1 && file.size < 500_000) return raw;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(image.naturalWidth * scale);
+    canvas.height = Math.round(image.naturalHeight * scale);
+    const context = canvas.getContext('2d');
+    if (!context) return raw;
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const compressed = canvas.toDataURL('image/jpeg', 0.8);
+    return compressed.length < raw.length ? compressed : raw;
+  } catch {
+    return raw;
+  }
+};
 
 interface PhotoSlotProps {
   id: string;

@@ -19,10 +19,11 @@ import {
 } from 'lucide-react';
 import { User, Demande, DeclarationPerte, DeclarationDecouverte, Position } from '../../types';
 import { DOCUMENT_CONFIGS, getDocumentPricing } from '../../data';
-import { argent, dossiers, temoignages } from '../../api/klata';
-import { ApiPropositionPack } from '../../api/types';
+import { argent, documents, dossiers, frais, temoignages } from '../../api/klata';
+import { ApiNotification, ApiPropositionPack } from '../../api/types';
+import NotificationsList from './NotificationsList';
 import { ApiError } from '../../api/client';
-import { dateIso, telephoneApi, telephoneValide } from '../../api/conversion';
+import { dateFr, dateIso, telephoneApi, telephoneValide } from '../../api/conversion';
 import Button from '../ui/Button';
 import { Field, inputClass, SHORT_DOC_NAMES } from '../declaration/formKit';
 import TestimonialForm from '../TestimonialForm';
@@ -32,7 +33,7 @@ import { appointmentLabel, depositSlots } from '../inventor/depositSlots';
 import { StationOption } from '../commissariat/stations';
 import { positionIn, myOwnerDossiers, myFinderDossiers, myDossiers, myFoundDeclarations, myLossDeclarations, stepOf } from '../../lib/dossiers';
 
-export type SpaceView = 'home' | 'requests' | 'matches' | 'wallet' | 'withdraw' | 'payments' | 'pay';
+export type SpaceView = 'home' | 'requests' | 'matches' | 'wallet' | 'withdraw' | 'payments' | 'pay' | 'notifications';
 
 interface MySpaceProps {
   view?: SpaceView;
@@ -57,6 +58,8 @@ interface MySpaceProps {
   pendingMatches: PendingMatch[];
   /** « C'est ma pièce » sur une de ces correspondances */
   onClaim: (foundDecId: string, lossId: string) => void;
+  notifications: ApiNotification[];
+  onReadNotifications: () => void;
   /** Message de bienvenue après rattachement des déclarations */
   notice?: string;
   onDismissNotice?: () => void;
@@ -167,6 +170,8 @@ export default function MySpace({
   onRefresh,
   pendingMatches,
   onClaim,
+  notifications,
+  onReadNotifications,
   notice,
   onDismissNotice,
 }: MySpaceProps) {
@@ -190,8 +195,6 @@ export default function MySpace({
   const [zoomPhoto, setZoomPhoto] = useState<string | null>(null);
 
   // Paiement
-  const [payMethod, setPayMethod] = useState<WithdrawMethod>('wave');
-  const [payPhone, setPayPhone] = useState(currentUser.phone ?? '');
   const [payError, setPayError] = useState('');
   const [isPaying, setIsPaying] = useState(false);
   const [payDone, setPayDone] = useState(false);
@@ -208,6 +211,15 @@ export default function MySpace({
   const [packOffers, setPackOffers] = useState<ApiPropositionPack[]>([]);
   const [packBusy, setPackBusy] = useState(false);
   const [packError, setPackError] = useState('');
+
+  /** Déclaration en cours de modification (circonstances et précisions) */
+  const [editing, setEditing] = useState<
+    { kind: 'loss' | 'found'; id: string; date: string; place: string; description: string } | null
+  >(null);
+  const [editError, setEditError] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
+  /** Déclaration, dossier ou pack en cours d'action (suppression, retrait, activation) */
+  const [pendingId, setPendingId] = useState<string | null>(null);
 
   /** Message affiché en haut de l'espace (avis envoyé, pack payé…) */
   const [spaceNotice, setSpaceNotice] = useState('');
@@ -317,11 +329,6 @@ export default function MySpace({
 
   const submitPayment = async () => {
     if (!payingDemande) return;
-    if (!telephoneValide(payPhone)) {
-      setPayError('Numéro ivoirien à 10 chiffres.');
-      document.getElementById('pay-phone')?.focus();
-      return;
-    }
     setPayError('');
     setIsPaying(true);
     try {
@@ -364,6 +371,81 @@ export default function MySpace({
     setReviewFor(null);
     setSpaceNotice('Merci pour votre avis. Il est publié sur la page d’accueil de KLATA.');
     await onRefresh();
+  };
+
+  /** Lance une action après confirmation et affiche son résultat. */
+  const runAction = async (id: string, question: string | null, action: () => Promise<unknown>, done: string) => {
+    if (question && !window.confirm(question)) return;
+    setPendingId(id);
+    setActionError('');
+    try {
+      await action();
+      await onRefresh();
+      setSpaceNotice(done);
+    } catch (error) {
+      setActionError(errorText(error));
+    } finally {
+      setPendingId(null);
+    }
+  };
+
+  const withdrawRequest = (d: Demande) =>
+    runAction(
+      d.id,
+      'Retirer votre demande pour cette pièce ? Elle redeviendra disponible.',
+      () => dossiers.annuler(d.id),
+      'Demande retirée.'
+    );
+
+  const undoPack = (lotId: string) =>
+    runAction(
+      `lot-${lotId}`,
+      'Défaire le pack ? Chaque pièce reviendra à son tarif normal.',
+      () => dossiers.dissoudrePack(lotId),
+      'Pack défait : chaque pièce se paie maintenant séparément.'
+    );
+
+  const deleteDeclaration = (kind: 'loss' | 'found', id: string) =>
+    runAction(
+      `${kind}-${id}`,
+      'Supprimer cette déclaration ? Elle ne sera plus recherchée.',
+      () => (kind === 'loss' ? documents.supprimerPerte(id) : documents.supprimerDecouverte(id)),
+      'Déclaration supprimée.'
+    );
+
+  const activateFound = (id: string) =>
+    runAction(`found-${id}`, null, () => frais.payer([id]), 'Annonce activée : le propriétaire peut maintenant la trouver.');
+
+  const saveEdit = async () => {
+    if (!editing) return;
+    if (!editing.date || !editing.place.trim()) {
+      setEditError('Indiquez la date et le lieu.');
+      return;
+    }
+    setEditSaving(true);
+    setEditError('');
+    try {
+      if (editing.kind === 'loss') {
+        await documents.modifierPerte(editing.id, {
+          date_perte: editing.date,
+          lieu_perte: editing.place.trim(),
+          description_perte: editing.description.trim(),
+        });
+      } else {
+        await documents.modifierDecouverte(editing.id, {
+          date_decouverte: editing.date,
+          lieu_decouverte: editing.place.trim(),
+          description: editing.description.trim(),
+        });
+      }
+      await onRefresh();
+      setEditing(null);
+      setSpaceNotice('Déclaration modifiée.');
+    } catch (error) {
+      setEditError(errorText(error));
+    } finally {
+      setEditSaving(false);
+    }
   };
 
   /** Crée le pack (si besoin) puis le paie en une fois. */
@@ -574,7 +656,9 @@ export default function MySpace({
                       ? 'Retirer mon argent'
                       : view === 'pay'
                         ? 'Payer la récompense'
-                        : 'Mon argent'}
+                        : view === 'notifications'
+                          ? 'Notifications'
+                          : 'Mon argent'}
             </h1>
           </header>
         )}
@@ -587,6 +671,13 @@ export default function MySpace({
             <button type="button" onClick={() => setSpaceNotice('')} className="p-1 -m-1 cursor-pointer" aria-label="Fermer">
               <X className="w-4 h-4" />
             </button>
+          </p>
+        )}
+
+        {actionError && view !== 'requests' && (
+          <p className="flex items-start gap-3 p-4 bg-rose-50 text-rose-900 rounded-2xl" role="alert">
+            <X className="w-5 h-5 mt-0.5 shrink-0" aria-hidden="true" />
+            <span className="flex-1">{actionError}</span>
           </p>
         )}
 
@@ -708,25 +799,123 @@ export default function MySpace({
           </section>
         )}
 
-        {/* Mes annonces de pièces trouvées */}
-        {isHome && myFound.length > 0 && (
-          <section className="space-y-3">
-            <h2 className="text-lg font-semibold text-slate-900">Mes pièces déclarées trouvées</h2>
+        {/* Mes déclarations de perte */}
+        {isHome && myLosses.length > 0 && (
+          <section className="space-y-3" id="space-losses">
+            <h2 className="text-lg font-semibold text-slate-900">Mes déclarations de perte</h2>
             <ul className="bg-white border border-slate-200 rounded-3xl divide-y divide-slate-100">
-              {myFound.map(f => (
-                <li key={f.id} className="flex items-center gap-3 p-4">
-                  <span className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
-                    <ShieldCheck className="w-5 h-5" aria-hidden="true" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block font-medium text-slate-900 truncate">{f.ownerName}</span>
-                    <span className="block text-sm text-slate-500 truncate">{f.foundPlace}</span>
-                  </span>
-                </li>
-              ))}
+              {myLosses.map(l => {
+                const editable = l.status === 'En recherche';
+                const busy = pendingId === `loss-${l.id}`;
+                return (
+                  <li key={l.id} className="p-4 space-y-3">
+                    <div className="flex items-center gap-3">
+                      <span className="w-10 h-10 rounded-xl bg-accent-50 text-accent-700 flex items-center justify-center shrink-0">
+                        <FileText className="w-5 h-5" aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-medium text-slate-900 truncate">
+                          {SHORT_DOC_NAMES[l.documentTypeId] ?? l.documentTypeId} · {l.ownerName}
+                        </span>
+                        <span className="block text-sm text-slate-500 truncate">
+                          {l.status} · perdue le {dateFr(l.lostDate)} à {l.lostPlace}
+                        </span>
+                      </span>
+                    </div>
+                    {editable && (
+                      <div className="flex gap-2 pl-13">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditError('');
+                            setEditing({ kind: 'loss', id: l.id, date: l.lostDate, place: l.lostPlace, description: l.description ?? '' });
+                          }}
+                          className="min-h-11 px-3 rounded-xl text-sm font-medium text-indigo-700 hover:bg-indigo-50 cursor-pointer"
+                        >
+                          Modifier
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => deleteDeclaration('loss', l.id)}
+                          className="min-h-11 px-3 rounded-xl text-sm font-medium text-rose-700 hover:bg-rose-50 cursor-pointer disabled:opacity-50"
+                        >
+                          {busy ? 'Suppression…' : 'Supprimer'}
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </section>
         )}
+
+        {/* Mes annonces de pièces trouvées */}
+        {isHome && myFound.length > 0 && (
+          <section className="space-y-3" id="space-found">
+            <h2 className="text-lg font-semibold text-slate-900">Mes pièces déclarées trouvées</h2>
+            <ul className="bg-white border border-slate-200 rounded-3xl divide-y divide-slate-100">
+              {myFound.map(f => {
+                const editable = f.status === 'En attente';
+                const busy = pendingId === `found-${f.id}`;
+                return (
+                  <li key={f.id} className="p-4 space-y-3">
+                    <div className="flex items-center gap-3">
+                      <span className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                        <ShieldCheck className="w-5 h-5" aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-medium text-slate-900 truncate">
+                          {SHORT_DOC_NAMES[f.documentTypeId] ?? f.documentTypeId} · {f.ownerName}
+                        </span>
+                        <span className="block text-sm text-slate-500 truncate">
+                          {f.isFeePaid ? f.status : 'Non activée : invisible pour le propriétaire'} · {f.foundPlace}
+                        </span>
+                      </span>
+                    </div>
+                    {editable && (
+                      <div className="flex flex-wrap gap-2 pl-13">
+                        {!f.isFeePaid && (
+                          <Button size="md" variant="success" disabled={busy} onClick={() => activateFound(f.id)}>
+                            {busy ? 'Paiement…' : 'Activer · 100 F'}
+                          </Button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditError('');
+                            setEditing({
+                              kind: 'found',
+                              id: f.id,
+                              date: f.foundDate,
+                              place: f.foundPlace,
+                              description: f.description ?? '',
+                            });
+                          }}
+                          className="min-h-11 px-3 rounded-xl text-sm font-medium text-indigo-700 hover:bg-indigo-50 cursor-pointer"
+                        >
+                          Modifier
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => deleteDeclaration('found', f.id)}
+                          className="min-h-11 px-3 rounded-xl text-sm font-medium text-rose-700 hover:bg-rose-50 cursor-pointer disabled:opacity-50"
+                        >
+                          Supprimer
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+
+        {/* ------------------------------------------------ Notifications */}
+        {view === 'notifications' && <NotificationsList notifications={notifications} onReadAll={onReadNotifications} />}
 
         {/* ------------------------------------------------ Demandes d'accès reçues */}
         {view === 'requests' && (
@@ -905,6 +1094,14 @@ export default function MySpace({
                       Votre demande est partie. La personne qui détient la pièce doit vous ouvrir l'accès. Vous recevrez
                       un message.
                     </p>
+                    <button
+                      type="button"
+                      disabled={pendingId === d.id}
+                      onClick={() => withdrawRequest(d)}
+                      className="w-full min-h-11 text-sm font-medium text-slate-600 hover:text-rose-700 cursor-pointer disabled:opacity-50"
+                    >
+                      Retirer ma demande
+                    </button>
                   </div>
                 );
               }
@@ -939,15 +1136,35 @@ export default function MySpace({
                   <p className="text-center text-lg font-semibold text-slate-900">Est-ce bien votre pièce ?</p>
 
                   {d.lotId ? (
-                    <Button variant="success" size="lg" className="w-full" disabled={packBusy} onClick={() => payPack(null, d.lotId)}>
-                      <Coins className="w-5 h-5" aria-hidden="true" />
-                      Payer le pack
-                    </Button>
+                    <>
+                      <Button variant="success" size="lg" className="w-full" disabled={packBusy} onClick={() => payPack(null, d.lotId)}>
+                        <Coins className="w-5 h-5" aria-hidden="true" />
+                        Payer le pack
+                      </Button>
+                      <button
+                        type="button"
+                        disabled={pendingId === `lot-${d.lotId}`}
+                        onClick={() => undoPack(d.lotId!)}
+                        className="w-full min-h-11 text-sm font-medium text-slate-600 hover:text-slate-900 cursor-pointer disabled:opacity-50"
+                      >
+                        Défaire le pack
+                      </button>
+                    </>
                   ) : (
-                    <Button variant="success" size="lg" className="w-full" onClick={() => onStartPayment?.(d.id)}>
-                      <Coins className="w-5 h-5" aria-hidden="true" />
-                      Oui, payer {fcfa(total)}
-                    </Button>
+                    <>
+                      <Button variant="success" size="lg" className="w-full" onClick={() => onStartPayment?.(d.id)}>
+                        <Coins className="w-5 h-5" aria-hidden="true" />
+                        Oui, payer {fcfa(total)}
+                      </Button>
+                      <button
+                        type="button"
+                        disabled={pendingId === d.id}
+                        onClick={() => withdrawRequest(d)}
+                        className="w-full min-h-11 text-sm font-medium text-slate-600 hover:text-rose-700 cursor-pointer disabled:opacity-50"
+                      >
+                        Ce n'est pas ma pièce, retirer ma demande
+                      </button>
+                    </>
                   )}
                   <p className="text-center text-sm text-slate-500">
                     L'argent reste bloqué chez KLATA jusqu'à la remise au commissariat.
@@ -1226,39 +1443,16 @@ export default function MySpace({
                   <p className="font-display text-4xl font-semibold text-slate-900">{fcfa(rewardFor(payingDemande).total)}</p>
                 </div>
 
-                <fieldset>
-                  <legend className="text-sm font-medium text-slate-800 mb-2">Payer avec</legend>
-                  <div className="grid grid-cols-3 gap-2">
-                    {WITHDRAW_METHODS.map(m => (
-                      <button
-                        key={m.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={payMethod === m.id}
-                        onClick={() => setPayMethod(m.id)}
-                        className={`flex flex-col items-center gap-2 p-3 min-h-24 rounded-2xl border cursor-pointer transition-colors ${
-                          payMethod === m.id ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200 hover:bg-slate-50'
-                        }`}
-                      >
-                        <img src={m.logo} alt="" referrerPolicy="no-referrer" className="w-10 h-10 rounded-xl object-cover" />
-                        <span className="text-xs font-medium text-slate-700 text-center leading-tight">{m.name}</span>
-                      </button>
-                    ))}
-                  </div>
-                </fieldset>
+                <p className="p-4 bg-slate-50 rounded-2xl text-sm text-slate-700">
+                  Vous choisirez Wave, Orange Money, MTN MoMo ou la carte bancaire sur la page sécurisée de Genius Pay.
+                  L'argent reste bloqué chez KLATA jusqu'à la remise de la pièce au commissariat.
+                </p>
 
-                <Field id="pay-phone" label="Numéro à débiter" required error={payError}>
-                  <input
-                    id="pay-phone"
-                    inputMode="tel"
-                    value={payPhone}
-                    onChange={e => {
-                      setPayPhone(e.target.value);
-                      setPayError('');
-                    }}
-                    className={`${inputClass(!!payError)} font-mono`}
-                  />
-                </Field>
+                {payError && (
+                  <p className="text-sm text-rose-700" role="alert">
+                    {payError}
+                  </p>
+                )}
 
                 <Button variant="success" size="lg" className="w-full" disabled={isPaying} onClick={submitPayment} id="pay-submit">
                   {isPaying ? (
@@ -1269,7 +1463,7 @@ export default function MySpace({
                   ) : (
                     <>
                       <Coins className="w-5 h-5" aria-hidden="true" />
-                      Payer {fcfa(rewardFor(payingDemande).total)}
+                      Payer {fcfa(rewardFor(payingDemande).total)} avec Genius Pay
                     </>
                   )}
                 </Button>
@@ -1435,6 +1629,79 @@ export default function MySpace({
                   Confirmer le rendez-vous
                 </Button>
               </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Modifier une déclaration */}
+      <AnimatePresence>
+        {editing && (
+          <div
+            className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
+            onClick={() => !editSaving && setEditing(null)}
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="edit-title"
+              initial={{ opacity: 0, y: 32 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 32 }}
+              onClick={e => e.stopPropagation()}
+              className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4"
+            >
+              <div className="flex items-start justify-between gap-4">
+                <h2 id="edit-title" className="text-xl font-semibold text-slate-900">
+                  Modifier la déclaration
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setEditing(null)}
+                  className="p-2 -mr-2 text-slate-500 hover:text-slate-900 cursor-pointer"
+                  aria-label="Fermer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <Field id="edit-date" label={editing.kind === 'loss' ? 'Date de la perte' : 'Date de découverte'} required>
+                <input
+                  id="edit-date"
+                  type="date"
+                  value={editing.date}
+                  max={new Date().toISOString().split('T')[0]}
+                  onChange={e => setEditing({ ...editing, date: e.target.value })}
+                  className={inputClass(false)}
+                />
+              </Field>
+              <Field id="edit-place" label={editing.kind === 'loss' ? 'Lieu de la perte' : 'Lieu de découverte'} required>
+                <input
+                  id="edit-place"
+                  value={editing.place}
+                  onChange={e => setEditing({ ...editing, place: e.target.value })}
+                  className={inputClass(false)}
+                />
+              </Field>
+              <Field id="edit-description" label="Précisions">
+                <textarea
+                  id="edit-description"
+                  rows={3}
+                  value={editing.description}
+                  onChange={e => setEditing({ ...editing, description: e.target.value })}
+                  className={`${inputClass(false)} py-3 resize-none`}
+                />
+              </Field>
+              <p className="text-xs text-slate-500">
+                Le nom et le numéro ne se modifient pas : supprimez la déclaration et refaites-la en cas d'erreur.
+              </p>
+              {editError && (
+                <p className="text-sm text-rose-700" role="alert">
+                  {editError}
+                </p>
+              )}
+              <Button size="lg" className="w-full" disabled={editSaving} onClick={saveEdit}>
+                {editSaving ? 'Enregistrement…' : 'Enregistrer'}
+              </Button>
             </motion.div>
           </div>
         )}

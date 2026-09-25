@@ -14,6 +14,7 @@ import {
   ApiDossier,
   ApiDossierGuichet,
   ApiLienPaiement,
+  ApiNotification,
   ApiPaiementFrais,
   ApiPerte,
   ApiPortefeuille,
@@ -103,6 +104,14 @@ export const documents = {
 
   mesPertes: () => toutesLesPages<ApiPerte>('/document/pertes/'),
   mesDecouvertes: () => toutesLesPages<ApiDecouverte>('/document/decouvertes/'),
+  /** Tant qu'aucune demande n'est en cours : circonstances et précisions */
+  modifierPerte: (id: string, champs: { date_perte?: string; lieu_perte?: string; description_perte?: string }) =>
+    api.patch<ApiPerte>(`/document/pertes/${id}/`, champs),
+  supprimerPerte: (id: string) => api.delete<void>(`/document/pertes/${id}/`),
+  modifierDecouverte: (id: string, champs: { date_decouverte?: string; lieu_decouverte?: string; description?: string }) =>
+    api.patch<ApiDecouverte>(`/document/decouvertes/${id}/`, champs),
+  supprimerDecouverte: (id: string) => api.delete<void>(`/document/decouvertes/${id}/`),
+
   /** Pièces trouvées qui correspondent à mes pertes en recherche */
   correspondances: () => api.get<ApiCorrespondance[]>('/document/pertes/correspondances/'),
 
@@ -193,6 +202,8 @@ export const dossiers = {
   propositionsPack: () => api.get<ApiPropositionPack[]>('/transaction/packs/propositions/'),
   creerPack: (ids: string[]) => api.post<{ id: number }>('/transaction/packs/', { dossiers: ids.map(Number) }),
   payerPack: (id: string) => payer(api.post<ApiLienPaiement>(`/transaction/packs/${id}/payer/`)),
+  /** Défait le pack avant paiement : chaque pièce retrouve son tarif unitaire */
+  dissoudrePack: (id: string) => api.post<void>(`/transaction/packs/${id}/dissoudre/`),
 };
 
 // ---------------------------------------------------------------- frais d'annonce
@@ -214,6 +225,13 @@ export const argent = {
   retraits: () => toutesLesPages<ApiRetrait>('/transaction/retraits/'),
   retirer: (montant: number, operateur: string, telephone: string) =>
     api.post<ApiRetrait>('/transaction/retraits/', { montant: String(montant), operateur, telephone }),
+};
+
+// ---------------------------------------------------------------- notifications
+
+export const notifications = {
+  liste: () => toutesLesPages<ApiNotification>('/notification/'),
+  toutMarquerLu: () => api.post<{ nombre: number }>('/notification/tout_marquer_lu/'),
 };
 
 // ---------------------------------------------------------------- témoignages

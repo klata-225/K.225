@@ -188,6 +188,16 @@ export interface ApiRetrait {
   created_at: string;
 }
 
+export interface ApiNotification {
+  id: number;
+  titre: string;
+  message: string;
+  type_notif: string;
+  canal: string;
+  is_read: boolean;
+  created_at: string;
+}
+
 /** Pièce trouvée qui correspond à une de mes pertes (ni nom ni numéro) */
 export interface ApiCorrespondance {
   perte: number;

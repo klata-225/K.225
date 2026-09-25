@@ -855,7 +855,7 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
         {showPayment && (
           <FeePaymentModal
             isPaying={isPaying}
-            defaultPhone={currentUser?.phone ?? ''}
+            count={foundDocTypes.length}
             onConfirm={confirmFoundPayment}
             onCancel={() => setShowPayment(false)}
           />

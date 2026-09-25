@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { LogIn, LogOut, Menu, X, UserPlus, Coins, ChevronDown } from 'lucide-react';
+import { LogIn, LogOut, Menu, X, UserPlus, Coins, ChevronDown, Bell } from 'lucide-react';
 import { User } from '../types';
 import Logo from './ui/Logo';
 
@@ -12,6 +12,28 @@ interface NavbarProps {
   setActiveSection: (section: string) => void;
   pendingDemandesCount?: number;
   pendingEscrowAmount?: number;
+  /** Notifications non lues (cloche) */
+  unreadNotifications?: number;
+}
+
+/** Cloche des notifications, avec le nombre de non lues */
+function NotificationBell({ count, onClick }: { count: number; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="relative p-2 min-h-10 min-w-10 flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-slate-50 rounded-lg cursor-pointer"
+      aria-label={count > 0 ? `Notifications, ${count} non lue${count > 1 ? 's' : ''}` : 'Notifications'}
+      id="nav-notifications-btn"
+    >
+      <Bell className="w-5 h-5" aria-hidden="true" />
+      {count > 0 && (
+        <span className="absolute top-1 right-1 min-w-4 h-4 px-1 rounded-full bg-rose-600 text-white text-[10px] font-semibold flex items-center justify-center">
+          {count > 9 ? '9+' : count}
+        </span>
+      )}
+    </button>
+  );
 }
 
 export default function Navbar({
@@ -22,6 +44,7 @@ export default function Navbar({
   setActiveSection,
   pendingDemandesCount = 0,
   pendingEscrowAmount = 0,
+  unreadNotifications = 0,
 }: NavbarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [spaceMenuOpen, setSpaceMenuOpen] = useState(false);
@@ -81,6 +104,7 @@ export default function Navbar({
           <div className="hidden md:flex items-center gap-4">
             {currentUser ? (
               <div className="flex items-center gap-3">
+                <NotificationBell count={unreadNotifications} onClick={() => setActiveSection('space-notifications')} />
                 {/* Betclic-style Escrow Wallet Pill */}
                 {pendingEscrowAmount > 0 && (
                   <div
@@ -171,6 +195,9 @@ export default function Navbar({
 
           {/* Mobile Menu Button */}
           <div className="flex items-center md:hidden gap-2">
+            {currentUser && (
+              <NotificationBell count={unreadNotifications} onClick={() => setActiveSection('space-notifications')} />
+            )}
             {pendingEscrowAmount > 0 && (
               <div
                 onClick={() => setActiveSection('space-wallet')}

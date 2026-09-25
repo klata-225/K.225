@@ -35,9 +35,9 @@ import TermsConsentBanner from './components/TermsConsentBanner';
 import { User, DeclarationPerte, DeclarationDecouverte, Demande, Testimonial } from './types';
 import { myFinderDossiers } from './lib/dossiers';
 import MySpace, { PendingMatch, Wallet } from './components/space/MySpace';
-import { argent, commissariat, compte, documents, dossiers, temoignages } from './api/klata';
+import { argent, commissariat, compte, documents, dossiers, notifications as notificationsApi, temoignages } from './api/klata';
 import { enregistrerJetons, estConnecte, quandSessionExpiree } from './api/client';
-import { ApiAgent, ApiPerte } from './api/types';
+import { ApiAgent, ApiNotification, ApiPerte } from './api/types';
 import {
   dateFr,
   decouverteDuDossier,
@@ -62,6 +62,7 @@ const SPACE_SECTIONS = [
   'space-withdraw',
   'space-payments',
   'space-pay',
+  'space-notifications',
 ];
 
 /** Jeton de décharge présent dans l'adresse (QR scanné au guichet), retiré aussitôt de la barre d'adresse. */
@@ -158,6 +159,20 @@ export default function App() {
   const [wallet, setWallet] = useState<Wallet | null>(null);
   /** Pièces trouvées qui correspondent à mes pertes, pas encore réclamées */
   const [pendingMatches, setPendingMatches] = useState<PendingMatch[]>([]);
+  const [notificationList, setNotificationList] = useState<ApiNotification[]>([]);
+
+  const chargerNotifications = useCallback(async () => {
+    try {
+      setNotificationList(await notificationsApi.liste());
+    } catch {
+      // Sans réseau, on garde la dernière liste connue
+    }
+  }, []);
+
+  const lireNotifications = useCallback(async () => {
+    setNotificationList(prev => prev.map(n => ({ ...n, is_read: true })));
+    await notificationsApi.toutMarquerLu().catch(() => undefined);
+  }, []);
   const [payingDemandeId, setPayingDemandeId] = useState<string | null>(null);
 
   const viderEspace = () => {
@@ -167,6 +182,7 @@ export default function App() {
     setWithdrawals([]);
     setWallet(null);
     setPendingMatches([]);
+    setNotificationList([]);
   };
 
   /** Recharge tout ce qui concerne la personne connectée ; renvoie ses pertes pour enchaîner une réclamation. */
@@ -205,8 +221,9 @@ export default function App() {
       withdrawn: Number(portefeuille.total_retire),
       minimum: Number(portefeuille.retrait_minimum),
     });
+    void chargerNotifications();
     return pertes;
-  }, []);
+  }, [chargerNotifications]);
 
   const rafraichir = useCallback(async () => {
     if (!currentUser) return;
@@ -453,6 +470,13 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dechargeToken, currentUser]);
 
+  // Nouvelles notifications : vérifiées chaque minute tant que la personne est connectée
+  useEffect(() => {
+    if (!currentUser) return;
+    const timer = setInterval(() => void chargerNotifications(), 60_000);
+    return () => clearInterval(timer);
+  }, [currentUser, chargerNotifications]);
+
   // Nettoyage de l'ancre des pages légales
   React.useEffect(() => {
     if (activeSection === 'legal') return;
@@ -480,6 +504,7 @@ export default function App() {
     'space-withdraw',
     'space-payments',
     'space-pay',
+    'space-notifications',
   ].includes(activeSection);
 
   const agentInfo = agent
@@ -499,6 +524,7 @@ export default function App() {
           setActiveSection={setActiveSection}
           pendingDemandesCount={pendingDemandesCount}
           pendingEscrowAmount={pendingEscrowAmount}
+          unreadNotifications={notificationList.filter(n => !n.is_read).length}
         />
       )}
 
@@ -628,7 +654,9 @@ export default function App() {
                           ? 'payments'
                           : activeSection === 'space-pay'
                             ? 'pay'
-                            : 'home'
+                            : activeSection === 'space-notifications'
+                              ? 'notifications'
+                              : 'home'
               }
               onBack={() => {
                 setActiveSection(activeSection === 'space-withdraw' ? 'space-wallet' : 'space');
@@ -652,6 +680,8 @@ export default function App() {
               wallet={wallet}
               onRefresh={rafraichir}
               pendingMatches={pendingMatches}
+              notifications={notificationList}
+              onReadNotifications={() => void lireNotifications()}
               onClaim={handleClaimAfterDeclaration}
               notice={mergeNotice}
               onDismissNotice={() => setMergeNotice('')}
