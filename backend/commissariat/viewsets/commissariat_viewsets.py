@@ -6,6 +6,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
 from base.exceptions import erreur
+from base.throttles import LecturePubliqueThrottle
 from rest_framework.views import APIView
 
 from commissariat import services
@@ -34,6 +35,7 @@ class CommissariatViewSet(viewsets.ReadOnlyModelViewSet):
     """
     serializer_class = CommissariatSerializer
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [LecturePubliqueThrottle]
     pagination_class = None
 
     def get_queryset(self):

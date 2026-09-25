@@ -6,6 +6,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from base.exceptions import erreur
+from base.throttles import LecturePubliqueThrottle
 from temoignage.models import Temoignage
 
 
@@ -40,6 +41,11 @@ class TemoignageViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, viewsets
     laisser un sur un dossier terminé dont elle fait partie.
     """
     serializer_class = TemoignageSerializer
+
+    def get_throttles(self):
+        if self.action in ('list', 'statistiques'):
+            return [LecturePubliqueThrottle()]
+        return super().get_throttles()
 
     def get_permissions(self):
         if self.action in ('list', 'statistiques'):

@@ -3,38 +3,23 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { CheckCircle, Info, X } from 'lucide-react';
 import Navbar from './components/Navbar';
 import HomePage from './pages/HomePage';
 import Logo from './components/ui/Logo';
-import HowItWorks from './components/HowItWorks';
-import PricingGrid from './components/PricingGrid';
-import DeclarationForm from './components/DeclarationForm';
-import OTPAuthModal from './components/OTPAuthModal';
-import TrackingView from './components/TrackingView';
-import DepotForm from './components/DepotForm';
-import AgentValidationPanel from './components/AgentValidationPanel';
-import RestitutionConfirmation from './components/RestitutionConfirmation';
-import AgentDashboard from './components/AgentDashboard';
-import CommissariatLogin from './components/CommissariatLogin';
-import CommissariatShell from './components/commissariat/CommissariatShell';
-import StationsRail from './components/commissariat/StationsRail';
 import { AlertActions, UrgentRequest } from './components/commissariat/alerts';
-import RegisterTable from './components/commissariat/RegisterTable';
-import DepositDetail from './components/commissariat/DepositDetail';
-import { CommissariatTab } from './components/commissariat/CommissariatShell';
+import type { CommissariatTab } from './components/commissariat/CommissariatShell';
+import type { PendingMatch, Wallet } from './components/space/MySpace';
 import { DepositRecord } from './components/commissariat/register';
 import { PoliceStation, StationOption } from './components/commissariat/stations';
 import { Withdrawal } from './components/inventor/withdrawals';
-import LegalPage from './pages/LegalPage';
-import AboutPage from './pages/AboutPage';
 import { LegalTab, legalTabFromHash, setLegalHash } from './content/legal';
 import TermsConsentBanner from './components/TermsConsentBanner';
 import { User, DeclarationPerte, DeclarationDecouverte, Demande, Testimonial } from './types';
 import { myFinderDossiers } from './lib/dossiers';
-import MySpace, { PendingMatch, Wallet } from './components/space/MySpace';
+import { pathOf, sectionFromPath } from './lib/routes';
 import { argent, commissariat, compte, documents, dossiers, notifications as notificationsApi, temoignages } from './api/klata';
 import { enregistrerJetons, estConnecte, quandSessionExpiree } from './api/client';
 import { ApiAgent, ApiNotification, ApiPerte } from './api/types';
@@ -52,6 +37,25 @@ import {
   versTemoignage,
   versUtilisateur,
 } from './api/conversion';
+
+// Écrans chargés à la demande : la page d'accueil s'affiche sans attendre le reste
+const HowItWorks = lazy(() => import('./components/HowItWorks'));
+const PricingGrid = lazy(() => import('./components/PricingGrid'));
+const DeclarationForm = lazy(() => import('./components/DeclarationForm'));
+const OTPAuthModal = lazy(() => import('./components/OTPAuthModal'));
+const TrackingView = lazy(() => import('./components/TrackingView'));
+const DepotForm = lazy(() => import('./components/DepotForm'));
+const AgentValidationPanel = lazy(() => import('./components/AgentValidationPanel'));
+const RestitutionConfirmation = lazy(() => import('./components/RestitutionConfirmation'));
+const AgentDashboard = lazy(() => import('./components/AgentDashboard'));
+const CommissariatLogin = lazy(() => import('./components/CommissariatLogin'));
+const CommissariatShell = lazy(() => import('./components/commissariat/CommissariatShell'));
+const StationsRail = lazy(() => import('./components/commissariat/StationsRail'));
+const RegisterTable = lazy(() => import('./components/commissariat/RegisterTable'));
+const DepositDetail = lazy(() => import('./components/commissariat/DepositDetail'));
+const LegalPage = lazy(() => import('./pages/LegalPage'));
+const AboutPage = lazy(() => import('./pages/AboutPage'));
+const MySpace = lazy(() => import('./components/space/MySpace'));
 
 /** Les écrans de l'espace personnel : un seul espace, quels que soient mes dossiers. */
 const SPACE_SECTIONS = [
@@ -94,7 +98,30 @@ interface Notice {
 export default function App() {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const initialLegalTab = legalTabFromHash(window.location.hash);
-  const [activeSection, setActiveSection] = useState<string>(initialLegalTab ? 'legal' : 'home');
+  const [activeSection, setActiveSectionState] = useState<string>(() =>
+    initialLegalTab ? 'legal' : sectionFromPath(window.location.pathname)
+  );
+  /** La session enregistrée a été vérifiée au chargement (connectée ou non) */
+  const [sessionChecked, setSessionChecked] = useState(false);
+
+  /** Change d'écran et d'adresse : le bouton retour ramène à l'écran précédent. */
+  const setActiveSection = useCallback((section: string) => {
+    setActiveSectionState(section);
+    const path = pathOf(section);
+    if (window.location.pathname !== path) {
+      const hash = section === 'legal' ? window.location.hash : '';
+      window.history.pushState({ section }, '', `${path}${window.location.search}${hash}`);
+    }
+  }, []);
+
+  // Retour et avance du navigateur
+  useEffect(() => {
+    const onPop = () => {
+      setActiveSectionState(legalTabFromHash(window.location.hash) ? 'legal' : sectionFromPath(window.location.pathname));
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
   const [isOtpOpen, setIsOtpOpen] = useState(false);
   const [otpDefaultMode, setOtpDefaultMode] = useState<'login' | 'register'>('login');
   /** Message affiché après le rattachement des déclarations au compte */
@@ -107,6 +134,8 @@ export default function App() {
   const [dechargeToken, setDechargeToken] = useState<string | null>(lireJetonDecharge);
   const [legalTab, setLegalTab] = useState<LegalTab>(initialLegalTab ?? 'cgu');
   const [legalReturnSection, setLegalReturnSection] = useState('home');
+  /** Écran à rouvrir après la connexion (lien direct vers l'espace) */
+  const [returnSection, setReturnSection] = useState<string | null>(null);
 
   const changeLegalTab = (tab: LegalTab) => {
     setLegalTab(tab);
@@ -139,16 +168,17 @@ export default function App() {
     }
   }, []);
 
+  /** Postes partenaires ; rejette si la liste n'a pas pu être chargée (l'écran propose de réessayer). */
+  const chargerPostes = useCallback(async () => {
+    const postes = await commissariat.postes();
+    setStations(postes.map(versPoste));
+    setStationCards(postes.map(versFichePoste));
+  }, []);
+
   useEffect(() => {
     void chargerTemoignages();
-    commissariat
-      .postes()
-      .then(postes => {
-        setStations(postes.map(versPoste));
-        setStationCards(postes.map(versFichePoste));
-      })
-      .catch(() => undefined);
-  }, [chargerTemoignages]);
+    chargerPostes().catch(() => undefined);
+  }, [chargerTemoignages, chargerPostes]);
 
   // ---------------------------------------------------------------- espace personnel
 
@@ -322,9 +352,22 @@ export default function App() {
           setCurrentUser(user);
           await chargerEspace(user);
         })
-        .catch(() => enregistrerJetons(null));
+        .catch(() => enregistrerJetons(null))
+        .finally(() => setSessionChecked(true));
+    } else {
+      setSessionChecked(true);
     }
   }, [chargerEspace, chargerPoste]);
+
+  // Lien vers l'espace sans être connecté : connexion d'abord, puis retour à cet écran
+  useEffect(() => {
+    if (!sessionChecked || currentUser || !SPACE_SECTIONS.includes(activeSection)) return;
+    setReturnSection(activeSection);
+    setActiveSectionState('home');
+    window.history.replaceState(null, '', '/');
+    setOtpDefaultMode('login');
+    setIsOtpOpen(true);
+  }, [sessionChecked, currentUser, activeSection]);
 
   const handleTriggerAuth = (mode: 'login' | 'register' = 'login') => {
     setOtpDefaultMode(mode);
@@ -438,7 +481,8 @@ export default function App() {
     // Après connexion depuis une page de déclaration, on y reste
     if (activeSection === 'declare-found' || activeSection === 'declare-lost') return;
 
-    setActiveSection('space');
+    setActiveSection(returnSection ?? 'space');
+    setReturnSection(null);
   };
 
   const handleLogout = async () => {
@@ -555,6 +599,13 @@ export default function App() {
 
       {/* Main Content Layout with soft fades */}
       <main className="flex-grow">
+        <Suspense
+          fallback={
+            <div className="flex justify-center py-24" role="status" aria-label="Chargement">
+              <span className="w-8 h-8 border-[3px] border-indigo-200 border-t-indigo-600 rounded-full animate-spin" />
+            </div>
+          }
+        >
         {activeSection === 'home' && (
           <div className="animate-fade-in">
             <HomePage
@@ -677,6 +728,7 @@ export default function App() {
               }}
               setActiveSection={setActiveSection}
               stations={stations}
+              onReloadStations={chargerPostes}
               wallet={wallet}
               onRefresh={rafraichir}
               pendingMatches={pendingMatches}
@@ -779,6 +831,7 @@ export default function App() {
           </div>
         )}
 
+        </Suspense>
       </main>
 
       {/* Footer bar (masqué dans l'espace commissariat) */}
@@ -847,12 +900,14 @@ export default function App() {
       )}
 
       {/* OTP Authentication Modal popup */}
+      <Suspense fallback={null}>
       <OTPAuthModal
         isOpen={isOtpOpen}
         onClose={() => setIsOtpOpen(false)}
         onLoginSuccess={(user, rattachees) => void handleLoginSuccess(user, rattachees)}
         defaultMode={otpDefaultMode}
       />
+      </Suspense>
 
       {/* Bannière de Consentement d'accueil (CGU) */}
       {activeSection !== 'legal' && <TermsConsentBanner onOpenFullTerms={openLegalPage} />}

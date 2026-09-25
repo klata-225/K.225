@@ -50,6 +50,8 @@ interface MySpaceProps {
   setActiveSection: (section: string) => void;
   /** Postes où déposer la pièce */
   stations: StationOption[];
+  /** Recharge les postes s'ils n'ont pas pu être chargés */
+  onReloadStations: () => Promise<void>;
   /** Solde calculé par KLATA (récompenses libérées moins les retraits) */
   wallet: Wallet | null;
   /** Recharge les dossiers, déclarations et le portefeuille après une action */
@@ -168,6 +170,7 @@ export default function MySpace({
   onStartPayment,
   setActiveSection,
   stations,
+  onReloadStations,
   wallet,
   onRefresh,
   pendingMatches,
@@ -183,6 +186,12 @@ export default function MySpace({
   const [planStation, setPlanStation] = useState<StationOption | null>(null);
   const [planSaving, setPlanSaving] = useState(false);
   const [showAllStations, setShowAllStations] = useState(false);
+  const [stationsError, setStationsError] = useState(false);
+
+  const reloadStations = () => {
+    setStationsError(false);
+    onReloadStations().catch(() => setStationsError(true));
+  };
   /** Action en cours sur un dossier (accorder, refuser) et son erreur */
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
@@ -316,6 +325,7 @@ export default function MySpace({
     setPlanFor(demande);
     setPlanStation(stations.find(c => c.id === demande.plannedDepositStationId) ?? null);
     setShowAllStations(false);
+    if (stations.length === 0) reloadStations();
     setPlanDate(demande.plannedDepositDate ?? '');
     setPlanTime(demande.plannedDepositTime ?? '');
     setPlanError('');
@@ -1599,6 +1609,16 @@ export default function MySpace({
               <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-6">
                 <div>
                   <p className="text-sm font-medium text-slate-800">Quel commissariat ?</p>
+                  {stations.length === 0 && (
+                    <div className="mt-2 p-4 bg-slate-50 rounded-2xl text-sm text-slate-700 space-y-2" role="status">
+                      <p>{stationsError ? 'La liste des commissariats n’a pas pu être chargée.' : 'Chargement des commissariats…'}</p>
+                      {stationsError && (
+                        <button type="button" onClick={reloadStations} className="min-h-11 font-semibold text-indigo-700 cursor-pointer">
+                          Réessayer
+                        </button>
+                      )}
+                    </div>
+                  )}
                   <ul className="mt-2 space-y-2">
                     {(showAllStations ? stations : stations.slice(0, 4)).map(c => {
                       const active = planStation?.id === c.id;

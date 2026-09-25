@@ -220,6 +220,7 @@ REST_FRAMEWORK = {
     ],
     'DEFAULT_THROTTLE_RATES': {
         'anon': os.environ.get('THROTTLE_ANON', '30/minute'),
+        'lecture_publique': os.environ.get('THROTTLE_LECTURE_PUBLIQUE', '600/minute'),
         'user': os.environ.get('THROTTLE_USER', '120/minute'),
         'otp_burst': os.environ.get('THROTTLE_OTP', '5/minute'),
         'recherche': os.environ.get('THROTTLE_RECHERCHE', '10/minute'),
