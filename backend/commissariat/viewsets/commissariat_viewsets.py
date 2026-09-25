@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from commissariat import services
+from base.utils import distance_km
 from commissariat.models import Alerte, Commissariat, Depot
 from commissariat.permissions import EstAgent, agent_de
 from commissariat.serializers import (
@@ -26,11 +27,46 @@ def erreur(message, code=status.HTTP_400_BAD_REQUEST):
 
 
 class CommissariatViewSet(viewsets.ReadOnlyModelViewSet):
-    """Postes partenaires : liste publique, pour choisir où déposer une pièce."""
-    queryset = Commissariat.objects.filter(active=True)
+    """
+    Postes de police (liste publique), pour choisir où déposer une pièce.
+    Filtres : ?ville=<id|slug>, ?commune=<id|nom>, ?ouverts=1.
+    ?proche=<latitude>,<longitude> trie par distance et renvoie distance_km.
+    """
     serializer_class = CommissariatSerializer
     permission_classes = [permissions.AllowAny]
     pagination_class = None
+
+    def get_queryset(self):
+        queryset = Commissariat.objects.filter(
+            active=True, ville__active=True, ville__service_disponible=True,
+        ).select_related('ville', 'commune')
+        if getattr(self, 'swagger_fake_view', False) or self.request is None:
+            return queryset
+        params = self.request.query_params
+        ville = params.get('ville')
+        if ville:
+            queryset = queryset.filter(**({'ville_id': ville} if ville.isdigit() else {'ville__slug': ville}))
+        commune = params.get('commune')
+        if commune:
+            queryset = queryset.filter(
+                **({'commune_id': commune} if commune.isdigit() else {'commune__nom__iexact': commune})
+            )
+        if params.get('ouverts') in ('1', 'true', 'oui'):
+            queryset = queryset.filter(ouvert=True)
+        return queryset
+
+    def list(self, request, *args, **kwargs):
+        postes = list(self.get_queryset())
+        proche = request.query_params.get('proche')
+        if proche:
+            try:
+                latitude, longitude = (float(v) for v in proche.split(','))
+            except ValueError:
+                return erreur("Paramètre proche attendu : latitude,longitude.")
+            for poste in postes:
+                poste.distance_km = distance_km(latitude, longitude, poste.latitude, poste.longitude)
+            postes.sort(key=lambda p: (p.distance_km is None, p.distance_km or 0))
+        return Response(self.get_serializer(postes, many=True).data)
 
 
 class AgentConnecteView(APIView):

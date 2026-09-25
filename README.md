@@ -1,7 +1,7 @@
 # KLATA — Plateforme de récupération de documents perdus
 
 > **État du backend** — démarrage, API, règles métier, correspondance avec le frontend et limites restantes.
-> Le backend a été stabilisé en septembre 2026 et suit le circuit du frontend (demande d'accès, déclaration sans compte, remise au commissariat) : il démarre, ses migrations sont à jour et 130 tests passent.
+> Le backend a été stabilisé en septembre 2026 et suit le circuit du frontend (demande d'accès, déclaration sans compte, remise au commissariat) : il démarre, ses migrations sont à jour et 145 tests passent.
 > Prochaine étape : connecter le frontend (voir section 5 et l'annexe).
 
 ---
@@ -33,7 +33,7 @@ copy .env.example .env            # puis adapter les valeurs
 python manage.py migrate          # crée aussi les 4 types de documents et leurs tarifs
 python manage.py createsuperuser  # identifiant = téléphone au format +225XXXXXXXXXX
 python manage.py runserver
-python manage.py test             # 130 tests
+python manage.py test             # 145 tests
 python manage.py verifier_delais_depot  # à planifier toutes les 15 min (rappels et remboursements)
 ```
 
@@ -75,7 +75,9 @@ Toutes les routes sont préfixées par `/api/`. Authentification : en-tête `Aut
 | POST | `transaction/webhook/genius_pay/` | Genius Pay | Notification de paiement (jeton obligatoire) |
 | GET | `notification/`, `notification/non_lues/` | connecté | Notifications de l'utilisateur |
 | POST | `notification/{id}/marquer_lu/`, `notification/tout_marquer_lu/` | connecté | Marquer comme lu |
-| GET | `commissariat/postes/` | public | Postes partenaires (adresse, horaires, ouvert, ouvert le week-end) |
+| GET | `commissariat/postes/` | public | Postes des villes où KLATA fonctionne. Filtres `?ville=`, `?commune=`, `?ouverts=1` ; `?proche=lat,lon` trie par distance (`distance_km`) |
+| GET | `localisation/villes/` | public | Les 172 villes de Côte d'Ivoire (`?disponible=1` : villes ouvertes) |
+| GET | `localisation/villes/{id ou slug}/` | public | Détail d'une ville avec ses communes |
 | GET | `commissariat/moi/` | agent | Profil de l'agent et son poste |
 | GET | `commissariat/dossiers/{code}/` | agent | Dossier retrouvé par code DEP ou RET (sans le code de retrait) |
 | GET, POST | `commissariat/depots/` | agent | Registre du poste (`?statut=en_garde`) ; enregistrer un dépôt |
@@ -106,7 +108,7 @@ Les listes sont paginées (`count`, `next`, `previous`, `results`, 20 éléments
 1. Le propriétaire réclame la pièce (`reclamer`) avec sa déclaration de perte ou ses informations (nom complet, naissance, date, lieu et circonstances de la perte). Au plus 5 demandes sans réponse à la fois.
 2. La personne qui a trouvé la pièce compare ces informations et **accorde ou refuse l'accès**. Avant l'accord, le demandeur ne voit ni la photo ni le numéro de la pièce. Accorder réserve la pièce et refuse automatiquement les autres demandes.
 3. Le propriétaire paie (`initier_sequestre`, seulement après accord), puis Genius Pay confirme via le webhook (jeton et montant vérifiés) : statut `en_sequestre` et création d'un code de restitution à 6 chiffres, visible par le propriétaire uniquement.
-4. Le paiement crée le code de dépôt `DEP-XXXXXX` (montré à celui qui a trouvé la pièce), le code de retrait `RET-XXXXXX` (montré au propriétaire une fois la pièce déposée) et une échéance de 48 h. Celui qui a trouvé choisit un rendez-vous : poste ouvert, créneau de 08:00 à 17:00 (08:00 à 11:00 le week-end, seulement dans les postes ouverts ce jour-là), avant l'échéance.
+4. Le paiement crée le code de dépôt `DEP-XXXXXX` (montré à celui qui a trouvé la pièce), le code de retrait `RET-XXXXXX` (montré au propriétaire une fois la pièce déposée) et une échéance de 48 heures ouvrées (le week-end ne compte pas : paiement le vendredi à 14 h, échéance le mardi à 14 h). Celui qui a trouvé choisit un rendez-vous : poste ouvert, créneau de 08:00 à 17:00 (08:00 à 11:00 le week-end, seulement dans les postes ouverts ce jour-là), avant l'échéance.
 5. **Dépôt au commissariat** : l'agent saisit le code DEP, vérifie l'identité du déposant et la pièce, et note son état. Le poste enregistré est celui de l'agent connecté. Le propriétaire est prévenu avec son code RET.
 6. **Restitution** dans le poste de garde : l'agent saisit le code RET (le code DEP est refusé), compare la pièce d'identité du propriétaire avec le dossier et génère un QR de décharge valable 10 minutes. Le propriétaire le signe **depuis son propre compte**, puis l'agent confirme : la pièce est remise et la récompense libérée automatiquement, sans visa.
 7. **Délai** : `verifier_delais_depot` envoie un rappel 12 h avant l'échéance, puis rembourse le propriétaire si la pièce n'a pas été déposée. Une fois la pièce restituée, aucun remboursement n'est possible.
@@ -143,7 +145,7 @@ Un paiement échoué peut être retenté. Le webhook est idempotent : une notifi
 | `Demande.depositDeadlineDate` | `date_limite_depot` |
 | `Demande.isDeposited`, `commissariatName`, `commissariatAddress`, `depositedAt*` | `depot` (`statut`, `commissariat`, `adresse`, `date_depot`) |
 | `stepOf(demande)` (1 à 4) | `etape` |
-| `PoliceStation` (`stations.ts`) | `commissariat/postes/` |
+| `PoliceStation` (`stations.ts`, 6 postes fictifs) | `commissariat/postes/` (44 postes réels) : `code`, `libelle`, `commune`, `quartier`, `latitude`, `longitude` |
 | `DepositRecord` (registre) | `commissariat/depots/` |
 | `UrgentRequest` (alertes) | `commissariat/alertes/` (`gravite`, `statut` : `active` / `en_cours` / `localise`) |
 | `Demande.status` pending / accepted / declined | `statut_acces` : `demande` / `accorde` / `refuse` |
@@ -152,6 +154,23 @@ Un paiement échoué peut être retenté. Le webhook est idempotent : une notifi
 | `Demande.ownerBirthDate`, `lostDescription`... | `declaration_perte_detail` |
 | `Demande.isPaid`, `isReleased` | `statut` : `en_sequestre` / `libere` |
 | `paymentStatus` : Non payé / En séquestre / Libéré / Remboursé | `statut` : `en_attente` (ou `echoue`) / `en_sequestre` / `libere` / `rembourse` |
+
+---
+
+## 5 bis. Données de référence
+
+**Villes** (`localisation/data/villes_ci.json`) : les 172 villes de Côte d'Ivoire (lieux `city` et `town` d'OpenStreetMap), avec district (14), région (31), coordonnées et population. Seule **Abidjan** a `service_disponible` en V1. Pour ouvrir une ville : cocher « Service KLATA disponible » dans l'admin, puis ajouter ses communes et ses commissariats.
+
+**Communes d'Abidjan** (`localisation/data/communes_abidjan.json`) : les 10 communes et 3 sous-préfectures du district autonome (Anyama, Bingerville, Songon).
+
+**Commissariats d'Abidjan** (`commissariat/data/commissariats_abidjan.json`) : 44 postes, du 1er au 42e arrondissement, plus Anyama et Bingerville.
+- 43 ont des coordonnées. 38 viennent d'OpenStreetMap, recoupées avec l'annuaire officiel (annuaire.gouv.ci) et la presse.
+- 5 sont marqués `position_verifiee = False` : 25e (Vridi), 33e (deux positions possibles), 40e (Angré Château), 41e (N'Dotré) et 42e (Gonzagueville, sans coordonnées). Ils sont à confirmer sur place.
+- Songon n'est pas inclus : le commissariat était annoncé en construction en 2022, et son ouverture n'est pas confirmée.
+- Chaque poste garde ses sources et remarques dans le fichier.
+- Par défaut, tous les postes acceptent les dépôts en semaine et aucun ne les accepte le week-end. Les horaires ne sont pas renseignés. Ces réglages se font dans l'admin, selon les accords avec chaque poste.
+
+Données OpenStreetMap : © contributeurs OpenStreetMap, licence ODbL (mention à afficher dans l'application si les cartes ou positions sont montrées).
 
 ---
 
@@ -181,6 +200,7 @@ backend/
 ├── transaction/      # Frais d'annonce, séquestre, webhook et passerelle Genius Pay
 ├── notification/     # Notifications (enregistrement + SMS)
 ├── commissariat/     # Postes, agents, registre des dépôts, restitution, alertes
+├── localisation/     # Villes de Côte d'Ivoire et communes d'Abidjan
 └── tests/            # unit / feature / smoke / support
 ```
 

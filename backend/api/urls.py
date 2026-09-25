@@ -6,4 +6,5 @@ urlpatterns = [
     path('transaction/', include('transaction.urls')),
     path('notification/', include('notification.urls')),
     path('commissariat/', include('commissariat.urls')),
+    path('localisation/', include('localisation.urls')),
 ]

@@ -1,3 +1,4 @@
+import math
 import os
 import re
 import secrets
@@ -47,6 +48,15 @@ def normaliser_nom(nom):
     'Aya Marie Kouassi' et 'KOUASSI AYA MARIE' -> 'AYA KOUASSI MARIE'.
     """
     return ' '.join(sorted(normaliser_texte(nom).split()))
+
+
+def distance_km(lat1, lon1, lat2, lon2):
+    """Distance à vol d'oiseau en kilomètres, ou None si une position manque."""
+    if None in (lat1, lon1, lat2, lon2):
+        return None
+    lat1, lon1, lat2, lon2 = (math.radians(float(v)) for v in (lat1, lon1, lat2, lon2))
+    a = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
+    return 6371.0 * 2 * math.asin(math.sqrt(a))
 
 
 def generer_code_numerique(longueur=6):

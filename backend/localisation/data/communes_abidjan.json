@@ -1,0 +1,93 @@
+[
+ {
+  "nom": "Abobo",
+  "latitude": 5.43081,
+  "longitude": -4.062287,
+  "osm_id": "relation/3377895",
+  "type": "commune"
+ },
+ {
+  "nom": "Adjamé",
+  "latitude": 5.368826,
+  "longitude": -4.019657,
+  "osm_id": "relation/3377835",
+  "type": "commune"
+ },
+ {
+  "nom": "Anyama",
+  "latitude": 5.515499,
+  "longitude": -4.039557,
+  "osm_id": "relation/19619226",
+  "type": "sous-préfecture"
+ },
+ {
+  "nom": "Attécoubé",
+  "latitude": 5.365456,
+  "longitude": -4.052701,
+  "osm_id": "relation/3377820",
+  "type": "commune"
+ },
+ {
+  "nom": "Bingerville",
+  "latitude": 5.350803,
+  "longitude": -3.851781,
+  "osm_id": "relation/19619220",
+  "type": "sous-préfecture"
+ },
+ {
+  "nom": "Cocody",
+  "latitude": 5.382255,
+  "longitude": -3.96503,
+  "osm_id": "relation/3363950",
+  "type": "commune"
+ },
+ {
+  "nom": "Koumassi",
+  "latitude": 5.297988,
+  "longitude": -3.936035,
+  "osm_id": "relation/3377741",
+  "type": "commune"
+ },
+ {
+  "nom": "Marcory",
+  "latitude": 5.294422,
+  "longitude": -3.978634,
+  "osm_id": "relation/3308780",
+  "type": "commune"
+ },
+ {
+  "nom": "Plateau",
+  "latitude": 5.326602,
+  "longitude": -4.019129,
+  "osm_id": "relation/3308306",
+  "type": "commune"
+ },
+ {
+  "nom": "Port-Bouët",
+  "latitude": 5.267343,
+  "longitude": -3.921443,
+  "osm_id": "relation/3377873",
+  "type": "commune"
+ },
+ {
+  "nom": "Songon",
+  "latitude": 5.334654,
+  "longitude": -4.233535,
+  "osm_id": "relation/19619214",
+  "type": "sous-préfecture"
+ },
+ {
+  "nom": "Treichville",
+  "latitude": 5.293685,
+  "longitude": -4.012634,
+  "osm_id": "relation/3308305",
+  "type": "commune"
+ },
+ {
+  "nom": "Yopougon",
+  "latitude": 5.317715,
+  "longitude": -4.076865,
+  "osm_id": "relation/3377881",
+  "type": "commune"
+ }
+]

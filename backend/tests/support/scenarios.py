@@ -14,7 +14,7 @@ URL_WEBHOOK = '/api/transaction/webhook/genius_pay/'
 JETON_WEBHOOK = 'jeton-de-test'
 
 
-def creer_agent(code_poste='POL-01', matricule=None, **extra):
+def creer_agent(code_poste='ABJ-01', matricule=None, **extra):
     compte = creer_compte()
     return Agent.objects.create(
         compte=compte,

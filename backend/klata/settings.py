@@ -62,6 +62,7 @@ INSTALLED_APPS = [
     'transaction.apps.TransactionConfig',
     'notification.apps.NotificationConfig',
     'commissariat.apps.CommissariatConfig',
+    'localisation.apps.LocalisationConfig',
 ]
 
 MIDDLEWARE = [

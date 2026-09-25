@@ -185,6 +185,27 @@ def _code_unique(prefixe, champ):
             return code
 
 
+def echeance_depot(depuis):
+    """
+    Date limite de dépôt : DELAI_DEPOT_HEURES heures ouvrées après le paiement,
+    sans compter le samedi ni le dimanche (les postes sont fermés le week-end
+    par défaut). Paiement le vendredi à 14 h -> échéance le mardi à 14 h.
+    """
+    echeance = timezone.localtime(depuis)
+    restant = timedelta(hours=settings.DELAI_DEPOT_HEURES)
+    while restant > timedelta(0):
+        if echeance.weekday() >= 5:
+            # Reprise le lundi à la même heure que le paiement si l'on démarre un week-end
+            jours = 7 - echeance.weekday()
+            echeance = (echeance + timedelta(days=jours)).replace(hour=0, minute=0, second=0, microsecond=0)
+            continue
+        fin_du_jour = (echeance + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        pas = min(restant, fin_du_jour - echeance)
+        echeance += pas
+        restant -= pas
+    return echeance
+
+
 def _traiter_paiement_sequestre(sequestre, succes, montant):
     if sequestre.statut != 'en_attente':
         return 'Notification déjà traitée'
@@ -200,7 +221,7 @@ def _traiter_paiement_sequestre(sequestre, succes, montant):
     maintenant = timezone.now()
     sequestre.statut = 'en_sequestre'
     sequestre.date_paiement = maintenant
-    sequestre.date_limite_depot = maintenant + timedelta(hours=settings.DELAI_DEPOT_HEURES)
+    sequestre.date_limite_depot = echeance_depot(maintenant)
     sequestre.code_depot = _code_unique('DEP', 'code_depot')
     sequestre.code_retrait = _code_unique('RET', 'code_retrait')
     sequestre.save(update_fields=[
@@ -211,10 +232,12 @@ def _traiter_paiement_sequestre(sequestre, succes, montant):
 
     notifier(sequestre.perdant, 'SEQUESTRE', "Récompense en séquestre",
              "Votre paiement est sécurisé. La personne qui a trouvé votre pièce doit la déposer dans un "
-             "commissariat partenaire sous 48 h ; vous serez prévenu avec votre code de retrait.")
+             "commissariat avant le " + f"{timezone.localtime(sequestre.date_limite_depot):%d/%m/%Y à %H:%M}" +
+             " ; vous serez prévenu avec votre code de retrait.")
     notifier(sequestre.inventeur, 'SEQUESTRE', "Récompense en séquestre",
-             f"Le propriétaire a payé la récompense. Déposez la pièce dans un commissariat partenaire "
-             f"avant 48 h avec votre code de dépôt {sequestre.code_depot}.")
+             f"Le propriétaire a payé la récompense. Déposez la pièce dans un commissariat avant le "
+             f"{timezone.localtime(sequestre.date_limite_depot):%d/%m/%Y à %H:%M} avec votre code de dépôt "
+             f"{sequestre.code_depot}.")
     return 'Transaction séquestre confirmée'
 
 
@@ -256,6 +279,8 @@ def planifier_depot(dossier_id, inventeur, commissariat, jour, heure):
             raise ErreurMetier("La pièce a déjà été déposée.")
         if not commissariat.active or not commissariat.ouvert:
             raise ErreurMetier("Ce commissariat n'accepte pas de dépôt pour le moment.")
+        if not commissariat.ville.service_disponible:
+            raise ErreurMetier("KLATA n'est pas encore disponible dans cette ville.")
 
         week_end = jour.weekday() >= 5
         if week_end and not commissariat.ouvert_weekend:

@@ -5,9 +5,10 @@ from commissariat.models import Agent, Alerte, Commissariat, Depot
 
 @admin.register(Commissariat)
 class CommissariatAdmin(admin.ModelAdmin):
-    list_display = ['code', 'nom', 'commune', 'telephone', 'ouvert', 'ouvert_weekend', 'active']
-    list_filter = ['ouvert', 'ouvert_weekend', 'active']
-    search_fields = ['code', 'nom', 'commune']
+    list_display = ['code', 'nom', 'ville', 'commune', 'quartier', 'telephone', 'latitude', 'longitude',
+                    'ouvert', 'ouvert_weekend', 'active']
+    list_filter = ['ville', 'commune', 'ouvert', 'ouvert_weekend', 'active']
+    search_fields = ['code', 'nom', 'quartier', 'adresse']
 
 
 @admin.register(Agent)

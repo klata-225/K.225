@@ -5,14 +5,22 @@ from commissariat.models import Agent, Alerte, Commissariat, Depot
 
 class CommissariatSerializer(serializers.ModelSerializer):
     libelle = serializers.CharField(read_only=True)
+    ville = serializers.CharField(source='ville.nom', read_only=True)
+    commune = serializers.CharField(source='commune.nom', read_only=True, default=None)
+    distance_km = serializers.SerializerMethodField()
 
     class Meta:
         model = Commissariat
         fields = [
-            'id', 'code', 'nom', 'commune', 'libelle', 'adresse', 'telephone',
-            'horaires_semaine', 'horaires_weekend', 'ouvert', 'ouvert_weekend',
+            'id', 'code', 'nom', 'numero_arrondissement', 'libelle', 'ville', 'commune', 'quartier',
+            'adresse', 'telephone', 'latitude', 'longitude', 'horaires_semaine', 'horaires_weekend',
+            'ouvert', 'ouvert_weekend', 'distance_km',
         ]
         read_only_fields = fields
+
+    def get_distance_km(self, obj):
+        distance = getattr(obj, 'distance_km', None)
+        return round(distance, 2) if distance is not None else None
 
 
 class AgentSerializer(serializers.ModelSerializer):

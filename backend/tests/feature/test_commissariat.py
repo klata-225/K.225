@@ -7,12 +7,21 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from commissariat.models import Commissariat, Depot
+from localisation.models import Ville
 from document.models import DeclarationDecouverte, DeclarationPerte
 from tests.support.factories import creer_compte
 from tests.support.scenarios import DossierTestCase, creer_agent
 from transaction.models.transaction import Transaction
 
 BASE = '/api/commissariat/'
+
+
+def prochain_jour_ouvre():
+    """Prochain jour du lundi au vendredi, après aujourd'hui."""
+    date = timezone.localdate() + timedelta(days=1)
+    while date.weekday() >= 5:
+        date += timedelta(days=1)
+    return date
 
 
 def prochain_jour(jour_semaine):
@@ -27,9 +36,31 @@ class PostesEtAgentsTestCase(DossierTestCase):
 
     def test_liste_publique_des_postes(self):
         postes = APIClient().get(f'{BASE}postes/').json()
-        self.assertEqual(len(postes), 6)
-        plateau = next(p for p in postes if p['code'] == 'POL-01')
-        self.assertEqual(plateau['libelle'], '1er Arrondissement - Plateau')
+        self.assertEqual(len(postes), 44)
+        plateau = next(p for p in postes if p['code'] == 'ABJ-01')
+        self.assertEqual(plateau['libelle'], 'Commissariat du 1er arrondissement - Plateau')
+        self.assertEqual(plateau['ville'], 'Abidjan')
+        self.assertEqual(plateau['commune'], 'Plateau')
+        self.assertIsNotNone(plateau['latitude'])
+
+    def test_filtre_par_commune(self):
+        postes = APIClient().get(f'{BASE}postes/?ville=abidjan&commune=Abobo').json()
+        self.assertEqual(len(postes), 8)
+        self.assertTrue(all(p['commune'] == 'Abobo' for p in postes))
+
+    def test_tri_par_proximite(self):
+        # Depuis la cathédrale Saint-Paul du Plateau : le 1er arrondissement est le plus proche
+        postes = APIClient().get(f'{BASE}postes/?proche=5.3290,-4.0192').json()
+        self.assertEqual(postes[0]['code'], 'ABJ-01')
+        self.assertLess(postes[0]['distance_km'], 1)
+        # Les postes sans position sont placés à la fin
+        self.assertIsNone(postes[-1]['distance_km'])
+        self.assertEqual(APIClient().get(f'{BASE}postes/?proche=abc').status_code, 400)
+
+    def test_postes_hors_zone_de_service_masques(self):
+        Commissariat.objects.filter(code='ABJ-02').update(ville=Ville.objects.get(nom='Bouaké'))
+        codes = [p['code'] for p in APIClient().get(f'{BASE}postes/').json()]
+        self.assertNotIn('ABJ-02', codes)
 
     def test_espace_agent_reserve_aux_agents(self):
         for url in ['moi/', 'depots/', 'alertes/', 'dossiers/DEP-123456/']:
@@ -40,7 +71,7 @@ class PostesEtAgentsTestCase(DossierTestCase):
         agent = creer_agent(matricule='552.109')
         reponse = self.client_pour(agent.compte).get(f'{BASE}moi/').json()
         self.assertEqual(reponse['matricule'], '552.109')
-        self.assertEqual(reponse['commissariat']['code'], 'POL-01')
+        self.assertEqual(reponse['commissariat']['code'], 'ABJ-01')
 
     def test_agent_desactive_refuse(self):
         agent = creer_agent(active=False)
@@ -52,19 +83,19 @@ class RendezVousTestCase(DossierTestCase):
     def setUp(self):
         super().setUp()
         self.payer()
-        self.plateau = Commissariat.objects.get(code='POL-01')
+        self.plateau = Commissariat.objects.get(code='ABJ-01')
 
     def planifier(self, commissariat=None, date=None, heure='10:00', client=None):
         return (client or self.client_inventeur).post(f'{self.url}planifier_depot/', {
             'commissariat': (commissariat or self.plateau).pk,
-            'date': (date or timezone.localdate() + timedelta(days=1)).isoformat(),
+            'date': (date or prochain_jour_ouvre()).isoformat(),
             'heure': heure,
         }, format='json')
 
     def test_planification(self):
         reponse = self.planifier()
         self.assertEqual(reponse.status_code, 200, reponse.content)
-        self.assertEqual(reponse.json()['rendez_vous']['commissariat'], '1er Arrondissement - Plateau')
+        self.assertEqual(reponse.json()['rendez_vous']['commissariat'], 'Commissariat du 1er arrondissement - Plateau')
         # Le propriétaire voit le rendez-vous
         self.assertIsNotNone(self.client_perdant.get(self.url).json()['rendez_vous'])
 
@@ -72,13 +103,18 @@ class RendezVousTestCase(DossierTestCase):
         self.assertEqual(self.planifier(client=self.client_perdant).status_code, 400)
 
     def test_poste_ferme_refuse(self):
-        self.assertEqual(self.planifier(Commissariat.objects.get(code='POL-16')).status_code, 400)
+        Commissariat.objects.filter(code='ABJ-16').update(ouvert=False)
+        self.assertEqual(self.planifier(Commissariat.objects.get(code='ABJ-16')).status_code, 400)
+
+    def test_ville_non_ouverte_refusee(self):
+        Commissariat.objects.filter(code='ABJ-16').update(ville=Ville.objects.get(nom='Bouaké'))
+        self.assertEqual(self.planifier(Commissariat.objects.get(code='ABJ-16')).status_code, 400)
 
     def test_creneau_inconnu_refuse(self):
         self.assertEqual(self.planifier(heure='13:00').status_code, 400)
 
     def test_apres_la_date_limite_refuse(self):
-        self.assertEqual(self.planifier(date=timezone.localdate() + timedelta(days=5)).status_code, 400)
+        self.assertEqual(self.planifier(date=prochain_jour_ouvre() + timedelta(days=14)).status_code, 400)
 
     def test_dans_le_passe_refuse(self):
         self.assertEqual(self.planifier(date=timezone.localdate() - timedelta(days=1)).status_code, 400)
@@ -86,8 +122,8 @@ class RendezVousTestCase(DossierTestCase):
     def test_week_end(self):
         Transaction.objects.update(date_limite_depot=timezone.now() + timedelta(days=10))
         samedi = prochain_jour(5)
-        cocody = Commissariat.objects.get(code='POL-12')
-        self.assertEqual(self.planifier(cocody, samedi).status_code, 400)  # fermé le week-end
+        self.assertEqual(self.planifier(self.plateau, samedi).status_code, 400)  # fermé le week-end par défaut
+        Commissariat.objects.filter(pk=self.plateau.pk).update(ouvert_weekend=True)
         self.assertEqual(self.planifier(self.plateau, samedi, '16:00').status_code, 400)  # après-midi fermé
         self.assertEqual(self.planifier(self.plateau, samedi, '09:00').status_code, 200)
 
@@ -101,7 +137,7 @@ class GuichetTestCase(DossierTestCase):
     def setUp(self):
         super().setUp()
         self.payer()
-        self.agent = creer_agent('POL-01')
+        self.agent = creer_agent('ABJ-01')
         self.client_agent = self.client_pour(self.agent.compte)
 
     def deposer(self, code=None, client=None, **champs):
@@ -152,7 +188,7 @@ class GuichetTestCase(DossierTestCase):
         vu = self.client_perdant.get(self.url).json()
         self.assertEqual(vu['code_retrait'], self.transaction.code_retrait)
         self.assertEqual(vu['etape'], 3)
-        self.assertEqual(vu['depot']['commissariat'], '1er Arrondissement - Plateau')
+        self.assertEqual(vu['depot']['commissariat'], 'Commissariat du 1er arrondissement - Plateau')
         self.assertIsNone(self.client_inventeur.get(self.url).json()['code_depot'])
 
     def test_depot_verifications_obligatoires(self):
@@ -172,7 +208,7 @@ class GuichetTestCase(DossierTestCase):
 
     def test_registre_limite_au_poste(self):
         self.deposer()
-        autre_poste = self.client_pour(creer_agent('POL-02').compte)
+        autre_poste = self.client_pour(creer_agent('ABJ-02').compte)
         self.assertEqual(self.client_agent.get(f'{BASE}depots/').json()['count'], 1)
         self.assertEqual(autre_poste.get(f'{BASE}depots/').json()['count'], 0)
 
@@ -212,7 +248,7 @@ class GuichetTestCase(DossierTestCase):
 
     def test_restitution_dans_le_poste_de_garde_uniquement(self):
         self.deposer()
-        autre_poste = self.client_pour(creer_agent('POL-02').compte)
+        autre_poste = self.client_pour(creer_agent('ABJ-02').compte)
         reponse = autre_poste.post(f'{BASE}reclamations/', {'code_retrait': self.transaction.code_retrait},
                                    format='json')
         self.assertEqual(reponse.status_code, 400)
