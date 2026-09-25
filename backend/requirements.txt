@@ -1,4 +1,5 @@
 asgiref==3.11.1
+cryptography==50.0.1
 Django==6.0.7
 django-cors-headers==4.9.0
 djangorestframework==3.17.1
@@ -18,3 +19,7 @@ uritemplate==4.2.0
 
 # Uniquement si DB_ENGINE=mysql dans .env :
 # mysqlclient==2.2.7
+# Production recommandée (DB_ENGINE=postgresql) :
+# psycopg[binary]==3.2.10
+# Suivi des erreurs (SENTRY_DSN) :
+# sentry-sdk==2.38.0

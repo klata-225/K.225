@@ -38,6 +38,12 @@ if not SECRET_KEY:
 
 ALLOWED_HOSTS = env_list('ALLOWED_HOSTS', 'localhost,127.0.0.1')
 
+# Clés Fernet des données sensibles (numéros de pièce), séparées par des virgules :
+# la première chiffre, toutes déchiffrent. Générer : python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+CHIFFREMENT_CLES = os.environ.get('CHIFFREMENT_CLES', '')
+# Données personnelles des dossiers terminés effacées après ce délai (commande purger_donnees)
+DUREE_CONSERVATION_JOURS = int(os.environ.get('DUREE_CONSERVATION_JOURS', '365'))
+
 
 # Application definition
 
@@ -67,6 +73,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    'base.journal.IdentifiantRequeteMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'corsheaders.middleware.CorsMiddleware',
@@ -98,11 +105,25 @@ WSGI_APPLICATION = 'klata.wsgi.application'
 
 
 # Database
-# SQLite par défaut ; MySQL si DB_ENGINE=mysql (nécessite mysqlclient).
+# SQLite par défaut ; PostgreSQL (recommandé en production) si DB_ENGINE=postgresql ; MySQL si DB_ENGINE=mysql.
 
 DB_ENGINE = os.environ.get('DB_ENGINE', 'sqlite').strip().lower()
 
-if DB_ENGINE == 'mysql':
+if DB_ENGINE in ('postgres', 'postgresql'):
+    # Recommandé en production : verrous fiables pour les paiements (pip install "psycopg[binary]")
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': os.environ.get('DB_NAME', 'klata'),
+            'USER': os.environ.get('DB_USER', 'klata'),
+            'PASSWORD': os.environ.get('DB_PASSWORD', ''),
+            'HOST': os.environ.get('DB_HOST', '127.0.0.1'),
+            'PORT': os.environ.get('DB_PORT', '5432'),
+            'CONN_MAX_AGE': int(os.environ.get('DB_CONN_MAX_AGE', '60')),
+            'CONN_HEALTH_CHECKS': True,
+        }
+    }
+elif DB_ENGINE == 'mysql':
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.mysql',
@@ -324,15 +345,35 @@ if not DEBUG and not TESTING:
         raise ImproperlyConfigured("GENIUS_PAY_WEBHOOK_TOKEN doit être défini en production.")
     if not REDIS_URL:
         raise ImproperlyConfigured("REDIS_URL doit être défini en production (limites de débit partagées).")
+    if not CHIFFREMENT_CLES:
+        raise ImproperlyConfigured("CHIFFREMENT_CLES doit être défini en production (numéros de pièce chiffrés).")
 
 
+# LOG_FORMAT=json en production : une ligne JSON par événement, avec l'identifiant de requête
+LOG_FORMAT = os.environ.get('LOG_FORMAT', 'texte').strip().lower()
 LOGGING = {
     'version': 1,
     'disable_existing_loggers': False,
+    'filters': {'requete': {'()': 'base.journal.FiltreRequete'}},
+    'formatters': {
+        'texte': {'format': '%(asctime)s %(levelname)s %(name)s [%(request_id)s] %(message)s'},
+        'json': {'()': 'base.journal.FormatJSON'},
+    },
     'handlers': {
-        'console': {'class': 'logging.StreamHandler'},
+        'console': {
+            'class': 'logging.StreamHandler',
+            'filters': ['requete'],
+            'formatter': 'json' if LOG_FORMAT == 'json' else 'texte',
+        },
     },
     'loggers': {
         'klata': {'handlers': ['console'], 'level': os.environ.get('LOG_LEVEL', 'INFO')},
+        'django.request': {'handlers': ['console'], 'level': 'ERROR', 'propagate': False},
     },
 }
+
+# Sentry (facultatif) : pip install sentry-sdk, puis SENTRY_DSN
+SENTRY_DSN = os.environ.get('SENTRY_DSN', '')
+if SENTRY_DSN and not TESTING:
+    from base.journal import activer_sentry
+    activer_sentry(SENTRY_DSN, os.environ.get('SENTRY_ENVIRONMENT', 'production' if not DEBUG else 'developpement'))

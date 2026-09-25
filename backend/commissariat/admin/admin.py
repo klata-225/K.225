@@ -28,7 +28,7 @@ class DepotAdmin(admin.ModelAdmin):
     """Registre en consultation : les dépôts et restitutions passent par le guichet."""
     list_display = ['dossier', 'commissariat', 'statut', 'etat_piece', 'agent_depot', 'date_depot', 'date_restitution']
     list_filter = ['statut', 'commissariat', 'etat_piece']
-    search_fields = ['dossier__code_depot', 'dossier__code_retrait', 'numero_piece_deposant', 'numero_piece_proprietaire']
+    search_fields = ['dossier__code_depot', 'dossier__code_retrait']
     readonly_fields = [
         'dossier', 'commissariat', 'statut', 'agent_depot', 'date_depot', 'etat_piece', 'numero_piece_deposant',
         'agent_restitution', 'numero_piece_proprietaire', 'jeton_decharge', 'jeton_expire_le',

@@ -35,6 +35,12 @@ def normaliser_texte(texte):
     return ' '.join(texte.upper().split())
 
 
+def empreinte_numero(numero):
+    """Empreinte à clé du numéro normalisé : sert au rapprochement sans garder le numéro en clair."""
+    from base.chiffrement import empreinte
+    return empreinte(normaliser_numero(numero))
+
+
 def normaliser_numero(numero):
     """Numéro de document sans espaces ni séparateurs : 'CI 998-877' -> 'CI998877'."""
     if not numero:

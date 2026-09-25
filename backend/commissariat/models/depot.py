@@ -1,5 +1,6 @@
 from django.db import models
 
+from base.chiffrement import ChampChiffre
 from base.models.utils.standard_model import StandardModel
 from base.utils import upload_photos_depot, valider_taille_image
 from commissariat.models.agent import Agent
@@ -49,7 +50,7 @@ class Depot(StandardModel):
     )
     date_depot = models.DateTimeField(auto_now_add=True, verbose_name="Date du dépôt")
     etat_piece = models.CharField(max_length=20, choices=ETAT_CHOICES, verbose_name="État de la pièce")
-    numero_piece_deposant = models.CharField(
+    numero_piece_deposant = ChampChiffre(
         max_length=50, verbose_name="N° de la pièce d'identité du déposant"
     )
 
@@ -58,7 +59,7 @@ class Depot(StandardModel):
         Agent, on_delete=models.PROTECT, null=True, blank=True,
         related_name='restitutions', verbose_name="Agent (restitution)",
     )
-    numero_piece_proprietaire = models.CharField(
+    numero_piece_proprietaire = ChampChiffre(
         max_length=50, blank=True, verbose_name="N° de la pièce d'identité présentée par le propriétaire"
     )
     jeton_decharge = models.CharField(max_length=64, blank=True, db_index=True, verbose_name="Jeton de décharge")

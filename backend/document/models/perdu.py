@@ -1,10 +1,12 @@
 from django.conf import settings
 from django.db import models
 
+from base.chiffrement import ChampChiffre
+
 from base.models.utils.standard_model import StandardModel
 from base.utils import (
     normaliser_nom,
-    normaliser_numero,
+    empreinte_numero,
     upload_pieces_identite,
     valider_taille_image,
     valider_telephone_ci,
@@ -83,7 +85,7 @@ class DeclarationPerte(StandardModel):
     nom_proprietaire = models.CharField(
         max_length=200, verbose_name='Nom complet du propriétaire'
     )
-    numero_document = models.CharField(
+    numero_document = ChampChiffre(
         max_length=100, blank=True, verbose_name='Numéro du document'
     )
     date_naissance = models.DateField(
@@ -120,7 +122,7 @@ class DeclarationPerte(StandardModel):
     )
 
     def save(self, *args, **kwargs):
-        self.numero_normalise = normaliser_numero(self.numero_document)
+        self.numero_normalise = empreinte_numero(self.numero_document)
         self.nom_normalise = normaliser_nom(self.nom_proprietaire)
         if kwargs.get('update_fields') is not None:
             champs = set(kwargs['update_fields'])

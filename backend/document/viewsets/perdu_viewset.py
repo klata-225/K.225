@@ -3,7 +3,7 @@ from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from base.utils import normaliser_nom, normaliser_numero
+from base.utils import empreinte_numero, normaliser_nom
 from document.matching import calculer_score, decouvertes_correspondantes, decouvertes_publiees, nom_approchant
 from document.models.perdu import DeclarationPerte
 from document.serializers.perdu_serializer import DeclarationPerteSerializer
@@ -73,7 +73,7 @@ class DeclarationPerteViewSet(DeclarationMixin, viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
 
         type_document = serializer.validated_data.get('type_document')
-        numero = normaliser_numero(serializer.validated_data.get('numero_document'))
+        numero = empreinte_numero(serializer.validated_data.get('numero_document'))
         nom = normaliser_nom(serializer.validated_data.get('nom_proprietaire'))
 
         # Le nom complet est toujours exigé : le numéro seul ne suffit pas à
