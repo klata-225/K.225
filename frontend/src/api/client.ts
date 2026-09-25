@@ -1,6 +1,8 @@
 /**
  * Client HTTP de l'API KLATA (/api/v1).
  *
+ * - Deux sessions indépendantes : l'espace citoyen et l'espace agent de poste.
+ *   Se connecter à l'un ne déconnecte pas l'autre.
  * - Jetons JWT gardés dans le navigateur ; le jeton d'accès (15 min) est
  *   renouvelé automatiquement avec le jeton de rafraîchissement sur un 401.
  * - Toutes les erreurs deviennent une ApiError { status, message, champs } :
@@ -8,7 +10,13 @@
  */
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? '/api/v1';
-const CLE_JETONS = 'klata.jetons';
+
+export type Espace = 'citoyen' | 'agent';
+
+const CLES: Record<Espace, string> = {
+  citoyen: 'klata.jetons',
+  agent: 'klata.jetons.agent',
+};
 
 export interface Jetons {
   access: string;
@@ -33,43 +41,58 @@ export class ApiError extends Error {
 
 // ---------------------------------------------------------------- jetons
 
-const lireJetons = (): Jetons | null => {
+const lireJetons = (espace: Espace): Jetons | null => {
   try {
-    const brut = localStorage.getItem(CLE_JETONS);
+    const brut = localStorage.getItem(CLES[espace]);
     return brut ? (JSON.parse(brut) as Jetons) : null;
   } catch {
     return null;
   }
 };
 
-export const enregistrerJetons = (jetons: Jetons | null) => {
+const jetonsEnMemoire: Record<Espace, Jetons | null> = {
+  citoyen: lireJetons('citoyen'),
+  agent: lireJetons('agent'),
+};
+
+// Ancienne version : une seule session, marquée « agent » à part
+try {
+  if (localStorage.getItem('klata.espace') === 'agent') {
+    localStorage.removeItem(CLES.citoyen);
+    jetonsEnMemoire.citoyen = null;
+  }
+  localStorage.removeItem('klata.espace');
+} catch {
+  // Stockage indisponible
+}
+
+export const enregistrerJetons = (jetons: Jetons | null, espace: Espace = 'citoyen') => {
   try {
-    if (jetons) localStorage.setItem(CLE_JETONS, JSON.stringify(jetons));
-    else localStorage.removeItem(CLE_JETONS);
+    if (jetons) localStorage.setItem(CLES[espace], JSON.stringify(jetons));
+    else localStorage.removeItem(CLES[espace]);
   } catch {
     // Stockage indisponible (navigation privée) : la session dure le temps de l'onglet
   }
-  jetonsEnMemoire = jetons;
+  jetonsEnMemoire[espace] = jetons;
 };
 
-let jetonsEnMemoire: Jetons | null = lireJetons();
+export const estConnecte = (espace: Espace = 'citoyen') => jetonsEnMemoire[espace] !== null;
+export const jetonRefresh = (espace: Espace = 'citoyen') => jetonsEnMemoire[espace]?.refresh ?? null;
 
-export const estConnecte = () => jetonsEnMemoire !== null;
-export const jetonRefresh = () => jetonsEnMemoire?.refresh ?? null;
-
-/** Appelé quand la session est perdue (refresh expiré) : l'application se déconnecte. */
-let surSessionExpiree: (() => void) | null = null;
-export const quandSessionExpiree = (rappel: () => void) => {
+/** Appelé quand une session est perdue (refresh expiré) : l'application déconnecte cet espace. */
+let surSessionExpiree: ((espace: Espace) => void) | null = null;
+export const quandSessionExpiree = (rappel: (espace: Espace) => void) => {
   surSessionExpiree = rappel;
 };
 
-let rafraichissementEnCours: Promise<boolean> | null = null;
+const rafraichissementEnCours: Record<Espace, Promise<boolean> | null> = { citoyen: null, agent: null };
 
-const rafraichir = (): Promise<boolean> => {
-  if (!jetonsEnMemoire) return Promise.resolve(false);
-  if (!rafraichissementEnCours) {
-    const refresh = jetonsEnMemoire.refresh;
-    rafraichissementEnCours = fetch(`${BASE}/compte/token/refresh/`, {
+const rafraichir = (espace: Espace): Promise<boolean> => {
+  const jetons = jetonsEnMemoire[espace];
+  if (!jetons) return Promise.resolve(false);
+  if (!rafraichissementEnCours[espace]) {
+    const refresh = jetons.refresh;
+    rafraichissementEnCours[espace] = fetch(`${BASE}/compte/token/refresh/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refresh }),
@@ -77,24 +100,26 @@ const rafraichir = (): Promise<boolean> => {
       .then(async reponse => {
         if (!reponse.ok) return false;
         const corps = (await reponse.json()) as Partial<Jetons>;
-        enregistrerJetons({ access: corps.access!, refresh: corps.refresh ?? refresh });
+        enregistrerJetons({ access: corps.access!, refresh: corps.refresh ?? refresh }, espace);
         return true;
       })
       .catch(() => false)
       .finally(() => {
-        rafraichissementEnCours = null;
+        rafraichissementEnCours[espace] = null;
       });
   }
-  return rafraichissementEnCours;
+  return rafraichissementEnCours[espace]!;
 };
 
 // ---------------------------------------------------------------- requêtes
 
 type Corps = Record<string, unknown> | FormData | undefined;
 
-interface Options {
+export interface Options {
   /** false : n'envoie pas le jeton (routes publiques) */
   auth?: boolean;
+  /** Session utilisée : citoyen par défaut, agent pour le guichet */
+  espace?: Espace;
 }
 
 const versErreur = async (reponse: Response): Promise<ApiError> => {
@@ -114,9 +139,11 @@ const versErreur = async (reponse: Response): Promise<ApiError> => {
 };
 
 async function envoyer<T>(methode: string, chemin: string, corps?: Corps, options: Options = {}, dejaRafraichi = false): Promise<T> {
+  const espace = options.espace ?? 'citoyen';
+  const jetons = jetonsEnMemoire[espace];
   const entetes: Record<string, string> = { Accept: 'application/json' };
-  const avecJeton = options.auth !== false && jetonsEnMemoire;
-  if (avecJeton) entetes.Authorization = `Bearer ${jetonsEnMemoire!.access}`;
+  const avecJeton = options.auth !== false && jetons !== null;
+  if (avecJeton) entetes.Authorization = `Bearer ${jetons!.access}`;
   if (corps !== undefined && !(corps instanceof FormData)) entetes['Content-Type'] = 'application/json';
 
   let reponse: Response;
@@ -131,9 +158,9 @@ async function envoyer<T>(methode: string, chemin: string, corps?: Corps, option
   }
 
   if (reponse.status === 401 && avecJeton && !dejaRafraichi) {
-    if (await rafraichir()) return envoyer<T>(methode, chemin, corps, options, true);
-    enregistrerJetons(null);
-    surSessionExpiree?.();
+    if (await rafraichir(espace)) return envoyer<T>(methode, chemin, corps, options, true);
+    enregistrerJetons(null, espace);
+    surSessionExpiree?.(espace);
   }
   if (!reponse.ok) throw await versErreur(reponse);
   if (reponse.status === 204) return undefined as T;
@@ -156,13 +183,13 @@ export interface Page<T> {
 }
 
 /** Récupère toutes les pages d'une liste (listes personnelles, de taille modeste). */
-export async function toutesLesPages<T>(chemin: string): Promise<T[]> {
+export async function toutesLesPages<T>(chemin: string, options?: Options): Promise<T[]> {
   const resultats: T[] = [];
   let page = 1;
   // Garde-fou : 50 pages de 20 éléments
   while (page <= 50) {
     const separateur = chemin.includes('?') ? '&' : '?';
-    const reponse = await api.get<Page<T>>(`${chemin}${separateur}page=${page}`);
+    const reponse = await api.get<Page<T>>(`${chemin}${separateur}page=${page}`, options);
     resultats.push(...reponse.results);
     if (!reponse.next) break;
     page += 1;

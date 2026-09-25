@@ -92,6 +92,8 @@ export default function TestimonialForm({ demande, onSubmit, onSkip }: Testimoni
         />
       </div>
 
+      <p className="text-xs text-slate-500">Votre avis, avec votre prénom, sera visible sur la page d’accueil de KLATA.</p>
+
       {error && (
         <p className="text-sm text-rose-700" role="alert">
           {error}

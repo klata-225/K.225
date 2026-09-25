@@ -4,7 +4,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from base.utils import normaliser_nom, normaliser_numero
-from document.matching import calculer_score, decouvertes_publiees
+from document.matching import calculer_score, decouvertes_correspondantes, decouvertes_publiees
 from document.models.perdu import DeclarationPerte
 from document.serializers.perdu_serializer import DeclarationPerteSerializer
 from document.serializers.trouver_serializer import RechercheSerializer
@@ -107,3 +107,29 @@ class DeclarationPerteViewSet(DeclarationMixin, viewsets.ModelViewSet):
             'message': 'Aucune correspondance trouvée. Déclarez votre perte pour être alerté.',
             'resultats': [],
         }, status=status.HTTP_200_OK)
+
+    @action(detail=False, methods=['get'])
+    def correspondances(self, request):
+        """
+        Pièces trouvées, encore disponibles, qui correspondent à mes pertes en
+        recherche. Mêmes informations que la recherche publique (ni nom ni
+        numéro), avec la déclaration de perte à utiliser pour réclamer.
+        """
+        from transaction.models import Transaction
+
+        deja_reclamees = set(
+            Transaction.objects.filter(perdant=request.user).values_list('declaration_decouverte_id', flat=True)
+        )
+        resultats = []
+        for perte in self.get_queryset().filter(statut='en_recherche'):
+            for decouverte in decouvertes_correspondantes(perte):
+                if decouverte.pk in deja_reclamees:
+                    continue
+                resultats.append({
+                    'perte': perte.pk,
+                    'decouverte': decouverte.pk,
+                    'type_document': decouverte.type_document.slug,
+                    'date_decouverte': decouverte.date_decouverte,
+                    'lieu_decouverte': decouverte.lieu_decouverte,
+                })
+        return Response(resultats, status=status.HTTP_200_OK)

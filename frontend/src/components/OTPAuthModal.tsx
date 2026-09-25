@@ -5,6 +5,7 @@ import { User } from '../types';
 import { compte } from '../api/klata';
 import { ApiError } from '../api/client';
 import { telephoneApi, telephoneValide, versUtilisateur } from '../api/conversion';
+import { ApiConnexion } from '../api/types';
 import { POPULAR_CITIES } from '../data';
 import Button from './ui/Button';
 import { LogoMark } from './ui/Logo';
@@ -62,6 +63,26 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
   const [notice, setNotice] = useState('');
 
   const headingRef = useRef<HTMLHeadingElement>(null);
+  /** Code déjà vérifié : un nouvel essai ne renvoie que le profil (le code ne sert qu'une fois) */
+  const connexionRef = useRef<ApiConnexion | null>(null);
+
+  /** Termine la connexion avec le profil tel qu'il est enregistré. */
+  const finishLogin = async (connexion: ApiConnexion) => {
+    const profil = await compte.profil();
+    connexionRef.current = null;
+    onLoginSuccess(versUtilisateur(profil), connexion.declarations_rattachees);
+    onClose();
+  };
+
+  /** Fermer après un code vérifié : la personne est connectée, même sans profil complet. */
+  const handleClose = () => {
+    const connexion = connexionRef.current;
+    if (connexion) {
+      finishLogin(connexion).catch(() => onClose());
+      return;
+    }
+    onClose();
+  };
   const pitch = PITCH;
 
   useEffect(() => {
@@ -95,15 +116,17 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
     setVersoPhoto(null);
     setOtpCode(['', '', '', '', '', '']);
     setTimer(VALIDITE_CODE);
+    connexionRef.current = null;
     setIsSubmitting(false);
     setErrors({});
     setNotice('');
   }, [isOpen]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && handleClose();
     if (isOpen) window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
@@ -193,11 +216,14 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
 
     setIsSubmitting(true);
     try {
-      const connexion = await compte.verifierCode(telephoneApi(phoneNumber), code);
-      let profil = await compte.profil();
+      if (!connexionRef.current) {
+        connexionRef.current = await compte.verifierCode(telephoneApi(phoneNumber), code);
+      }
+      const connexion = connexionRef.current;
+      const profil = await compte.profil();
       // Inscription : on complète le profil, sans écraser un compte déjà renseigné
       if (mode === 'register' && !profil.first_name) {
-        profil = await compte.completerProfil({
+        await compte.completerProfil({
           prenom: firstName.trim(),
           nom: lastName.trim(),
           ville: city,
@@ -206,10 +232,13 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
           verso: versoPhoto ?? undefined,
         });
       }
-      onLoginSuccess(versUtilisateur(profil), connexion.declarations_rattachees);
-      onClose();
+      await finishLogin(connexion);
     } catch (erreur) {
-      setErrors({ otp: messageErreur(erreur) });
+      setErrors({
+        otp: connexionRef.current
+          ? `Votre compte est créé, mais votre profil n'a pas été enregistré : ${messageErreur(erreur)} Réessayez (avec une photo plus légère si besoin) ou fermez pour continuer.`
+          : messageErreur(erreur),
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -232,7 +261,7 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
   return (
     <div
       className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
-      onClick={onClose}
+      onClick={handleClose}
       id="otp-auth-modal"
     >
       <motion.div
@@ -250,7 +279,7 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
         <div className="relative shrink-0 px-6 pt-6 pb-5 bg-indigo-900 text-white">
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             className="absolute top-4 right-4 p-2 text-indigo-100/70 hover:text-white rounded-lg cursor-pointer"
             aria-label="Fermer"
             id="close-otp-modal"

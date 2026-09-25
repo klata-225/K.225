@@ -34,11 +34,12 @@ import { LegalTab, legalTabFromHash, setLegalHash } from './content/legal';
 import TermsConsentBanner from './components/TermsConsentBanner';
 import { User, DeclarationPerte, DeclarationDecouverte, Demande, Testimonial } from './types';
 import { myFinderDossiers } from './lib/dossiers';
-import MySpace, { Wallet } from './components/space/MySpace';
+import MySpace, { PendingMatch, Wallet } from './components/space/MySpace';
 import { argent, commissariat, compte, documents, dossiers, temoignages } from './api/klata';
 import { enregistrerJetons, estConnecte, quandSessionExpiree } from './api/client';
 import { ApiAgent, ApiPerte } from './api/types';
 import {
+  dateFr,
   decouverteDuDossier,
   versAlerte,
   versDecouverte,
@@ -62,24 +63,6 @@ const SPACE_SECTIONS = [
   'space-payments',
   'space-pay',
 ];
-
-/** La session enregistrée appartient à un citoyen ou à un agent de poste. */
-const CLE_ESPACE = 'klata.espace';
-const lireEspace = () => {
-  try {
-    return localStorage.getItem(CLE_ESPACE);
-  } catch {
-    return null;
-  }
-};
-const enregistrerEspace = (espace: 'citoyen' | 'agent' | null) => {
-  try {
-    if (espace) localStorage.setItem(CLE_ESPACE, espace);
-    else localStorage.removeItem(CLE_ESPACE);
-  } catch {
-    // Stockage indisponible : la session ne survit pas au rechargement
-  }
-};
 
 /** Jeton de décharge présent dans l'adresse (QR scanné au guichet), retiré aussitôt de la barre d'adresse. */
 const lireJetonDecharge = () => {
@@ -173,6 +156,8 @@ export default function App() {
   const [demandes, setDemandes] = useState<Demande[]>([]);
   const [withdrawals, setWithdrawals] = useState<Withdrawal[]>([]);
   const [wallet, setWallet] = useState<Wallet | null>(null);
+  /** Pièces trouvées qui correspondent à mes pertes, pas encore réclamées */
+  const [pendingMatches, setPendingMatches] = useState<PendingMatch[]>([]);
   const [payingDemandeId, setPayingDemandeId] = useState<string | null>(null);
 
   const viderEspace = () => {
@@ -181,16 +166,18 @@ export default function App() {
     setDemandes([]);
     setWithdrawals([]);
     setWallet(null);
+    setPendingMatches([]);
   };
 
   /** Recharge tout ce qui concerne la personne connectée ; renvoie ses pertes pour enchaîner une réclamation. */
   const chargerEspace = useCallback(async (user: User): Promise<ApiPerte[]> => {
-    const [pertes, decouvertes, mesDossiers, portefeuille, retraits] = await Promise.all([
+    const [pertes, decouvertes, mesDossiers, portefeuille, retraits, correspondances] = await Promise.all([
       documents.mesPertes(),
       documents.mesDecouvertes(),
       dossiers.mesDossiers(),
       argent.portefeuille(),
       argent.retraits(),
+      documents.correspondances().catch(() => []),
     ]);
     const miennes = decouvertes.map(d => versDecouverte(d, user.phone));
     // Les pièces vues depuis mes dossiers de propriétaire (photos après accord)
@@ -202,6 +189,15 @@ export default function App() {
     setFoundDeclarations([...miennes, ...vues]);
     setDemandes(mesDossiers.map(d => versDemande(d, user)));
     setWithdrawals(retraits.map(versRetrait));
+    setPendingMatches(
+      correspondances.map(c => ({
+        foundDecId: String(c.decouverte),
+        lossId: String(c.perte),
+        documentTypeId: c.type_document,
+        foundPlace: c.lieu_decouverte,
+        foundDate: dateFr(c.date_decouverte),
+      }))
+    );
     setWallet({
       available: Number(portefeuille.disponible),
       upcoming: Number(portefeuille.a_venir),
@@ -259,10 +255,8 @@ export default function App() {
     setCommissariatTab('workflow');
   };
 
+  // La session agent est indépendante : le compte citoyen du navigateur reste connecté
   const connecterAgent = async (profil: ApiAgent) => {
-    enregistrerEspace('agent');
-    setCurrentUser(null);
-    viderEspace();
     setAgent(profil);
     setCommissariatTab('dashboard');
     try {
@@ -273,8 +267,7 @@ export default function App() {
   };
 
   const deconnecterAgent = async () => {
-    await compte.deconnexion().catch(() => undefined);
-    enregistrerEspace(null);
+    await compte.deconnexion('agent').catch(() => undefined);
     setAgent(null);
     setDeposits([]);
     setUrgentAlerts([]);
@@ -282,40 +275,38 @@ export default function App() {
 
   // ---------------------------------------------------------------- session
 
-  // Au chargement : reprise de la session enregistrée (citoyen ou agent)
+  // Au chargement : reprise des sessions enregistrées (citoyen et agent, indépendantes)
   useEffect(() => {
-    quandSessionExpiree(() => {
-      enregistrerEspace(null);
-      setCurrentUser(null);
-      setAgent(null);
-      viderEspace();
+    quandSessionExpiree(espace => {
+      if (espace === 'agent') {
+        setAgent(null);
+        setDeposits([]);
+        setUrgentAlerts([]);
+      } else {
+        setCurrentUser(null);
+        viderEspace();
+      }
       setAppNotice({ tone: 'info', text: 'Votre session a expiré. Reconnectez-vous.' });
     });
-    if (!estConnecte()) return;
-    if (lireEspace() === 'agent') {
+    if (estConnecte('agent')) {
       commissariat
         .moi()
         .then(async profil => {
           setAgent(profil);
           await chargerPoste();
         })
-        .catch(() => {
-          enregistrerJetons(null);
-          enregistrerEspace(null);
-        });
-      return;
+        .catch(() => enregistrerJetons(null, 'agent'));
     }
-    compte
-      .profil()
-      .then(async profil => {
-        const user = versUtilisateur(profil);
-        setCurrentUser(user);
-        await chargerEspace(user);
-      })
-      .catch(() => {
-        enregistrerJetons(null);
-        enregistrerEspace(null);
-      });
+    if (estConnecte()) {
+      compte
+        .profil()
+        .then(async profil => {
+          const user = versUtilisateur(profil);
+          setCurrentUser(user);
+          await chargerEspace(user);
+        })
+        .catch(() => enregistrerJetons(null));
+    }
   }, [chargerEspace, chargerPoste]);
 
   const handleTriggerAuth = (mode: 'login' | 'register' = 'login') => {
@@ -328,27 +319,48 @@ export default function App() {
    * Sans perte, la personne la déclare d'abord : la recherche qui suit lui propose la pièce.
    */
   const claim = async (request: PendingClaim, pertes: ApiPerte[], user: User) => {
-    const perte =
-      request.lossId ??
-      pertes.find(p => p.statut === 'en_recherche' && p.type_document_detail.slug === request.docType)?.id;
-
-    if (perte === undefined) {
+    const askToDeclare = () => {
       setDeclareDocType(request.docType);
       setAppNotice({
         tone: 'info',
         text: 'Décrivez d’abord votre perte : la personne qui a trouvé la pièce pourra vérifier qu’elle est à vous.',
       });
       goTo('declare-lost');
+    };
+
+    // Perte désignée, sinon toutes mes pertes en recherche de ce type, la plus récente d'abord
+    const candidates = request.lossId
+      ? [request.lossId]
+      : pertes
+          .filter(p => p.statut === 'en_recherche' && p.type_document_detail.slug === request.docType)
+          .map(p => String(p.id));
+
+    if (candidates.length === 0) {
+      askToDeclare();
       return;
     }
 
-    try {
-      await dossiers.reclamer(request.foundDecId, String(perte));
-      await chargerEspace(user);
-      setAppNotice({ tone: 'success', text: 'Demande envoyée. Vous serez prévenu dès que la personne répond.' });
-    } catch (error) {
-      setAppNotice({ tone: 'error', text: errorText(error) });
+    let lastError: unknown = null;
+    for (const lossId of candidates) {
+      try {
+        await dossiers.reclamer(request.foundDecId, lossId);
+        await chargerEspace(user);
+        setAppNotice({ tone: 'success', text: 'Demande envoyée. Vous serez prévenu dès que la personne répond.' });
+        goTo('space-matches');
+        return;
+      } catch (error) {
+        lastError = error;
+        // Seul un problème de déclaration justifie d'essayer la suivante
+        if (!errorText(error).includes('déclaration de perte')) break;
+      }
     }
+
+    // Aucune de mes pertes n'est utilisable (déjà prise par un autre dossier) : on en déclare une nouvelle
+    if (!request.lossId && lastError && errorText(lastError).includes('déclaration de perte')) {
+      askToDeclare();
+      return;
+    }
+    setAppNotice({ tone: 'error', text: errorText(lastError) });
     goTo('space-matches');
   };
 
@@ -383,8 +395,6 @@ export default function App() {
     );
 
   const handleLoginSuccess = async (user: User, rattachees: number) => {
-    enregistrerEspace('citoyen');
-    setAgent(null);
     setCurrentUser(user);
 
     let pertes: ApiPerte[] = [];
@@ -416,7 +426,6 @@ export default function App() {
 
   const handleLogout = async () => {
     await compte.deconnexion().catch(() => undefined);
-    enregistrerEspace(null);
     setCurrentUser(null);
     viderEspace();
     setActiveSection('home');
@@ -426,7 +435,7 @@ export default function App() {
   useEffect(() => {
     if (!dechargeToken) return;
     if (!currentUser) {
-      if (!agent && !isOtpOpen) {
+      if (!isOtpOpen) {
         setAppNotice({ tone: 'info', text: 'Connectez-vous pour signer la décharge et récupérer votre pièce.' });
         handleTriggerAuth('login');
       }
@@ -642,6 +651,8 @@ export default function App() {
               stations={stations}
               wallet={wallet}
               onRefresh={rafraichir}
+              pendingMatches={pendingMatches}
+              onClaim={handleClaimAfterDeclaration}
               notice={mergeNotice}
               onDismissNotice={() => setMergeNotice('')}
             />

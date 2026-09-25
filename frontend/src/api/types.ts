@@ -184,7 +184,24 @@ export interface ApiRetrait {
   operateur: 'wave' | 'orange' | 'mtn';
   telephone: string;
   statut: 'demande' | 'paye' | 'rejete';
+  motif_rejet?: string;
   created_at: string;
+}
+
+/** Pièce trouvée qui correspond à une de mes pertes (ni nom ni numéro) */
+export interface ApiCorrespondance {
+  perte: number;
+  decouverte: number;
+  type_document: string;
+  date_decouverte: string;
+  lieu_decouverte: string;
+}
+
+/** Pack possible : pièces trouvées par une même personne, payables en une fois */
+export interface ApiPropositionPack {
+  dossiers: number[];
+  montant_pack: number;
+  montant_unitaire_total: number;
 }
 
 export interface ApiTemoignage {
@@ -260,6 +277,11 @@ export interface ApiDossierGuichet {
   rendez_vous: { commissariat: string | null; date: string | null };
   date_limite_depot: string | null;
   depot: ApiDepot | null;
+}
+
+export interface ApiValidationRestitution {
+  qr_code_token: string;
+  expire_le: string;
 }
 
 export interface ApiReclamationGuichet {

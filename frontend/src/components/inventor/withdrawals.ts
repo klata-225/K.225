@@ -1,5 +1,7 @@
 export type WithdrawMethod = 'wave' | 'orange' | 'mtn';
 
+export type WithdrawalStatus = 'demande' | 'paye' | 'rejete';
+
 export interface Withdrawal {
   id: string;
   amount: number;
@@ -7,6 +9,9 @@ export interface Withdrawal {
   phone: string;
   /** Horodatage ISO du retrait */
   createdAt: string;
+  /** Demandé (en cours de traitement), payé ou rejeté (montant rendu au solde) */
+  status: WithdrawalStatus;
+  rejectReason?: string;
 }
 
 export const WITHDRAW_METHODS: { id: WithdrawMethod; name: string; logo: string }[] = [

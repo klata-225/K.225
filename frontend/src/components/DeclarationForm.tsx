@@ -140,6 +140,13 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
   /** Numéro du déclarant : il n'a pas de compte, c'est ce numéro qui le retrouvera */
   const [ownerPhone, setOwnerPhone] = useState(currentUser?.phone ?? '');
 
+  /**
+   * Déclarations déjà enregistrées pendant cet envoi : si la suite échoue
+   * (autre document, paiement des frais), un nouvel essai ne les recrée pas.
+   */
+  const createdLosses = useRef<Record<string, { lossId: string; ownerName: string }>>({});
+  const createdFound = useRef<Record<string, string>>({});
+
   const cardRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -151,6 +158,8 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
   const useSharedName = multipleDocs && sameName;
 
   const resetAll = () => {
+    createdLosses.current = {};
+    createdFound.current = {};
     setStep(0);
     setErrors({});
     setSelectedDocs(['cni']);
@@ -253,9 +262,10 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
   const submitLoss = async () => {
     setIsSending(true);
     setSubmitError('');
-    const created: { docId: string; lossId: string; ownerName: string }[] = [];
+    let saved = false;
     try {
       for (const docId of selectedDocs) {
+        if (createdLosses.current[docId]) continue;
         const d = docs[docId];
         const prefix = d.extraField1
           ? docId === 'license'
@@ -280,7 +290,8 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
             description: `${prefix}${description}`.trim(),
             telephoneContact: telephoneApi(ownerPhone),
           });
-          created.push({ docId, lossId: String(perte.id), ownerName });
+          createdLosses.current[docId] = { lossId: String(perte.id), ownerName };
+          saved = true;
         } catch (error) {
           setActiveDoc(docId);
           showApiError(error, docId);
@@ -289,9 +300,10 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
       }
     } finally {
       setIsSending(false);
-      if (created.length > 0) onDeclared();
+      if (saved) onDeclared();
     }
 
+    const created = Object.entries(createdLosses.current).map(([docId, c]) => ({ docId, ...c }));
     setDone({ kind: 'loss', count: created.length });
     setFoundMatches([]);
     setSearching(true);
@@ -319,9 +331,10 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
     setIsPaying(true);
     setSubmitError('');
     const ownerName = foundOwnerName.trim();
-    const ids: string[] = [];
+    let saved = false;
     try {
       for (const typeId of foundDocTypes) {
+        if (createdFound.current[typeId]) continue;
         const decouverte = await documents.declarerDecouverte({
           typeDocument: typeId,
           nomSurDocument: ownerName,
@@ -331,19 +344,23 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
           photoRecto: recto ?? undefined,
           photoVerso: verso ?? undefined,
         });
-        ids.push(String(decouverte.id));
+        createdFound.current[typeId] = String(decouverte.id);
+        saved = true;
       }
       // Frais d'annonce : une seule opération pour toutes les pièces trouvées ensemble
-      await frais.payer(ids);
+      await frais.payer(foundDocTypes.map(typeId => createdFound.current[typeId]));
       setShowPayment(false);
       setDone({ kind: 'found', ownerName, count: foundDocTypes.length });
       resetAll();
     } catch (error) {
       setShowPayment(false);
       showApiError(error);
+      if (Object.keys(createdFound.current).length > 0) {
+        setSubmitError(`${errorText(error)} Votre annonce est enregistrée : relancez simplement le paiement.`);
+      }
     } finally {
       setIsPaying(false);
-      if (ids.length > 0) onDeclared();
+      if (saved) onDeclared();
     }
   };
 

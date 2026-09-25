@@ -62,6 +62,40 @@ class LotViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Gene
         return Response({'lien_paiement': lien, 'reference': reference, 'montant': lot.montant_recompense,
                          'message': 'Procédez au paiement du pack'})
 
+    @action(detail=False, methods=['get'])
+    def propositions(self, request):
+        """
+        Packs possibles : mes pièces à payer (accès accordé, hors pack), trouvées
+        par une même personne, dès PACK_MIN_DOCUMENTS pièces. N'expose pas qui
+        les a trouvées : seulement les dossiers à regrouper et les montants.
+        """
+        from collections import defaultdict
+
+        from django.conf import settings
+
+        from transaction.models import Transaction
+
+        groupes = defaultdict(list)
+        dossiers = Transaction.objects.filter(
+            perdant=request.user, active=True, statut_acces='accorde', statut__in=('en_attente', 'echoue'),
+        ).select_related('lot')
+        for dossier in dossiers:
+            if dossier.lot_id and dossier.lot.statut != 'dissous':
+                continue
+            if services._paiement_en_cours(dossier):
+                continue
+            groupes[dossier.inventeur_id].append(dossier)
+        propositions = [
+            {
+                'dossiers': [d.pk for d in groupe],
+                'montant_pack': settings.PACK_PRIX,
+                'montant_unitaire_total': sum(int(d.montant_recompense) for d in groupe),
+            }
+            for groupe in groupes.values()
+            if len(groupe) >= settings.PACK_MIN_DOCUMENTS
+        ]
+        return Response(propositions)
+
     @action(detail=True, methods=['post'])
     def dissoudre(self, request, pk=None):
         """Défait le pack avant paiement : chaque pièce retrouve son tarif unitaire."""

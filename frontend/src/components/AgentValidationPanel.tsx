@@ -38,10 +38,38 @@ interface QRCodeRevealProps {
   qrCodeToken: string;
   signed: boolean;
   confirming: boolean;
+  /** Secondes restantes avant l'expiration du code (null : inconnu) */
+  secondsLeft: number | null;
+  regenerating: boolean;
+  onRegenerate: () => void;
   onScanConfirmed: () => void;
 }
 
-export function QRCodeReveal({ qrCodeToken, signed, confirming, onScanConfirmed }: QRCodeRevealProps) {
+const mmss = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
+export function QRCodeReveal({
+  qrCodeToken,
+  signed,
+  confirming,
+  secondsLeft,
+  regenerating,
+  onRegenerate,
+  onScanConfirmed,
+}: QRCodeRevealProps) {
+  const expired = !signed && secondsLeft !== null && secondsLeft <= 0;
+
+  if (expired) {
+    return (
+      <div className="text-center p-5 bg-amber-50 border border-amber-200 rounded-2xl space-y-3" role="alert">
+        <p className="font-semibold text-amber-900">Le code de décharge a expiré</p>
+        <p className="text-sm text-amber-900/80">Le propriétaire ne l'a pas scanné à temps. Générez-en un nouveau.</p>
+        <Button size="lg" className="w-full" onClick={onRegenerate} disabled={regenerating}>
+          {regenerating ? 'Génération…' : 'Générer un nouveau code'}
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="text-center">
       <SignatureQr
@@ -62,7 +90,7 @@ export function QRCodeReveal({ qrCodeToken, signed, confirming, onScanConfirmed 
         ) : (
           <>
             <Hourglass className="w-4 h-4 animate-pulse" aria-hidden="true" />
-            En attente de la signature…
+            En attente de la signature…{secondsLeft !== null && ` (expire dans ${mmss(secondsLeft)})`}
           </>
         )}
       </p>
@@ -94,6 +122,8 @@ export default function AgentValidationPanel({ prefillCode = '', onRestituted }:
   const [ownerIdNumber, setOwnerIdNumber] = useState('');
   const [identityChecked, setIdentityChecked] = useState(false);
   const [qrToken, setQrToken] = useState<string | null>(null);
+  const [expiresAt, setExpiresAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const [signed, setSigned] = useState(false);
   const [confirming, setConfirming] = useState(false);
 
@@ -101,9 +131,19 @@ export default function AgentValidationPanel({ prefillCode = '', onRestituted }:
     if (prefillCode) setCodeToValidate(prefillCode);
   }, [prefillCode]);
 
-  // Tant que le QR est affiché, on vérifie si le propriétaire a signé
+  const secondsLeft = expiresAt === null ? null : Math.max(0, Math.round((expiresAt - now) / 1000));
+  const expired = secondsLeft === 0 && !signed;
+
+  // Compte à rebours de la validité du code
   useEffect(() => {
-    if (!qrToken || !reclamation || signed) return;
+    if (!qrToken || signed) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [qrToken, signed]);
+
+  // Tant que le QR est valide, on vérifie si le propriétaire a signé
+  useEffect(() => {
+    if (!qrToken || !reclamation || signed || expired) return;
     const timer = setInterval(async () => {
       try {
         const etat = await commissariat.statutRestitution(reclamation.id);
@@ -113,7 +153,7 @@ export default function AgentValidationPanel({ prefillCode = '', onRestituted }:
       }
     }, POLL_MS);
     return () => clearInterval(timer);
-  }, [qrToken, reclamation, signed]);
+  }, [qrToken, reclamation, signed, expired]);
 
   const handleVerifyCode = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -151,6 +191,8 @@ export default function AgentValidationPanel({ prefillCode = '', onRestituted }:
     try {
       const reponse = await commissariat.validerRestitution(reclamation.id, ownerIdNumber.trim());
       setQrToken(reponse.qr_code_token);
+      setExpiresAt(new Date(reponse.expire_le).getTime());
+      setNow(Date.now());
       setSigned(false);
     } catch (err) {
       setError(errorText(err));
@@ -182,6 +224,7 @@ export default function AgentValidationPanel({ prefillCode = '', onRestituted }:
     setError(null);
     setReclamation(null);
     setQrToken(null);
+    setExpiresAt(null);
     setSigned(false);
   };
 
@@ -307,7 +350,15 @@ export default function AgentValidationPanel({ prefillCode = '', onRestituted }:
               </div>
             ) : (
               <div className="mt-6">
-                <QRCodeReveal qrCodeToken={qrToken} signed={signed} confirming={confirming} onScanConfirmed={handleConfirmScan} />
+                <QRCodeReveal
+                  qrCodeToken={qrToken}
+                  signed={signed}
+                  confirming={confirming}
+                  secondsLeft={secondsLeft}
+                  regenerating={isLoading}
+                  onRegenerate={handleValidate}
+                  onScanConfirmed={handleConfirmScan}
+                />
                 {errorBox}
               </div>
             )}

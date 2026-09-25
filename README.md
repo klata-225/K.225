@@ -34,7 +34,7 @@ copy .env.example .env            # puis adapter les valeurs
 python manage.py migrate          # crée aussi les 4 types de documents et leurs tarifs
 python manage.py createsuperuser  # identifiant = téléphone au format +225XXXXXXXXXX
 python manage.py runserver
-python manage.py test             # 205 tests
+python manage.py test             # 208 tests
 python manage.py verifier_delais_depot  # à planifier toutes les 15 min (rappels et remboursements)
 ```
 
@@ -81,6 +81,7 @@ Le frontend affiche `erreur`, et place `champs` sous les champs du formulaire.
 | POST | `document/pertes/` | public | Déclare une perte ; sans compte, `telephone_contact` est obligatoire, sans pièce d'identité, et la déclaration n'est active qu'après vérification du numéro par OTP |
 | GET, PATCH, DELETE | `document/pertes/` | connecté | Déclarations de perte de l'utilisateur |
 | POST | `document/pertes/rechercher/` | public | Pièces trouvées correspondantes (nom complet obligatoire, numéro facultatif) : `id`, type, date et lieu |
+| GET | `document/pertes/correspondances/` | connecté | Pièces trouvées, encore disponibles, qui correspondent à mes pertes en recherche (sans nom ni numéro), avec la perte à utiliser pour réclamer |
 | CRUD | `document/decouvertes/` | connecté | Déclarations de découverte de l'utilisateur |
 | GET, POST | `transaction/paiements/` | connecté | Frais d'annonce (100 FCFA) d'un groupe de découvertes |
 | POST | `transaction/paiements/{id}/initier_paiement/` | connecté | Lien de paiement Genius Pay |
@@ -94,6 +95,7 @@ Le frontend affiche `erreur`, et place `champs` sous les champs du formulaire.
 | POST | `transaction/transactions/{id}/rembourser/` | admin | Rembourse le perdant tant que la pièce n'est pas déposée ; après dépôt, `forcer=true` (dépôt frauduleux) place le dépôt en litige |
 | POST | `transaction/webhook/genius_pay/` | Genius Pay | Notification de paiement (jeton obligatoire) |
 | GET, POST | `transaction/packs/` | perdant | Pack multi-documents : `dossiers` (au moins 3 pièces trouvées par la même personne) |
+| GET | `transaction/packs/propositions/` | perdant | Packs possibles calculés par le serveur (dossiers à regrouper, prix du pack, total au tarif unitaire), sans révéler qui a trouvé les pièces |
 | POST | `transaction/packs/{id}/payer/`, `dissoudre/` | perdant | Paiement unique du pack (15 000 FCFA) ; retour au tarif unitaire |
 | GET | `transaction/portefeuille/` | connecté | Solde : `disponible`, `a_venir`, `total_gagne`, `total_retire`, `retrait_minimum` |
 | GET, POST | `transaction/retraits/` | connecté | Demandes de retrait Mobile Money (`montant`, `operateur` : wave, orange ou mtn, `telephone`) |

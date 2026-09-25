@@ -62,12 +62,12 @@ export default function CommissariatLogin({ onLoginSuccess, onBackToHome }: Comm
     setIsLoading(true);
     setError('');
     try {
-      await compte.verifierCode(telephoneApi(phone), code);
+      await compte.verifierCode(telephoneApi(phone), code, 'agent');
       try {
         onLoginSuccess(await commissariat.moi());
       } catch (erreur) {
         // Numéro vérifié mais sans habilitation : on ne garde pas la session
-        enregistrerJetons(null);
+        enregistrerJetons(null, 'agent');
         setError(
           erreur instanceof ApiError && erreur.status === 403
             ? "Ce numéro n'est pas enregistré comme agent d'un poste partenaire. Contactez KLATA."

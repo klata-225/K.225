@@ -197,6 +197,8 @@ export const versDemande = (dossier: ApiDossier, utilisateur: User): Demande => 
     perdantCode: dossier.code_retrait ?? undefined,
     retrievalCode: dossier.code_retrait ?? undefined,
     depositDeadlineDate: dateFr(dossier.date_limite_depot) || undefined,
+    depositDeadlineIso: dossier.date_limite_depot ?? undefined,
+    lossId: dossier.declaration_perte ? String(dossier.declaration_perte) : undefined,
     depositDeadlineDay: dossier.date_limite_depot ? `${jourLong(dossier.date_limite_depot)} à ${heureFr(dossier.date_limite_depot)}` : undefined,
     plannedDepositDate: rdv ? dateFr(rdv.date) : undefined,
     plannedDepositDay: rdv ? jourLong(rdv.date) : undefined,
@@ -227,6 +229,8 @@ export const versRetrait = (retrait: ApiRetrait): Withdrawal => ({
   method: retrait.operateur,
   phone: retrait.telephone,
   createdAt: retrait.created_at,
+  status: retrait.statut,
+  rejectReason: retrait.motif_rejet || undefined,
 });
 
 // ---------------------------------------------------------------- témoignages

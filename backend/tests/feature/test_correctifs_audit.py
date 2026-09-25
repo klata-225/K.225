@@ -301,3 +301,26 @@ class RechercheSansTypeTestCase(DossierTestCase):
                                    format='json')
         self.assertEqual(reponse.status_code, 200)
         self.assertEqual(reponse.json()['resultats'][0]['type_document'], 'cni')
+
+
+class CorrespondancesDuProprietaireTestCase(DossierTestCase):
+    """L'espace du propriétaire liste les pièces qui correspondent à ses pertes."""
+
+    URL = '/api/v1/document/pertes/correspondances/'
+
+    def test_correspondance_puis_reclamation(self):
+        from tests.support.factories import creer_perte
+        proprietaire = creer_compte()
+        client = self.client_pour(proprietaire)
+        perte = creer_perte(proprietaire, numero_document='CI-777')
+        decouverte = creer_decouverte(creer_compte(), numero_document='CI-777')
+        resultats = client.get(self.URL).json()
+        self.assertEqual([(r['perte'], r['decouverte']) for r in resultats], [(perte.pk, decouverte.pk)])
+        self.assertNotIn('nom_sur_document', resultats[0])
+        client.post('/api/v1/transaction/transactions/reclamer/',
+                    {'decouverte': decouverte.pk, 'declaration_perte': perte.pk}, format='json')
+        self.assertEqual(client.get(self.URL).json(), [])
+
+    def test_connexion_obligatoire(self):
+        self.assertEqual(self.client.get(self.URL).status_code, 401)
+

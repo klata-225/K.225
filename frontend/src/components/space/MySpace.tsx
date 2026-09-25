@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
@@ -20,6 +20,7 @@ import {
 import { User, Demande, DeclarationPerte, DeclarationDecouverte, Position } from '../../types';
 import { DOCUMENT_CONFIGS, getDocumentPricing } from '../../data';
 import { argent, dossiers, temoignages } from '../../api/klata';
+import { ApiPropositionPack } from '../../api/types';
 import { ApiError } from '../../api/client';
 import { dateIso, telephoneApi, telephoneValide } from '../../api/conversion';
 import Button from '../ui/Button';
@@ -27,7 +28,7 @@ import { Field, inputClass, SHORT_DOC_NAMES } from '../declaration/formKit';
 import TestimonialForm from '../TestimonialForm';
 import PhotoCarousel, { CarouselPhoto } from './PhotoCarousel';
 import { Withdrawal, WithdrawMethod, WITHDRAW_METHODS, MIN_WITHDRAWAL, methodName } from '../inventor/withdrawals';
-import { depositDays, DEPOSIT_TIMES, appointmentLabel } from '../inventor/depositSlots';
+import { appointmentLabel, depositSlots } from '../inventor/depositSlots';
 import { StationOption } from '../commissariat/stations';
 import { positionIn, myOwnerDossiers, myFinderDossiers, myDossiers, myFoundDeclarations, myLossDeclarations, stepOf } from '../../lib/dossiers';
 
@@ -52,9 +53,21 @@ interface MySpaceProps {
   wallet: Wallet | null;
   /** Recharge les dossiers, déclarations et le portefeuille après une action */
   onRefresh: () => Promise<void>;
+  /** Pièces trouvées qui correspondent à mes pertes, pas encore réclamées */
+  pendingMatches: PendingMatch[];
+  /** « C'est ma pièce » sur une de ces correspondances */
+  onClaim: (foundDecId: string, lossId: string) => void;
   /** Message de bienvenue après rattachement des déclarations */
   notice?: string;
   onDismissNotice?: () => void;
+}
+
+export interface PendingMatch {
+  foundDecId: string;
+  lossId: string;
+  documentTypeId: string;
+  foundPlace: string;
+  foundDate: string;
 }
 
 export interface Wallet {
@@ -66,14 +79,6 @@ export interface Wallet {
 }
 
 const fcfa = (n: number) => `${n.toLocaleString('fr-FR')} F`;
-
-/** Créneaux du samedi et du dimanche (postes ouverts le week-end) */
-const WEEKEND_TIMES = ['08:00', '09:00', '10:00', '11:00'];
-
-const isWeekend = (frDate: string) => {
-  const day = new Date(`${dateIso(frDate)}T12:00:00`).getDay();
-  return day === 0 || day === 6;
-};
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : 'Une erreur est survenue.');
 
@@ -160,6 +165,8 @@ export default function MySpace({
   stations,
   wallet,
   onRefresh,
+  pendingMatches,
+  onClaim,
   notice,
   onDismissNotice,
 }: MySpaceProps) {
@@ -173,6 +180,10 @@ export default function MySpace({
   const [actionError, setActionError] = useState('');
   const [planDate, setPlanDate] = useState('');
   const [planTime, setPlanTime] = useState('');
+
+  /** Jours et heures encore possibles pour ce dossier et ce poste */
+  const planSlots = planFor ? depositSlots(planFor.depositDeadlineIso, planStation?.openWeekend ?? false) : [];
+  const planDay = planSlots.find(slot => slot.date === planDate);
   const [planError, setPlanError] = useState('');
 
   const [reviewFor, setReviewFor] = useState<Demande | null>(null);
@@ -193,6 +204,22 @@ export default function MySpace({
   const [wDone, setWDone] = useState<Withdrawal | null>(null);
   const [wSending, setWSending] = useState(false);
 
+  // Pack : pièces trouvées par une même personne, payées en une fois
+  const [packOffers, setPackOffers] = useState<ApiPropositionPack[]>([]);
+  const [packBusy, setPackBusy] = useState(false);
+  const [packError, setPackError] = useState('');
+
+  /** Message affiché en haut de l'espace (avis envoyé, pack payé…) */
+  const [spaceNotice, setSpaceNotice] = useState('');
+
+  useEffect(() => {
+    if (view !== 'matches') return;
+    dossiers
+      .propositionsPack()
+      .then(setPackOffers)
+      .catch(() => setPackOffers([]));
+  }, [view, demandes]);
+
   const mine = myDossiers(demandes, currentUser);
   const asOwner = myOwnerDossiers(demandes, currentUser);
   const asFinder = myFinderDossiers(demandes, currentUser);
@@ -208,7 +235,7 @@ export default function MySpace({
   const toReceive = asFinder.filter(d => d.isPaid && !d.isReleased).reduce((sum, d) => sum + rewardFor(d).share, 0);
   const paidOut = asOwner.filter(d => d.isPaid).reduce((sum, d) => sum + rewardFor(d).total, 0);
   const toPay = asOwner.filter(d => d.accessGranted && !d.isPaid).reduce((sum, d) => sum + rewardFor(d).total, 0);
-  const withdrawn = withdrawals.reduce((sum, w) => sum + w.amount, 0);
+  const withdrawn = withdrawals.filter(w => w.status !== 'rejete').reduce((sum, w) => sum + w.amount, 0);
   // Le solde fait foi côté KLATA (retraits en cours déduits)
   const balance = wallet ? wallet.available : Math.max(0, received - withdrawn);
   const minWithdrawal = wallet?.minimum || MIN_WITHDRAWAL;
@@ -323,7 +350,7 @@ export default function MySpace({
       await onRefresh();
       setWAmount('');
       setWError({});
-      setWDone({ id: '', amount, method: wMethod, phone: telephoneApi(wPhone), createdAt: new Date().toISOString() });
+      setWDone({ id: '', amount, method: wMethod, phone: telephoneApi(wPhone), createdAt: new Date().toISOString(), status: 'demande' });
     } catch (error) {
       const champ = error instanceof ApiError ? error.champ('telephone') : undefined;
       setWError(champ ? { phone: champ } : { amount: errorText(error) });
@@ -335,7 +362,25 @@ export default function MySpace({
   const submitReview = async (dossier: Demande, rating: number, text: string) => {
     await temoignages.publier(dossier.id, rating, text);
     setReviewFor(null);
+    setSpaceNotice('Merci pour votre avis. Il est publié sur la page d’accueil de KLATA.');
     await onRefresh();
+  };
+
+  /** Crée le pack (si besoin) puis le paie en une fois. */
+  const payPack = async (offer: { dossiers: number[] } | null, lotId?: string) => {
+    setPackBusy(true);
+    setPackError('');
+    try {
+      const id = lotId ?? String((await dossiers.creerPack(offer!.dossiers.map(String))).id);
+      await dossiers.payerPack(id);
+      await onRefresh();
+      setSpaceNotice('Pack payé. Les pièces vont être déposées au commissariat ; vous recevrez le rendez-vous.');
+    } catch (error) {
+      setPackError(errorText(error));
+      await onRefresh().catch(() => undefined);
+    } finally {
+      setPackBusy(false);
+    }
   };
 
   const skipReview = (dossier: Demande) => {
@@ -535,6 +580,33 @@ export default function MySpace({
         )}
 
         {/* Rattachement des déclarations au compte */}
+        {spaceNotice && (
+          <p className="flex items-start gap-3 p-4 bg-emerald-50 text-emerald-900 rounded-2xl" role="status">
+            <Check className="w-5 h-5 mt-0.5 shrink-0 text-emerald-600" aria-hidden="true" />
+            <span className="flex-1">{spaceNotice}</span>
+            <button type="button" onClick={() => setSpaceNotice('')} className="p-1 -m-1 cursor-pointer" aria-label="Fermer">
+              <X className="w-4 h-4" />
+            </button>
+          </p>
+        )}
+
+        {/* Pièces qui correspondent à mes déclarations */}
+        {isHome && pendingMatches.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setActiveSection('space-matches')}
+            className="w-full flex items-center gap-3 p-4 bg-emerald-50 border border-emerald-200 rounded-2xl text-left cursor-pointer"
+          >
+            <Sparkles className="w-5 h-5 shrink-0 text-emerald-700" aria-hidden="true" />
+            <span className="flex-1 text-emerald-900 font-medium">
+              {pendingMatches.length > 1
+                ? `${pendingMatches.length} pièces trouvées correspondent à vos déclarations`
+                : 'Une pièce trouvée correspond à votre déclaration'}
+            </span>
+            <ArrowRight className="w-5 h-5 shrink-0 text-emerald-700" aria-hidden="true" />
+          </button>
+        )}
+
         {isHome && notice && (
           <p className="flex items-start gap-3 p-4 bg-indigo-50 text-indigo-900 rounded-2xl">
             <Sparkles className="w-5 h-5 mt-0.5 shrink-0 text-indigo-600" aria-hidden="true" />
@@ -758,6 +830,53 @@ export default function MySpace({
         {/* ------------------------------------------------ Mes pièces retrouvées */}
         {view === 'matches' && (
           <section className="space-y-3">
+            {pendingMatches.length > 0 && (
+              <div className="p-5 bg-white border-2 border-emerald-200 rounded-3xl space-y-3">
+                <p className="text-lg font-semibold text-slate-900">Elles correspondent à vos déclarations</p>
+                <p className="text-sm text-slate-600">
+                  Réclamez-la : la personne qui l'a trouvée compare vos informations avant de vous montrer la photo.
+                </p>
+                <ul className="space-y-2">
+                  {pendingMatches.map(m => (
+                    <li key={`${m.foundDecId}-${m.lossId}`} className="p-4 bg-emerald-50 rounded-2xl space-y-3">
+                      <div>
+                        <p className="font-semibold text-slate-900">{SHORT_DOC_NAMES[m.documentTypeId] ?? m.documentTypeId}</p>
+                        <p className="text-sm text-slate-600">
+                          Trouvée à {m.foundPlace}
+                          {m.foundDate && ` · le ${m.foundDate}`}
+                        </p>
+                      </div>
+                      <Button variant="success" className="w-full" onClick={() => onClaim(m.foundDecId, m.lossId)}>
+                        C'est ma pièce, la réclamer
+                        <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {packOffers.map(offer => (
+              <div key={offer.dossiers.join('-')} className="p-5 bg-indigo-900 text-white rounded-3xl space-y-3">
+                <p className="text-lg font-semibold">Vos {offer.dossiers.length} pièces ensemble</p>
+                <p className="text-sm text-indigo-100/80">
+                  Elles ont été trouvées par la même personne. Payez-les en une fois :{' '}
+                  <strong className="text-white">{fcfa(offer.montant_pack)}</strong> au lieu de{' '}
+                  <span className="line-through">{fcfa(offer.montant_unitaire_total)}</span>.
+                </p>
+                <Button variant="success" size="lg" className="w-full" disabled={packBusy} onClick={() => payPack(offer)}>
+                  <Coins className="w-5 h-5" aria-hidden="true" />
+                  {packBusy ? 'Paiement…' : `Payer le pack · ${fcfa(offer.montant_pack)}`}
+                </Button>
+              </div>
+            ))}
+
+            {packError && (
+              <p className="p-4 bg-rose-50 text-rose-800 text-sm rounded-2xl" role="alert">
+                {packError}
+              </p>
+            )}
+
             {myMatches.map(d => {
               const piece = foundDeclarations.find(f => f.id === d.foundDecId);
               const { total } = rewardFor(d);
@@ -819,10 +938,17 @@ export default function MySpace({
 
                   <p className="text-center text-lg font-semibold text-slate-900">Est-ce bien votre pièce ?</p>
 
-                  <Button variant="success" size="lg" className="w-full" onClick={() => onStartPayment?.(d.id)}>
-                    <Coins className="w-5 h-5" aria-hidden="true" />
-                    Oui, payer {fcfa(total)}
-                  </Button>
+                  {d.lotId ? (
+                    <Button variant="success" size="lg" className="w-full" disabled={packBusy} onClick={() => payPack(null, d.lotId)}>
+                      <Coins className="w-5 h-5" aria-hidden="true" />
+                      Payer le pack
+                    </Button>
+                  ) : (
+                    <Button variant="success" size="lg" className="w-full" onClick={() => onStartPayment?.(d.id)}>
+                      <Coins className="w-5 h-5" aria-hidden="true" />
+                      Oui, payer {fcfa(total)}
+                    </Button>
+                  )}
                   <p className="text-center text-sm text-slate-500">
                     L'argent reste bloqué chez KLATA jusqu'à la remise au commissariat.
                   </p>
@@ -830,7 +956,7 @@ export default function MySpace({
               );
             })}
 
-            {myMatches.length === 0 && (
+            {myMatches.length === 0 && pendingMatches.length === 0 && (
               <p className="p-8 text-center text-slate-600 bg-white border border-slate-200 rounded-3xl">
                 Aucune pièce retrouvée pour le moment. Nous cherchons toujours.
               </p>
@@ -911,9 +1037,22 @@ export default function MySpace({
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block font-medium text-slate-900 truncate">Retrait {methodName(w.method)}</span>
-                      <span className="block text-sm text-slate-500">{new Date(w.createdAt).toLocaleDateString('fr-FR')}</span>
+                      <span className="block text-sm text-slate-500">
+                        {new Date(w.createdAt).toLocaleDateString('fr-FR')} ·{' '}
+                        {w.status === 'paye' ? (
+                          <span className="text-emerald-700">Envoyé</span>
+                        ) : w.status === 'rejete' ? (
+                          <span className="text-rose-700">Rejeté{w.rejectReason ? ` : ${w.rejectReason}` : ''}, montant rendu</span>
+                        ) : (
+                          <span className="text-amber-700">En cours de traitement</span>
+                        )}
+                      </span>
                     </span>
-                    <span className="font-mono font-semibold text-slate-700 shrink-0">−{fcfa(w.amount)}</span>
+                    <span
+                      className={`font-mono font-semibold shrink-0 ${w.status === 'rejete' ? 'text-slate-400 line-through' : 'text-slate-700'}`}
+                    >
+                      −{fcfa(w.amount)}
+                    </span>
                   </li>
                 ))}
 
@@ -1187,6 +1326,11 @@ export default function MySpace({
                             onClick={() => {
                               setPlanStation(c);
                               setPlanError('');
+                              // Le jour choisi peut ne plus être possible pour ce poste (week-end)
+                              const slots = depositSlots(planFor.depositDeadlineIso, c.openWeekend ?? false);
+                              const day = slots.find(slot => slot.date === planDate);
+                              if (!day) setPlanDate('');
+                              if (!day || !day.times.includes(planTime)) setPlanTime('');
                             }}
                             className={`w-full flex items-center gap-3 p-4 min-h-16 rounded-2xl border text-left cursor-pointer transition-colors ${
                               active ? 'border-indigo-600 bg-indigo-50' : 'border-slate-200 hover:border-indigo-300'
@@ -1217,9 +1361,12 @@ export default function MySpace({
                 <div>
                   <p className="text-sm font-medium text-slate-800">Quel jour ?</p>
                   <div className="mt-2 grid grid-cols-3 gap-2">
-                    {depositDays()
-                      .filter(day => !isWeekend(day.date) || !planStation || planStation.openWeekend)
-                      .map(day => {
+                    {planSlots.length === 0 && (
+                      <p className="col-span-3 text-sm text-rose-700">
+                        Plus aucun créneau avant la date limite. Contactez KLATA.
+                      </p>
+                    )}
+                    {planSlots.map(day => {
                       const active = planDate === day.date;
                       return (
                         <button
@@ -1227,6 +1374,7 @@ export default function MySpace({
                           type="button"
                           onClick={() => {
                             setPlanDate(day.date);
+                            if (!day.times.includes(planTime)) setPlanTime('');
                             setPlanError('');
                           }}
                           className={`p-3 min-h-20 rounded-2xl border text-center cursor-pointer transition-colors ${
@@ -1244,7 +1392,8 @@ export default function MySpace({
                 <div>
                   <p className="text-sm font-medium text-slate-800">À quelle heure ?</p>
                   <div className="mt-2 grid grid-cols-3 gap-2">
-                    {(planDate && isWeekend(planDate) ? WEEKEND_TIMES : DEPOSIT_TIMES).map(time => {
+                    {!planDay && <p className="col-span-3 text-sm text-slate-500">Choisissez d'abord le jour.</p>}
+                    {(planDay?.times ?? []).map(time => {
                       const active = planTime === time;
                       return (
                         <button

@@ -160,6 +160,10 @@ export interface Demande {
   plannedDepositStationId?: string;
   /** Pack multi-documents auquel appartient le dossier */
   lotId?: string;
+  /** Date limite de dépôt (ISO), pour proposer les créneaux possibles */
+  depositDeadlineIso?: string;
+  /** Déclaration de perte utilisée par ce dossier */
+  lossId?: string;
 }
 
 export interface Testimonial {

@@ -2,12 +2,13 @@
  * Appels à l'API KLATA, un par action métier. Les écrans passent par ces
  * fonctions ; les conversions sont dans conversion.ts.
  */
-import { api, dataUrlVersFichier, enregistrerJetons, jetonRefresh, toutesLesPages } from './client';
+import { api, dataUrlVersFichier, enregistrerJetons, Espace, jetonRefresh, Options, toutesLesPages } from './client';
 import {
   ApiAgent,
   ApiAlerte,
   ApiCompte,
   ApiConnexion,
+  ApiCorrespondance,
   ApiDecouverte,
   ApiDepot,
   ApiDossier,
@@ -17,12 +18,17 @@ import {
   ApiPerte,
   ApiPortefeuille,
   ApiPoste,
+  ApiPropositionPack,
   ApiRecherche,
   ApiReclamationGuichet,
   ApiRetrait,
   ApiTemoignage,
   ApiTypeDocument,
+  ApiValidationRestitution,
 } from './types';
+
+/** Routes du guichet : session de l'agent */
+const AGENT: Options = { espace: 'agent' };
 
 /** En local (GENIUS_PAY_MODE=simulation), le paiement est confirmé par la route de simulation. */
 const SIMULATION_PAIEMENT = (import.meta.env.VITE_PAIEMENT_SIMULE as string | undefined) !== 'false';
@@ -32,9 +38,9 @@ const SIMULATION_PAIEMENT = (import.meta.env.VITE_PAIEMENT_SIMULE as string | un
 export const compte = {
   envoyerCode: (telephone: string) => api.post<{ message: string; otp?: string }>('/compte/otp/envoyer/', { telephone }, { auth: false }),
 
-  async verifierCode(telephone: string, code: string) {
+  async verifierCode(telephone: string, code: string, espace: Espace = 'citoyen') {
     const reponse = await api.post<ApiConnexion>('/compte/otp/verifier/', { telephone, otp_code: code }, { auth: false });
-    enregistrerJetons({ access: reponse.access, refresh: reponse.refresh });
+    enregistrerJetons({ access: reponse.access, refresh: reponse.refresh }, espace);
     return reponse;
   },
 
@@ -54,12 +60,12 @@ export const compte = {
     return api.patch<ApiCompte>('/compte/profil/', formulaire);
   },
 
-  async deconnexion() {
-    const refresh = jetonRefresh();
+  async deconnexion(espace: Espace = 'citoyen') {
+    const refresh = jetonRefresh(espace);
     try {
-      if (refresh) await api.post('/compte/deconnexion/', { refresh });
+      if (refresh) await api.post('/compte/deconnexion/', { refresh }, { espace });
     } finally {
-      enregistrerJetons(null);
+      enregistrerJetons(null, espace);
     }
   },
 };
@@ -97,6 +103,8 @@ export const documents = {
 
   mesPertes: () => toutesLesPages<ApiPerte>('/document/pertes/'),
   mesDecouvertes: () => toutesLesPages<ApiDecouverte>('/document/decouvertes/'),
+  /** Pièces trouvées qui correspondent à mes pertes en recherche */
+  correspondances: () => api.get<ApiCorrespondance[]>('/document/pertes/correspondances/'),
 
   declarerPerte: (perte: NouvellePerte) =>
     api.post<ApiPerte>('/document/pertes/', {
@@ -182,6 +190,7 @@ export const dossiers = {
   signerDecharge: (jeton: string) =>
     api.post<{ message: string; commissariat: string }>('/commissariat/decharges/signer/', { jeton }),
 
+  propositionsPack: () => api.get<ApiPropositionPack[]>('/transaction/packs/propositions/'),
   creerPack: (ids: string[]) => api.post<{ id: number }>('/transaction/packs/', { dossiers: ids.map(Number) }),
   payerPack: (id: string) => payer(api.post<ApiLienPaiement>(`/transaction/packs/${id}/payer/`)),
 };
@@ -225,31 +234,36 @@ export const commissariat = {
     ),
   creneaux: () => api.get<{ semaine: string[]; week_end: string[] }>('/transaction/transactions/creneaux/'),
 
-  // Espace agent
-  moi: () => api.get<ApiAgent>('/commissariat/moi/'),
-  registre: () => toutesLesPages<ApiDepot>('/commissariat/depots/'),
-  dossier: (code: string) => api.get<ApiDossierGuichet>(`/commissariat/dossiers/${encodeURIComponent(code)}/`),
+  // Espace agent : session de l'agent
+  moi: () => api.get<ApiAgent>('/commissariat/moi/', AGENT),
+  registre: () => toutesLesPages<ApiDepot>('/commissariat/depots/', AGENT),
+  dossier: (code: string) => api.get<ApiDossierGuichet>(`/commissariat/dossiers/${encodeURIComponent(code)}/`, AGENT),
   deposer: (code: string, etat: string, numeroPieceDeposant: string) =>
-    api.post<ApiDepot>('/commissariat/depots/', {
-      code_dossier: code,
-      etat,
-      numero_piece_deposant: numeroPieceDeposant,
-      identite_verifiee: true,
-      piece_conforme: true,
-    }),
+    api.post<ApiDepot>(
+      '/commissariat/depots/',
+      {
+        code_dossier: code,
+        etat,
+        numero_piece_deposant: numeroPieceDeposant,
+        identite_verifiee: true,
+        piece_conforme: true,
+      },
+      AGENT
+    ),
   ouvrirRestitution: (codeRetrait: string) =>
-    api.post<ApiReclamationGuichet>('/commissariat/reclamations/', { code_retrait: codeRetrait }),
+    api.post<ApiReclamationGuichet>('/commissariat/reclamations/', { code_retrait: codeRetrait }, AGENT),
   validerRestitution: (id: number, numeroPieceProprietaire: string) =>
-    api.post<{ qr_code_token: string; expire_le: string }>(`/commissariat/reclamations/${id}/valider/`, {
-      numero_piece_proprietaire: numeroPieceProprietaire,
-      identite_verifiee: true,
-    }),
+    api.post<ApiValidationRestitution>(
+      `/commissariat/reclamations/${id}/valider/`,
+      { numero_piece_proprietaire: numeroPieceProprietaire, identite_verifiee: true },
+      AGENT
+    ),
   statutRestitution: (id: number) =>
-    api.get<{ statut: string; decharge_signee: boolean }>(`/commissariat/reclamations/${id}/statut/`),
+    api.get<{ statut: string; decharge_signee: boolean }>(`/commissariat/reclamations/${id}/statut/`, AGENT),
   confirmerRestitution: (id: number) =>
-    api.post<{ date_restitution: string }>(`/commissariat/reclamations/${id}/confirmer-scan/`),
-  alertes: () => toutesLesPages<ApiAlerte>('/commissariat/alertes/'),
+    api.post<{ date_restitution: string }>(`/commissariat/reclamations/${id}/confirmer-scan/`, undefined, AGENT),
+  alertes: () => toutesLesPages<ApiAlerte>('/commissariat/alertes/', AGENT),
   creerAlerte: (alerte: { type_document: string; nom_proprietaire: string; motif: string; gravite: string; lieu_perte?: string }) =>
-    api.post<ApiAlerte>('/commissariat/alertes/', alerte),
-  localiserAlerte: (id: string) => api.post<ApiAlerte>(`/commissariat/alertes/${id}/localiser/`),
+    api.post<ApiAlerte>('/commissariat/alertes/', alerte, AGENT),
+  localiserAlerte: (id: string) => api.post<ApiAlerte>(`/commissariat/alertes/${id}/localiser/`, undefined, AGENT),
 };

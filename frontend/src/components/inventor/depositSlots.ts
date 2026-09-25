@@ -46,3 +46,48 @@ export function appointmentLabel(day?: string, detail?: string, time?: string) {
   if (!parts) return time ? `À ${time}` : '';
   return time ? `${parts} à ${time}` : parts;
 }
+
+/** Créneaux du samedi et du dimanche matin (postes ouverts le week-end). */
+export const WEEKEND_TIMES = ['08:00', '09:00', '10:00', '11:00'];
+
+export interface DepositSlot extends DaySlot {
+  /** Heures encore possibles ce jour-là */
+  times: string[];
+}
+
+/**
+ * Jours et heures où la pièce peut encore être déposée : de maintenant jusqu'à
+ * la date limite, sans les heures passées, et le week-end seulement si le
+ * poste est ouvert. Sans date limite connue, on propose les 3 prochains jours possibles.
+ */
+export function depositSlots(deadlineIso?: string, openWeekend = false, now: Date = new Date()): DepositSlot[] {
+  const deadline = deadlineIso ? new Date(deadlineIso) : null;
+  const slots: DepositSlot[] = [];
+  for (let offset = 0; offset < 8; offset += 1) {
+    const day = new Date(now);
+    day.setDate(day.getDate() + offset);
+    day.setHours(0, 0, 0, 0);
+    if (deadline && day > deadline) break;
+    if (!deadline && slots.length >= 3) break;
+
+    const weekend = day.getDay() === 0 || day.getDay() === 6;
+    if (weekend && !openWeekend) continue;
+
+    const times = (weekend ? WEEKEND_TIMES : DEPOSIT_TIMES).filter(time => {
+      const [h, m] = time.split(':').map(Number);
+      const moment = new Date(day);
+      moment.setHours(h, m, 0, 0);
+      return moment > now && (!deadline || moment <= deadline);
+    });
+    if (times.length === 0) continue;
+
+    const weekday = capitalize(day.toLocaleDateString('fr-FR', { weekday: 'long' }));
+    slots.push({
+      date: frDate(day),
+      label: offset === 0 ? "Aujourd'hui" : offset === 1 ? 'Demain' : weekday,
+      detail: day.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }),
+      times,
+    });
+  }
+  return slots;
+}

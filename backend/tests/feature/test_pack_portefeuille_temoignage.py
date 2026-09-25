@@ -66,6 +66,18 @@ class PackTestCase(BaseTestCase):
         self.assertTrue(all(d.statut == 'en_sequestre' and d.code_depot for d in dossiers))
         self.assertEqual(sum(d.montant_inventeur for d in dossiers), 12000)
 
+    def test_propositions(self):
+        url = '/api/v1/transaction/packs/propositions/'
+        autre = self.dossier_accorde('CI-X', creer_compte())
+        propositions = self.client_proprietaire.get(url).json()
+        self.assertEqual(len(propositions), 1)
+        self.assertEqual(sorted(propositions[0]['dossiers']), sorted(self.dossiers))
+        self.assertNotIn(autre, propositions[0]['dossiers'])
+        self.assertEqual(propositions[0]['montant_pack'], 15000)
+        # Une fois le pack créé, il n'est plus proposé
+        self.creer()
+        self.assertEqual(self.client_proprietaire.get(url).json(), [])
+
     def test_minimum_trois_pieces(self):
         self.assertEqual(self.creer(self.dossiers[:2]).status_code, 400)
 
