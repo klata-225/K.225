@@ -26,6 +26,10 @@ class ReferencePaiement(models.Model):
         'transaction.Transaction', on_delete=models.PROTECT, null=True, blank=True,
         related_name='references_paiement', verbose_name="Dossier (récompense)",
     )
+    lot = models.ForeignKey(
+        'transaction.Lot', on_delete=models.PROTECT, null=True, blank=True,
+        related_name='references_paiement', verbose_name="Pack multi-documents",
+    )
     paiement_declaration = models.ForeignKey(
         'transaction.PaiementDeclaration', on_delete=models.PROTECT, null=True, blank=True,
         related_name='references_paiement', verbose_name="Frais d'annonce",

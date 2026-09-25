@@ -90,6 +90,14 @@ class Transaction(StandardModel):
         decimal_places=2,
         verbose_name="Montant reçu par l'inventeur"
     )
+    lot = models.ForeignKey(
+        'transaction.Lot',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='dossiers',
+        verbose_name="Pack multi-documents"
+    )
     score_correspondance = models.PositiveSmallIntegerField(
         default=0,
         verbose_name="Score de correspondance (%)"

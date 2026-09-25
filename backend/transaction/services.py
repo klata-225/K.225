@@ -9,6 +9,7 @@ from datetime import datetime, time, timedelta
 
 from django.conf import settings
 from django.db import transaction as db_transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from base.utils import generer_code_numerique
@@ -16,6 +17,7 @@ from document.matching import calculer_score
 from document.models.perdu import DeclarationPerte
 from document.models.trouver import DeclarationDecouverte
 from notification.services import notifier
+from transaction.models.lot import Lot
 from transaction.models.paiement_declaration import PaiementDeclaration
 from transaction.models.reference_paiement import ReferencePaiement
 from transaction.models.transaction import Transaction
@@ -54,8 +56,14 @@ def _liberer_perte(perte_id, sauf_dossier=None):
 def _remettre_a_disposition(dossier, motif):
     """
     Le dossier s'arrête avant paiement (désistement, délai dépassé) :
-    la pièce redevient réclamable et la perte repart en recherche.
+    la pièce redevient réclamable et la perte repart en recherche. Un pack
+    dont il faisait partie est défait (tarif unitaire pour les autres pièces).
     """
+    from transaction.pack import dissoudre_lot, lot_en_attente
+    lot = lot_en_attente(dossier)
+    if lot is not None:
+        dissoudre_lot(lot)
+        dossier.refresh_from_db()
     dossier.active = False
     dossier.save(update_fields=['active', 'updated_at'])
     if dossier.statut_acces == 'accorde' and dossier.declaration_decouverte_id:
@@ -66,10 +74,19 @@ def _remettre_a_disposition(dossier, motif):
     logger.info("Dossier %s arrêté avant paiement : %s", dossier.pk, motif)
 
 
-def _paiement_en_cours(dossier):
-    return dossier.references_paiement.filter(
-        statut='en_attente', created_at__gte=timezone.now() - DUREE_PAIEMENT_EN_COURS
+def lot_paiement_en_cours(lot):
+    return ReferencePaiement.objects.filter(
+        lot=lot, statut='en_attente', created_at__gte=timezone.now() - DUREE_PAIEMENT_EN_COURS
     ).exists()
+
+
+def _paiement_en_cours(dossier):
+    """Un lien de paiement récent existe pour ce dossier ou pour son pack."""
+    seuil = timezone.now() - DUREE_PAIEMENT_EN_COURS
+    references = ReferencePaiement.objects.filter(statut='en_attente', created_at__gte=seuil)
+    if dossier.lot_id:
+        return references.filter(Q(dossier=dossier) | Q(lot_id=dossier.lot_id)).exists()
+    return references.filter(dossier=dossier).exists()
 
 
 # --- Demande d'accès -------------------------------------------------------------
@@ -227,6 +244,8 @@ def preparer_paiement_sequestre(sequestre, reference, lien):
             raise ErreurMetier("La personne qui a trouvé la pièce doit d'abord vous ouvrir l'accès.")
         if sequestre.statut not in ('en_attente', 'echoue'):
             raise ErreurMetier("Cette transaction a déjà été payée.")
+        if sequestre.lot_id and sequestre.lot.statut == 'en_attente':
+            raise ErreurMetier("Cette pièce fait partie d'un pack : payez le pack.")
         ReferencePaiement.objects.create(
             reference=reference, dossier=sequestre, montant=sequestre.montant_recompense, lien_paiement=lien,
         )
@@ -235,6 +254,20 @@ def preparer_paiement_sequestre(sequestre, reference, lien):
         sequestre.lien_paiement = lien
         sequestre.save(update_fields=['statut', 'reference_genius', 'lien_paiement', 'updated_at'])
     return sequestre
+
+
+def preparer_paiement_lot(lot, reference, lien):
+    with db_transaction.atomic():
+        lot = Lot.objects.select_for_update().get(pk=lot.pk)
+        if lot.statut != 'en_attente':
+            raise ErreurMetier("Ce pack n'est plus payable.")
+        ReferencePaiement.objects.create(
+            reference=reference, lot=lot, montant=lot.montant_recompense, lien_paiement=lien,
+        )
+        lot.reference_genius = reference
+        lot.lien_paiement = lien
+        lot.save(update_fields=['reference_genius', 'lien_paiement', 'updated_at'])
+    return lot
 
 
 def preparer_paiement_declaration(paiement, reference, lien):
@@ -273,6 +306,8 @@ def traiter_notification_paiement(reference, succes, montant):
         ref.traitee_le = timezone.now()
         if ref.dossier_id:
             message = _traiter_paiement_sequestre(ref, succes)
+        elif ref.lot_id:
+            message = _traiter_paiement_lot(ref, succes)
         else:
             message = _traiter_paiement_declaration(ref, succes)
         ref.save(update_fields=['statut', 'traitee_le'])
@@ -359,9 +394,36 @@ def _traiter_paiement_sequestre(ref, succes):
         return _marquer_doublon(ref, f"dossier {sequestre.pk} ({sequestre.statut})")
 
     ref.statut = 'reussi'
+    _mettre_en_sequestre(sequestre, ref.reference)
+    return 'Transaction séquestre confirmée'
+
+
+def _traiter_paiement_lot(ref, succes):
+    lot = Lot.objects.select_for_update().get(pk=ref.lot_id)
+    if not succes:
+        ref.statut = 'echoue'
+        return 'Paiement pack échoué'
+    dossiers = list(Transaction.objects.select_for_update().filter(lot=lot))
+    if lot.statut != 'en_attente' or not dossiers or any(
+        not d.active or d.statut not in ('en_attente', 'echoue') for d in dossiers
+    ):
+        return _marquer_doublon(ref, f"pack {lot.pk} ({lot.statut})")
+    ref.statut = 'reussi'
+    lot.statut = 'paye'
+    lot.reference_genius = ref.reference
+    lot.date_paiement = timezone.now()
+    lot.save(update_fields=['statut', 'reference_genius', 'date_paiement', 'updated_at'])
+    for dossier in dossiers:
+        # La référence (unique) reste sur le pack, pas sur chacun de ses dossiers
+        _mettre_en_sequestre(dossier, None)
+    return 'Paiement pack confirmé'
+
+
+def _mettre_en_sequestre(sequestre, reference):
+    """Paiement reçu : codes DEP/RET, échéance de dépôt et notifications."""
     maintenant = timezone.now()
     sequestre.statut = 'en_sequestre'
-    sequestre.reference_genius = ref.reference
+    sequestre.reference_genius = reference
     sequestre.date_paiement = maintenant
     sequestre.date_limite_depot = echeance_depot(maintenant)
     sequestre.code_depot = _code_unique('DEP', 'code_depot')
@@ -380,7 +442,6 @@ def _traiter_paiement_sequestre(ref, succes):
     notifier(sequestre.inventeur, 'SEQUESTRE', "Récompense en séquestre",
              f"Le propriétaire a payé la récompense. Déposez la pièce dans un commissariat avant le {limite} "
              f"avec votre code de dépôt {sequestre.code_depot}.")
-    return 'Transaction séquestre confirmée'
 
 
 # --- Rendez-vous de dépôt au commissariat ------------------------------------------

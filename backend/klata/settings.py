@@ -63,6 +63,7 @@ INSTALLED_APPS = [
     'notification.apps.NotificationConfig',
     'commissariat.apps.CommissariatConfig',
     'localisation.apps.LocalisationConfig',
+    'temoignage.apps.TemoignageConfig',
 ]
 
 MIDDLEWARE = [
@@ -280,6 +281,12 @@ LIEN_PAIEMENT_VALIDITE_MINUTES = int(os.environ.get('LIEN_PAIEMENT_VALIDITE_MINU
 RECLAMATIONS_PAR_JOUR_MAX = int(os.environ.get('RECLAMATIONS_PAR_JOUR_MAX', '5'))
 # Une pièce trouvée n'est publiée qu'une fois ses frais d'annonce payés
 FRAIS_DECLARATION_OBLIGATOIRES = env_bool('FRAIS_DECLARATION_OBLIGATOIRES', True)
+# Pack multi-documents : même propriétaire, même personne qui a trouvé les pièces
+PACK_MIN_DOCUMENTS = int(os.environ.get('PACK_MIN_DOCUMENTS', '3'))
+PACK_PRIX = int(os.environ.get('PACK_PRIX', '15000'))
+PACK_COMMISSION_TAUX = os.environ.get('PACK_COMMISSION_TAUX', '0.20')
+# Retraits Mobile Money : montant minimum
+RETRAIT_MINIMUM = int(os.environ.get('RETRAIT_MINIMUM', '500'))
 # Durée de validité du QR code de décharge présenté au guichet
 DECHARGE_VALIDITE_MINUTES = int(os.environ.get('DECHARGE_VALIDITE_MINUTES', '10'))
 # Codes inconnus qu'un agent peut saisir par heure avant d'être bloqué

@@ -7,4 +7,5 @@ urlpatterns = [
     path('notification/', include('notification.urls')),
     path('commissariat/', include('commissariat.urls')),
     path('localisation/', include('localisation.urls')),
+    path('temoignages/', include('temoignage.urls')),
 ]

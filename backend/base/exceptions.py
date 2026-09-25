@@ -13,3 +13,8 @@ def klata_exception_handler(exc, context):
         messages = exc.message_dict if hasattr(exc, 'error_dict') else {'erreur': exc.messages}
         return Response(messages, status=status.HTTP_400_BAD_REQUEST)
     return exception_handler(exc, context)
+
+
+def erreur(message, statut=status.HTTP_400_BAD_REQUEST):
+    """Réponse d'erreur métier au format commun : {"erreur": "..."}."""
+    return Response({'erreur': message}, status=statut)

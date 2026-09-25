@@ -37,6 +37,7 @@ class TransactionSerializer(serializers.ModelSerializer):
     code_retrait = serializers.SerializerMethodField()
     rendez_vous = serializers.SerializerMethodField()
     depot = serializers.SerializerMethodField()
+    temoignage_laisse = serializers.SerializerMethodField()
 
     class Meta:
         model = Transaction
@@ -63,6 +64,8 @@ class TransactionSerializer(serializers.ModelSerializer):
             'rendez_vous',
             'depot',
             'date_liberation',
+            'lot',
+            'temoignage_laisse',
             'created_at',
         ]
         read_only_fields = fields
@@ -137,6 +140,12 @@ class TransactionSerializer(serializers.ModelSerializer):
             'adresse': poste.adresse,
             'date': obj.rdv_date,
         }
+
+    def get_temoignage_laisse(self, obj):
+        utilisateur = self._utilisateur()
+        if utilisateur is None or obj.statut != 'libere':
+            return False
+        return obj.temoignages.filter(auteur=utilisateur).exists()
 
     def get_depot(self, obj):
         depot = obj.depot_actuel

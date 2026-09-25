@@ -1,0 +1,106 @@
+"""
+Pack multi-documents.
+
+Règle : au moins PACK_MIN_DOCUMENTS pièces d'un même propriétaire, trouvées par
+une même personne (cas du portefeuille ou du sac perdu), accès accordé et pas
+encore payées. Le propriétaire paie une seule fois PACK_PRIX, dont
+PACK_COMMISSION_TAUX pour KLATA. Des pièces trouvées par des personnes
+différentes restent au tarif unitaire.
+"""
+from decimal import ROUND_HALF_UP, Decimal
+
+from django.conf import settings
+from django.db import transaction as db_transaction
+
+from transaction.models import Lot, Transaction
+
+
+class ErreurPack(Exception):
+    pass
+
+
+def repartir(total, taux, nombre):
+    """
+    Répartit un prix entier (FCFA) entre `nombre` dossiers : renvoie une liste
+    de (récompense, commission, part de l'inventeur) dont les sommes font
+    exactement le total, la commission totale et la part totale.
+    """
+    total = Decimal(total)
+    commission_totale = (total * Decimal(taux)).quantize(Decimal('1'), rounding=ROUND_HALF_UP)
+    base, reste = divmod(int(total), nombre)
+    recompenses = [Decimal(base + (1 if i < reste else 0)) for i in range(nombre)]
+    commissions = [(r * Decimal(taux)).quantize(Decimal('1'), rounding=ROUND_HALF_UP) for r in recompenses]
+    commissions[-1] += commission_totale - sum(commissions)
+    return [(r, c, r - c) for r, c in zip(recompenses, commissions)]
+
+
+def creer_lot(perdant, dossiers_ids):
+    """Regroupe les dossiers en pack et leur applique le prix du pack."""
+    ids = sorted(set(int(i) for i in dossiers_ids))
+    if len(ids) < settings.PACK_MIN_DOCUMENTS:
+        raise ErreurPack(f"Le pack s'applique à partir de {settings.PACK_MIN_DOCUMENTS} pièces.")
+    with db_transaction.atomic():
+        dossiers = list(Transaction.objects.select_for_update().filter(pk__in=ids).order_by('pk'))
+        if len(dossiers) != len(ids):
+            raise ErreurPack("Dossier introuvable.")
+        for dossier in dossiers:
+            if dossier.perdant_id != perdant.pk:
+                raise ErreurPack("Ces dossiers ne sont pas tous à vous.")
+            if not dossier.active or dossier.statut_acces != 'accorde' or dossier.statut not in ('en_attente', 'echoue'):
+                raise ErreurPack("Chaque pièce doit avoir un accès accordé et ne pas être déjà payée.")
+            if dossier.lot_id and dossier.lot.statut != 'dissous':
+                raise ErreurPack("Une de ces pièces est déjà dans un pack.")
+            from transaction.services import _paiement_en_cours
+            if _paiement_en_cours(dossier):
+                raise ErreurPack("Un paiement est déjà en cours pour une de ces pièces.")
+        inventeurs = {d.inventeur_id for d in dossiers}
+        if len(inventeurs) != 1:
+            raise ErreurPack("Le pack s'applique aux pièces trouvées par une même personne.")
+
+        repartition = repartir(settings.PACK_PRIX, settings.PACK_COMMISSION_TAUX, len(dossiers))
+        lot = Lot.objects.create(
+            perdant=perdant,
+            inventeur_id=inventeurs.pop(),
+            montant_recompense=sum(r for r, _, _ in repartition),
+            commission_klata=sum(c for _, c, _ in repartition),
+            montant_inventeur=sum(p for _, _, p in repartition),
+            montants_unitaires={
+                str(d.pk): [str(d.montant_recompense), str(d.commission_klata), str(d.montant_inventeur)]
+                for d in dossiers
+            },
+        )
+        for dossier, (recompense, commission, part) in zip(dossiers, repartition):
+            dossier.lot = lot
+            dossier.montant_recompense = recompense
+            dossier.commission_klata = commission
+            dossier.montant_inventeur = part
+            dossier.save(update_fields=['lot', 'montant_recompense', 'commission_klata', 'montant_inventeur',
+                                        'updated_at'])
+    return lot
+
+
+def dissoudre_lot(lot):
+    """Le pack disparaît avant paiement : chaque pièce retrouve son tarif unitaire."""
+    with db_transaction.atomic():
+        lot = Lot.objects.select_for_update().get(pk=lot.pk)
+        if lot.statut != 'en_attente':
+            raise ErreurPack("Ce pack ne peut plus être défait.")
+        for dossier in Transaction.objects.select_for_update().filter(lot=lot):
+            recompense, commission, part = lot.montants_unitaires.get(str(dossier.pk), [None] * 3)
+            if recompense is not None and dossier.statut in ('en_attente', 'echoue'):
+                dossier.montant_recompense = Decimal(recompense)
+                dossier.commission_klata = Decimal(commission)
+                dossier.montant_inventeur = Decimal(part)
+            dossier.lot = None
+            dossier.save(update_fields=['lot', 'montant_recompense', 'commission_klata', 'montant_inventeur',
+                                        'updated_at'])
+        lot.statut = 'dissous'
+        lot.save(update_fields=['statut', 'updated_at'])
+    return lot
+
+
+def lot_en_attente(dossier):
+    """Pack non payé auquel appartient ce dossier, ou None."""
+    if dossier.lot_id and dossier.lot.statut == 'en_attente':
+        return dossier.lot
+    return None
