@@ -17,15 +17,18 @@ import {
   Sparkles,
   ShieldCheck,
 } from 'lucide-react';
-import { User, Demande, DeclarationPerte, DeclarationDecouverte, Testimonial, Position } from '../../types';
+import { User, Demande, DeclarationPerte, DeclarationDecouverte, Position } from '../../types';
 import { DOCUMENT_CONFIGS, getDocumentPricing } from '../../data';
+import { argent, dossiers, temoignages } from '../../api/klata';
+import { ApiError } from '../../api/client';
+import { dateIso, telephoneApi, telephoneValide } from '../../api/conversion';
 import Button from '../ui/Button';
 import { Field, inputClass, SHORT_DOC_NAMES } from '../declaration/formKit';
 import TestimonialForm from '../TestimonialForm';
 import PhotoCarousel, { CarouselPhoto } from './PhotoCarousel';
 import { Withdrawal, WithdrawMethod, WITHDRAW_METHODS, MIN_WITHDRAWAL, methodName } from '../inventor/withdrawals';
-import { depositDays, DEPOSIT_TIMES, depositDeadline, appointmentLabel } from '../inventor/depositSlots';
-import { STATION_OPTIONS } from '../commissariat/stations';
+import { depositDays, DEPOSIT_TIMES, appointmentLabel } from '../inventor/depositSlots';
+import { StationOption } from '../commissariat/stations';
 import { positionIn, myOwnerDossiers, myFinderDossiers, myDossiers, myFoundDeclarations, myLossDeclarations, stepOf } from '../../lib/dossiers';
 
 export type SpaceView = 'home' | 'requests' | 'matches' | 'wallet' | 'withdraw' | 'payments' | 'pay';
@@ -43,21 +46,47 @@ interface MySpaceProps {
   payingDemandeId?: string | null;
   onStartPayment?: (demandeId: string) => void;
   setActiveSection: (section: string) => void;
-  onAddTestimonial: (testimonial: Omit<Testimonial, 'id' | 'date'>) => void;
+  /** Postes où déposer la pièce */
+  stations: StationOption[];
+  /** Solde calculé par KLATA (récompenses libérées moins les retraits) */
+  wallet: Wallet | null;
+  /** Recharge les dossiers, déclarations et le portefeuille après une action */
+  onRefresh: () => Promise<void>;
   /** Message de bienvenue après rattachement des déclarations */
   notice?: string;
   onDismissNotice?: () => void;
 }
 
+export interface Wallet {
+  available: number;
+  upcoming: number;
+  earned: number;
+  withdrawn: number;
+  minimum: number;
+}
+
 const fcfa = (n: number) => `${n.toLocaleString('fr-FR')} F`;
 
-/** Montants du dossier, d'après le type de document. */
+/** Créneaux du samedi et du dimanche (postes ouverts le week-end) */
+const WEEKEND_TIMES = ['08:00', '09:00', '10:00', '11:00'];
+
+const isWeekend = (frDate: string) => {
+  const day = new Date(`${dateIso(frDate)}T12:00:00`).getDay();
+  return day === 0 || day === 6;
+};
+
+const errorText = (error: unknown) => (error instanceof Error ? error.message : 'Une erreur est survenue.');
+
+/** Montants du dossier : ceux fixés par KLATA, à défaut la grille du type de document. */
 const rewardFor = (demande: Demande) => {
   const config = DOCUMENT_CONFIGS.find(
     c => demande.docName.toLowerCase().includes(c.id) || c.name.toLowerCase().includes(demande.docName.toLowerCase())
   );
   const pricing = getDocumentPricing(config?.id || demande.docName);
-  return { total: pricing.rewardAmount, share: demande.inventeurPaidAmount || pricing.inventorShare };
+  return {
+    total: demande.rewardAmount || pricing.rewardAmount,
+    share: demande.inventeurPaidAmount || pricing.inventorShare,
+  };
 };
 
 /** Cache tout sauf les trois derniers caractères, tant que la récompense n'est pas consignée. */
@@ -128,13 +157,20 @@ export default function MySpace({
   payingDemandeId,
   onStartPayment,
   setActiveSection,
-  onAddTestimonial,
+  stations,
+  wallet,
+  onRefresh,
   notice,
   onDismissNotice,
 }: MySpaceProps) {
   // Rendez-vous de dépôt
   const [planFor, setPlanFor] = useState<Demande | null>(null);
-  const [planStation, setPlanStation] = useState<(typeof STATION_OPTIONS)[number] | null>(null);
+  const [planStation, setPlanStation] = useState<StationOption | null>(null);
+  const [planSaving, setPlanSaving] = useState(false);
+  const [showAllStations, setShowAllStations] = useState(false);
+  /** Action en cours sur un dossier (accorder, refuser) et son erreur */
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState('');
   const [planDate, setPlanDate] = useState('');
   const [planTime, setPlanTime] = useState('');
   const [planError, setPlanError] = useState('');
@@ -155,6 +191,7 @@ export default function MySpace({
   const [wPhone, setWPhone] = useState(currentUser.phone ?? '');
   const [wError, setWError] = useState<Record<string, string>>({});
   const [wDone, setWDone] = useState<Withdrawal | null>(null);
+  const [wSending, setWSending] = useState(false);
 
   const mine = myDossiers(demandes, currentUser);
   const asOwner = myOwnerDossiers(demandes, currentUser);
@@ -172,7 +209,9 @@ export default function MySpace({
   const paidOut = asOwner.filter(d => d.isPaid).reduce((sum, d) => sum + rewardFor(d).total, 0);
   const toPay = asOwner.filter(d => d.accessGranted && !d.isPaid).reduce((sum, d) => sum + rewardFor(d).total, 0);
   const withdrawn = withdrawals.reduce((sum, w) => sum + w.amount, 0);
-  const balance = Math.max(0, received - withdrawn);
+  // Le solde fait foi côté KLATA (retraits en cours déduits)
+  const balance = wallet ? wallet.available : Math.max(0, received - withdrawn);
+  const minWithdrawal = wallet?.minimum || MIN_WITHDRAWAL;
 
   const payingDemande = demandes.find(d => d.id === payingDemandeId) ?? null;
 
@@ -208,97 +247,103 @@ export default function MySpace({
   // ---------------------------------------------------------------- actions
 
   /** L'inventeur ouvre — ou refuse — l'accès à la photo de la pièce. */
-  const answerAccess = (id: string, grant: boolean) =>
-    setDemandes(prev =>
-      prev.map(d =>
-        d.id === id
-          ? {
-              ...d,
-              status: grant ? 'accepted' : 'declined',
-              accessGranted: grant,
-              accessRefused: !grant,
-            }
-          : d
-      )
-    );
+  const answerAccess = async (id: string, grant: boolean) => {
+    setBusyId(id);
+    setActionError('');
+    try {
+      await (grant ? dossiers.accorder(id) : dossiers.refuser(id));
+      await onRefresh();
+    } catch (error) {
+      setActionError(errorText(error));
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const openPlan = (demande: Demande) => {
     setPlanFor(demande);
-    setPlanStation(STATION_OPTIONS.find(c => c.name === demande.plannedDepositStation) ?? null);
+    setPlanStation(stations.find(c => c.id === demande.plannedDepositStationId) ?? null);
+    setShowAllStations(false);
     setPlanDate(demande.plannedDepositDate ?? '');
     setPlanTime(demande.plannedDepositTime ?? '');
     setPlanError('');
   };
 
-  const confirmPlan = () => {
+  const confirmPlan = async () => {
     if (!planFor) return;
     if (!planStation) return setPlanError('Choisissez le commissariat.');
     if (!planDate) return setPlanError('Choisissez le jour.');
     if (!planTime) return setPlanError("Choisissez l'heure.");
 
-    const chosenDay = depositDays().find(d => d.date === planDate);
-    setDemandes(prev =>
-      prev.map(d =>
-        d.id === planFor.id
-          ? {
-              ...d,
-              plannedDepositDate: planDate,
-              plannedDepositDay: chosenDay?.label,
-              plannedDepositDetail: chosenDay?.detail,
-              plannedDepositTime: planTime,
-              plannedDepositStation: planStation.name,
-              commissariatName: planStation.name,
-              commissariatAddress: planStation.address,
-            }
-          : d
-      )
-    );
-    setPlanFor(null);
+    setPlanSaving(true);
+    setPlanError('');
+    try {
+      await dossiers.planifierDepot(planFor.id, planStation.id, dateIso(planDate), planTime);
+      await onRefresh();
+      setPlanFor(null);
+    } catch (error) {
+      setPlanError(errorText(error));
+    } finally {
+      setPlanSaving(false);
+    }
   };
 
-  const submitPayment = () => {
+  const submitPayment = async () => {
     if (!payingDemande) return;
-    if (payPhone.replace(/\D/g, '').length < 8) {
-      setPayError('Numéro incomplet.');
+    if (!telephoneValide(payPhone)) {
+      setPayError('Numéro ivoirien à 10 chiffres.');
       document.getElementById('pay-phone')?.focus();
       return;
     }
     setPayError('');
     setIsPaying(true);
-    setTimeout(() => {
-      const limit = depositDeadline();
-      setDemandes(prev =>
-        prev.map(d =>
-          d.id === payingDemande.id
-            ? { ...d, isPaid: true, isConfirmedByLoser: true, depositDeadlineDate: limit.date, depositDeadlineDay: limit.day }
-            : d
-        )
-      );
-      setIsPaying(false);
+    try {
+      await dossiers.payerRecompense(payingDemande.id);
+      await onRefresh();
       setPayDone(true);
-    }, 1400);
+    } catch (error) {
+      setPayError(errorText(error));
+    } finally {
+      setIsPaying(false);
+    }
   };
 
-  const submitWithdrawal = () => {
+  const submitWithdrawal = async () => {
     const amount = Number(wAmount);
     const errors: Record<string, string> = {};
     if (!amount) errors.amount = 'Indiquez un montant.';
-    else if (amount < MIN_WITHDRAWAL) errors.amount = `Minimum ${fcfa(MIN_WITHDRAWAL)}.`;
+    else if (amount < minWithdrawal) errors.amount = `Minimum ${fcfa(minWithdrawal)}.`;
     else if (amount > balance) errors.amount = `Vous avez ${fcfa(balance)} disponibles.`;
-    if (wPhone.replace(/\D/g, '').length < 8) errors.phone = 'Numéro incomplet.';
+    if (!telephoneValide(wPhone)) errors.phone = 'Numéro ivoirien à 10 chiffres.';
     if (Object.keys(errors).length) return setWError(errors);
 
-    const withdrawal: Withdrawal = {
-      id: `retrait-${Date.now()}`,
-      amount,
-      method: wMethod,
-      phone: wPhone,
-      createdAt: new Date().toISOString(),
-    };
-    setWithdrawals(prev => [withdrawal, ...prev]);
-    setWAmount('');
-    setWError({});
-    setWDone(withdrawal);
+    setWSending(true);
+    try {
+      await argent.retirer(amount, wMethod, telephoneApi(wPhone));
+      await onRefresh();
+      setWAmount('');
+      setWError({});
+      setWDone({ id: '', amount, method: wMethod, phone: telephoneApi(wPhone), createdAt: new Date().toISOString() });
+    } catch (error) {
+      const champ = error instanceof ApiError ? error.champ('telephone') : undefined;
+      setWError(champ ? { phone: champ } : { amount: errorText(error) });
+    } finally {
+      setWSending(false);
+    }
+  };
+
+  const submitReview = async (dossier: Demande, rating: number, text: string) => {
+    await temoignages.publier(dossier.id, rating, text);
+    setReviewFor(null);
+    await onRefresh();
+  };
+
+  const skipReview = (dossier: Demande) => {
+    const owner = positionIn(dossier, currentUser) === 'PROPRIETAIRE';
+    setDemandes(prev =>
+      prev.map(d => (d.id === dossier.id ? { ...d, ...(owner ? { isReviewedByLoser: true } : { isReviewedByInventeur: true }) } : d))
+    );
+    setReviewFor(null);
   };
 
   // ---------------------------------------------------------------- une carte de dossier
@@ -682,12 +727,18 @@ export default function MySpace({
 
                   <p className="text-center text-lg font-semibold text-slate-900">Lui ouvrir l'accès à la photo ?</p>
 
+                  {actionError && busyId === null && (
+                    <p className="text-sm text-rose-700" role="alert">
+                      {actionError}
+                    </p>
+                  )}
+
                   <div className="grid grid-cols-2 gap-3">
-                    <Button variant="success" size="lg" onClick={() => answerAccess(d.id, true)} id={`grant-${d.id}`}>
+                    <Button variant="success" size="lg" disabled={busyId === d.id} onClick={() => answerAccess(d.id, true)} id={`grant-${d.id}`}>
                       <Check className="w-5 h-5" aria-hidden="true" />
                       Accorder
                     </Button>
-                    <Button variant="secondary" size="lg" onClick={() => answerAccess(d.id, false)}>
+                    <Button variant="secondary" size="lg" disabled={busyId === d.id} onClick={() => answerAccess(d.id, false)}>
                       <X className="w-5 h-5" aria-hidden="true" />
                       Refuser
                     </Button>
@@ -809,7 +860,13 @@ export default function MySpace({
               </dl>
             </section>
 
-            <Button size="lg" className="w-full" disabled={balance < MIN_WITHDRAWAL} onClick={() => setActiveSection('space-withdraw')}>
+            {wallet && wallet.upcoming > 0 && (
+              <p className="text-sm text-slate-600">
+                {fcfa(wallet.upcoming)} arriveront dès la remise des pièces au commissariat.
+              </p>
+            )}
+
+            <Button size="lg" className="w-full" disabled={balance < minWithdrawal} onClick={() => setActiveSection('space-withdraw')}>
               <Coins className="w-5 h-5" aria-hidden="true" />
               Retirer mon argent
             </Button>
@@ -877,7 +934,7 @@ export default function MySpace({
               </span>
               <p className="mt-4 font-display text-3xl font-semibold text-slate-900">{fcfa(wDone.amount)}</p>
               <p className="mt-2 text-slate-700">
-                Envoyés sur {methodName(wDone.method)}
+                Demandés sur {methodName(wDone.method)}
                 <br />
                 <span className="font-mono">{wDone.phone}</span>
               </p>
@@ -958,8 +1015,12 @@ export default function MySpace({
                 />
               </Field>
 
-              <Button variant="success" size="lg" className="w-full" onClick={submitWithdrawal} id="withdraw-submit">
-                Retirer
+              <p className="text-sm text-slate-500">
+                Votre demande est traitée par l'équipe KLATA, en général dans la journée.
+              </p>
+
+              <Button variant="success" size="lg" className="w-full" disabled={wSending} onClick={submitWithdrawal} id="withdraw-submit">
+                {wSending ? 'Envoi…' : 'Retirer'}
                 <ArrowRight className="w-5 h-5" aria-hidden="true" />
               </Button>
             </section>
@@ -1117,7 +1178,7 @@ export default function MySpace({
                 <div>
                   <p className="text-sm font-medium text-slate-800">Quel commissariat ?</p>
                   <ul className="mt-2 space-y-2">
-                    {STATION_OPTIONS.slice(0, 4).map(c => {
+                    {(showAllStations ? stations : stations.slice(0, 4)).map(c => {
                       const active = planStation?.id === c.id;
                       return (
                         <li key={c.id}>
@@ -1142,12 +1203,23 @@ export default function MySpace({
                       );
                     })}
                   </ul>
+                  {stations.length > 4 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllStations(v => !v)}
+                      className="mt-2 min-h-11 text-sm font-medium text-indigo-700 cursor-pointer"
+                    >
+                      {showAllStations ? 'Moins de postes' : `Voir les ${stations.length - 4} autres postes`}
+                    </button>
+                  )}
                 </div>
 
                 <div>
                   <p className="text-sm font-medium text-slate-800">Quel jour ?</p>
                   <div className="mt-2 grid grid-cols-3 gap-2">
-                    {depositDays().map(day => {
+                    {depositDays()
+                      .filter(day => !isWeekend(day.date) || !planStation || planStation.openWeekend)
+                      .map(day => {
                       const active = planDate === day.date;
                       return (
                         <button
@@ -1172,7 +1244,7 @@ export default function MySpace({
                 <div>
                   <p className="text-sm font-medium text-slate-800">À quelle heure ?</p>
                   <div className="mt-2 grid grid-cols-3 gap-2">
-                    {DEPOSIT_TIMES.map(time => {
+                    {(planDate && isWeekend(planDate) ? WEEKEND_TIMES : DEPOSIT_TIMES).map(time => {
                       const active = planTime === time;
                       return (
                         <button
@@ -1209,7 +1281,7 @@ export default function MySpace({
               </div>
 
               <div className="p-4 border-t border-slate-200 pb-[max(1rem,env(safe-area-inset-bottom))]">
-                <Button size="lg" className="w-full" onClick={confirmPlan} id="plan-confirm-btn">
+                <Button size="lg" className="w-full" disabled={planSaving} onClick={confirmPlan} id="plan-confirm-btn">
                   <Check className="w-5 h-5" aria-hidden="true" />
                   Confirmer le rendez-vous
                 </Button>
@@ -1266,13 +1338,8 @@ export default function MySpace({
               <div className="mt-4">
                 <TestimonialForm
                   demande={reviewFor}
-                  role={positionIn(reviewFor, currentUser) === 'PROPRIETAIRE' ? 'PROPRIÉTAIRE' : 'INVENTEUR'}
-                  onAddTestimonial={t => {
-                    onAddTestimonial(t);
-                    setReviewFor(null);
-                  }}
-                  setDemandes={setDemandes}
-                  fullName={currentUser.fullName}
+                  onSubmit={(rating, text) => submitReview(reviewFor, rating, text)}
+                  onSkip={() => skipReview(reviewFor)}
                 />
               </div>
             </motion.div>

@@ -3,11 +3,11 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Plus, X, Check } from 'lucide-react';
 import Button from '../ui/Button';
 import { Field, inputClass } from '../declaration/formKit';
-import { Severity, UrgentRequest } from './alerts';
+import { AlertActions, Severity, UrgentRequest } from './alerts';
 
 interface AlertsPanelProps {
   alerts: UrgentRequest[];
-  setAlerts: React.Dispatch<React.SetStateAction<UrgentRequest[]>>;
+  actions: AlertActions;
   /** `dark` pour la barre latérale bleu marine */
   tone?: 'dark' | 'light';
 }
@@ -18,7 +18,7 @@ const SEVERITY_DOT: Record<Severity, string> = {
   MOYENNE: 'bg-slate-300',
 };
 
-export default function AlertsPanel({ alerts, setAlerts, tone = 'dark' }: AlertsPanelProps) {
+export default function AlertsPanel({ alerts, actions, tone = 'dark' }: AlertsPanelProps) {
   const isDark = tone === 'dark';
   const [showForm, setShowForm] = useState(false);
   const [doc, setDoc] = useState('Passeport');
@@ -28,28 +28,33 @@ export default function AlertsPanel({ alerts, setAlerts, tone = 'dark' }: Alerts
 
   const open = alerts.filter(a => a.status !== 'Localisé');
 
-  const markFound = (id: string) => setAlerts(prev => prev.map(a => (a.id === id ? { ...a, status: 'Localisé' } : a)));
+  const [error, setError] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
 
-  const create = (e: React.FormEvent) => {
+  const markFound = async (id: string) => {
+    setError('');
+    try {
+      await actions.onMarkFound(id);
+    } catch (erreur) {
+      setError(erreur instanceof Error ? erreur.message : 'Action impossible.');
+    }
+  };
+
+  const create = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!owner.trim() || !reason.trim()) return;
-    setAlerts(prev => [
-      {
-        id: `URG-${Math.floor(100 + Math.random() * 900)}`,
-        documentType: doc,
-        ownerName: owner.trim(),
-        lostDate: new Date().toLocaleDateString('fr-FR'),
-        lostPlace: 'Non précisé',
-        urgencyReason: reason.trim(),
-        rewardAmount: severity === 'CRITIQUE' ? 20000 : severity === 'HAUTE' ? 10000 : 5000,
-        status: 'Alerte Active',
-        severity,
-      },
-      ...prev,
-    ]);
-    setOwner('');
-    setReason('');
-    setShowForm(false);
+    setIsSaving(true);
+    setError('');
+    try {
+      await actions.onCreate({ documentType: doc, ownerName: owner.trim(), reason: reason.trim(), severity });
+      setOwner('');
+      setReason('');
+      setShowForm(false);
+    } catch (erreur) {
+      setError(erreur instanceof Error ? erreur.message : "L'alerte n'a pas pu être créée.");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -70,6 +75,12 @@ export default function AlertsPanel({ alerts, setAlerts, tone = 'dark' }: Alerts
           <Plus className="w-4 h-4" />
         </button>
       </div>
+
+      {error && (
+        <p className={`mt-2 text-xs ${isDark ? 'px-3 text-rose-200' : 'text-rose-700'}`} role="alert">
+          {error}
+        </p>
+      )}
 
       <ul className="mt-2">
         {open.slice(0, 4).map(a => (
@@ -160,7 +171,7 @@ export default function AlertsPanel({ alerts, setAlerts, tone = 'dark' }: Alerts
                   </div>
                 </fieldset>
 
-                <Button type="submit" size="lg" className="w-full">
+                <Button type="submit" size="lg" className="w-full" disabled={isSaving}>
                   Publier l'alerte
                 </Button>
               </form>

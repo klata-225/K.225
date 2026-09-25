@@ -34,9 +34,21 @@ copy .env.example .env            # puis adapter les valeurs
 python manage.py migrate          # crée aussi les 4 types de documents et leurs tarifs
 python manage.py createsuperuser  # identifiant = téléphone au format +225XXXXXXXXXX
 python manage.py runserver
-python manage.py test             # 202 tests
+python manage.py test             # 205 tests
 python manage.py verifier_delais_depot  # à planifier toutes les 15 min (rappels et remboursements)
 ```
+
+Frontend (dans un second terminal, backend lancé) :
+
+```bash
+cd frontend
+npm install
+npm run dev                       # http://localhost:3000
+```
+
+- Vite relaie `/api` et `/media` vers `http://127.0.0.1:8000` : pas de CORS à configurer. Autre port : `VITE_BACKEND_URL` (voir `frontend/.env.example`).
+- En local, garder `EXPOSE_OTP=True` (le code s'affiche dans la fenêtre de connexion) et `GENIUS_PAY_MODE=simulation` : les paiements sont confirmés automatiquement par `POST /api/v1/transaction/simulation/payer/`, route qui n'existe qu'avec `DEBUG=True`.
+- Le QR de décharge affiché au guichet ouvre `/?decharge=<jeton>` : le propriétaire, connecté, signe la décharge depuis son téléphone.
 
 - Documentation interactive : http://127.0.0.1:8000/api/v1/docs/
 - Spécification OpenAPI pour le frontend : `PYTHONUTF8=1 python manage.py generate_swagger -f json -o openapi.json` (`PYTHONUTF8=1` est nécessaire sous Windows pour un fichier en UTF-8).

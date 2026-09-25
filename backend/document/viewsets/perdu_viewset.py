@@ -72,20 +72,22 @@ class DeclarationPerteViewSet(DeclarationMixin, viewsets.ModelViewSet):
         serializer = RechercheSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        type_document = serializer.validated_data['type_document']
+        type_document = serializer.validated_data.get('type_document')
         numero = normaliser_numero(serializer.validated_data.get('numero_document'))
         nom = normaliser_nom(serializer.validated_data.get('nom_proprietaire'))
 
         # Le nom complet est toujours exigé : le numéro seul ne suffit pas à
         # savoir que la pièce de quelqu'un a été trouvée.
-        candidats = decouvertes_publiees().filter(type_document=type_document, nom_normalise=nom)
+        candidats = decouvertes_publiees().filter(nom_normalise=nom).select_related('type_document')
+        if type_document is not None:
+            candidats = candidats.filter(type_document=type_document)
         if numero:
             candidats = candidats.filter(numero_normalise__in=(numero, ''))
 
         resultats = [
             {
                 'id': c.pk,
-                'type_document': type_document.slug,
+                'type_document': c.type_document.slug,
                 'date_decouverte': c.date_decouverte,
                 'lieu_decouverte': c.lieu_decouverte,
             }

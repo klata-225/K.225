@@ -1,65 +1,77 @@
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Demande } from '../types';
-import { DOCUMENT_CONFIGS } from '../data';
-import { AlertCircle, Check, ArrowRight } from 'lucide-react';
+import { AlertCircle, Check, ArrowRight, Hourglass } from 'lucide-react';
 import Button from './ui/Button';
 import { Field, inputClass } from './declaration/formKit';
 import SignatureQr from './commissariat/SignatureQr';
+import { commissariat } from '../api/klata';
+import { ApiReclamationGuichet } from '../api/types';
+import { dateFr } from '../api/conversion';
 
-// Props pour AgentValidationPanel
 interface AgentValidationPanelProps {
-  /** Code pré-rempli depuis le registre */
+  /** Code pré-rempli (reprise d'une restitution) */
   prefillCode?: string;
   onRestituted?: (restitutionData: { docName: string; dateRestitution: string; code: string }) => void;
-  demandes?: Demande[];
-  setDemandes?: React.Dispatch<React.SetStateAction<Demande[]>>;
 }
 
-/** Nom et prénoms tels qu'ils figurent sur la pièce, avec repli sur le nom complet. */
-function identityOf(demande?: Demande, fallbackName = '') {
-  const fullName = demande?.ownerName || fallbackName;
+/** Délai entre deux vérifications de la signature du propriétaire */
+const POLL_MS = 3000;
+
+/** « ret 118902 », « RET118902 », « 118902 » -> « RET-118902 » */
+const normalize = (value: string) => {
+  const clean = value.toUpperCase().replace(/[\s-]/g, '');
+  return /^RET\d+$/.test(clean) ? `RET-${clean.slice(3)}` : /^\d+$/.test(clean) ? `RET-${clean}` : clean;
+};
+
+/** Adresse ouverte par le téléphone du propriétaire quand il scanne le QR : il y signe la décharge. */
+const dechargeUrl = (token: string) => `${window.location.origin}/?decharge=${encodeURIComponent(token)}`;
+
+const errorText = (error: unknown) => (error instanceof Error ? error.message : 'Une erreur est survenue.');
+
+/** Nom de famille puis prénoms, tels qu'écrits sur la pièce. */
+const splitName = (fullName: string) => {
   const parts = fullName.trim().split(/\s+/);
-  return {
-    nom: demande?.ownerLastName || parts[0] || '—',
-    prenoms: demande?.ownerFirstName || parts.slice(1).join(' ') || '—',
-    birthDate: demande?.ownerBirthDate,
-    birthPlace: demande?.ownerBirthPlace,
-    docNumber: demande?.docNumber,
-  };
-}
+  return { nom: parts[0] || '—', prenoms: parts.slice(1).join(' ') || '—' };
+};
 
-// 3. Sous-composant QRCodeReveal avec animation d'entrée soignée
 interface QRCodeRevealProps {
   qrCodeToken: string;
+  signed: boolean;
+  confirming: boolean;
   onScanConfirmed: () => void;
 }
 
-export function QRCodeReveal({ qrCodeToken, onScanConfirmed }: QRCodeRevealProps) {
-  const [isSimulatingScan, setIsSimulatingScan] = useState(false);
-
-  const handleSimulateScan = () => {
-    setIsSimulatingScan(true);
-    setTimeout(() => {
-      setIsSimulatingScan(false);
-      onScanConfirmed();
-    }, 2000);
-  };
-
+export function QRCodeReveal({ qrCodeToken, signed, confirming, onScanConfirmed }: QRCodeRevealProps) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3 }}
-      className="text-center"
-    >
-      <SignatureQr token={qrCodeToken} caption="Le citoyen scanne ce code pour signer la décharge." />
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="text-center">
+      <SignatureQr
+        token={dechargeUrl(qrCodeToken)}
+        caption="Le propriétaire scanne ce code avec son téléphone, connecté à son compte KLATA, pour signer la décharge."
+      />
 
-      <Button variant="success" size="lg" className="mt-5 w-full" onClick={handleSimulateScan} disabled={isSimulatingScan}>
-        {isSimulatingScan ? (
+      <p
+        className={`mt-5 flex items-center justify-center gap-2 text-sm font-medium ${signed ? 'text-emerald-700' : 'text-slate-600'}`}
+        role="status"
+        aria-live="polite"
+      >
+        {signed ? (
+          <>
+            <Check className="w-4 h-4" aria-hidden="true" />
+            Décharge signée par le propriétaire
+          </>
+        ) : (
+          <>
+            <Hourglass className="w-4 h-4 animate-pulse" aria-hidden="true" />
+            En attente de la signature…
+          </>
+        )}
+      </p>
+
+      <Button variant="success" size="lg" className="mt-4 w-full" onClick={onScanConfirmed} disabled={!signed || confirming}>
+        {confirming ? (
           <>
             <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" aria-hidden="true" />
-            Signature en cours…
+            Enregistrement…
           </>
         ) : (
           <>
@@ -72,206 +84,138 @@ export function QRCodeReveal({ qrCodeToken, onScanConfirmed }: QRCodeRevealProps
   );
 }
 
-// 4. Composant Principal AgentValidationPanel
-export default function AgentValidationPanel({ prefillCode = '', onRestituted, demandes = [], setDemandes }: AgentValidationPanelProps) {
+export default function AgentValidationPanel({ prefillCode = '', onRestituted }: AgentValidationPanelProps) {
   const [codeToValidate, setCodeToValidate] = useState(prefillCode);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Étape 2 : identité ; étape 3 : décharge
+  const [reclamation, setReclamation] = useState<ApiReclamationGuichet | null>(null);
+  const [ownerIdNumber, setOwnerIdNumber] = useState('');
+  const [identityChecked, setIdentityChecked] = useState(false);
+  const [qrToken, setQrToken] = useState<string | null>(null);
+  const [signed, setSigned] = useState(false);
+  const [confirming, setConfirming] = useState(false);
 
   useEffect(() => {
     if (prefillCode) setCodeToValidate(prefillCode);
   }, [prefillCode]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  
-  // États de l'authentification
-  const [activeReclamation, setActiveReclamation] = useState<any | null>(null);
-  const [qrCodeData, setQrCodeData] = useState<{ token: string } | null>(null);
 
-  // Étape 1 : Saisie et interrogation de la réclamation
+  // Tant que le QR est affiché, on vérifie si le propriétaire a signé
+  useEffect(() => {
+    if (!qrToken || !reclamation || signed) return;
+    const timer = setInterval(async () => {
+      try {
+        const etat = await commissariat.statutRestitution(reclamation.id);
+        if (etat.decharge_signee) setSigned(true);
+      } catch {
+        // Réseau instable : on réessaie au prochain passage
+      }
+    }, POLL_MS);
+    return () => clearInterval(timer);
+  }, [qrToken, reclamation, signed]);
+
   const handleVerifyCode = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setQrCodeData(null);
-    setActiveReclamation(null);
-
-    const formattedCode = codeToValidate.trim().toUpperCase();
-    if (!formattedCode) {
-      setError("Veuillez saisir le code présenté par l'usager.");
+    const code = normalize(codeToValidate);
+    if (!code) {
+      setError("Saisissez le code de retrait présenté par le propriétaire.");
       return;
     }
-
     setIsLoading(true);
-
     try {
-      // POST /api/commissariat/reclamations/
-      const response = await fetch('/api/commissariat/reclamations/', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code_depot: formattedCode })
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        // Une fois validé, on appelle directement la génération de QR code
-        setActiveReclamation(data);
-        handleGenerateQRCode(data.id, formattedCode);
-      } else {
-        throw new Error("Dossier introuvable ou déjà clôturé.");
-      }
-    } catch (err: any) {
-      console.warn("Simulation API locale active pour la validation au guichet :", err.message);
-
-      // Simulation locale pour la démo
-      setTimeout(() => {
-        // Find if this code exists in any of our shared demandes
-        const foundDemande = demandes.find(d => 
-          d.depositCode?.toUpperCase() === formattedCode || 
-          d.retrievalCode?.toUpperCase() === formattedCode ||
-          d.inventeurCode?.toUpperCase() === formattedCode ||
-          d.perdantCode?.toUpperCase() === formattedCode
-        );
-
-        if (!foundDemande && formattedCode.length < 5) {
-          setError("Le code présenté est invalide. Aucun dossier correspondant trouvé.");
-          setIsLoading(false);
-          return;
-        }
-
-        const mockReclamation = {
-          id: foundDemande ? foundDemande.id : `rec-${Math.random().toString(36).substring(2, 8).toUpperCase()}`,
-          document: foundDemande ? foundDemande.docName : "Carte Nationale d'Identité (CNI)",
-          proprietaire: foundDemande ? foundDemande.ownerName : "Kouamé Konan Yao",
-          commissariat: {
-            nom: foundDemande ? foundDemande.commissariatName || "Commissariat" : "12ème Arrondissement - Cocody"
-          },
-          statut: "En attente de retrait",
-          demandeRef: foundDemande
-        };
-
-        setActiveReclamation(mockReclamation);
-        handleGenerateQRCode(mockReclamation.id, formattedCode);
-      }, 1200);
-    }
-  };
-
-  // Étape 2 : Appel de la route Django pour générer le QR Code : POST /api/commissariat/reclamations/{id}/valider/
-  const handleGenerateQRCode = async (reclamationId: string, codeDepot: string) => {
-    try {
-      const response = await fetch(`/api/commissariat/reclamations/${reclamationId}/valider/`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code_depot: codeDepot })
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        // format attendu : { qr_code_token, qr_code_image_url }
-        setQrCodeData({ token: data.qr_code_token });
-      } else {
-        throw new Error("Impossible de générer le QR Code de décharge.");
-      }
+      setReclamation(await commissariat.ouvrirRestitution(code));
+      setOwnerIdNumber('');
+      setIdentityChecked(false);
     } catch (err) {
-      // Simulation locale du QR Code
-      const randToken = `TOKEN-${Math.random().toString(36).substring(2, 10).toUpperCase()}`;
-      setQrCodeData({ token: randToken });
-
-      // Synchroniser la demande : marquer comme validée par le commissariat avec le token
-      if (setDemandes && activeReclamation?.demandeRef) {
-        setDemandes(prev =>
-          prev.map(d => d.id === activeReclamation.demandeRef.id ? {
-            ...d,
-            isCommissariatValidated: true,
-            policeQrToken: randToken
-          } : d)
-        );
-      }
+      setError(errorText(err));
     } finally {
       setIsLoading(false);
     }
   };
 
-  // Étape 3 : Confirmation finale du scan de décharge : POST /api/commissariat/reclamations/{id}/confirmer-scan/
-  const handleConfirmScan = async () => {
-    if (!activeReclamation) return;
-
+  const handleValidate = async () => {
+    if (!reclamation) return;
+    if (!ownerIdNumber.trim()) {
+      setError("Relevez le numéro de la pièce d'identité présentée.");
+      document.getElementById('guichet-owner-id')?.focus();
+      return;
+    }
+    if (!identityChecked) {
+      setError("Confirmez avoir comparé la pièce d'identité avec le dossier.");
+      return;
+    }
+    setIsLoading(true);
+    setError(null);
     try {
-      const response = await fetch(`/api/commissariat/reclamations/${activeReclamation.id}/confirmer-scan/`, {
-        method: 'POST'
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        if (onRestituted) {
-          onRestituted({
-            docName: activeReclamation.document,
-            dateRestitution: data.date_restitution || new Date().toLocaleString('fr-FR'),
-            code: codeToValidate.trim().toUpperCase()
-          });
-        }
-      } else {
-        throw new Error("La validation cryptographique a échoué.");
-      }
+      const reponse = await commissariat.validerRestitution(reclamation.id, ownerIdNumber.trim());
+      setQrToken(reponse.qr_code_token);
+      setSigned(false);
     } catch (err) {
-      // Simulation locale de réussite définitive et libération des fonds séquestres
-      const foundDemande = activeReclamation.demandeRef;
-      if (setDemandes && foundDemande) {
-        setDemandes(prev =>
-          prev.map(d => d.id === foundDemande.id ? {
-            ...d,
-            isReleased: true,
-            isDeposited: true,
-            releasedAt: new Date().toLocaleDateString('fr-FR') + ' à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
-            inventeurPaidAmount: Math.floor((DOCUMENT_CONFIGS.find(c => d.docName.toLowerCase().includes(c.id) || c.name.toLowerCase().includes(d.docName.toLowerCase()))?.rewardAmount || 10000) * 0.9),
-            klataFeeAmount: Math.floor((DOCUMENT_CONFIGS.find(c => d.docName.toLowerCase().includes(c.id) || c.name.toLowerCase().includes(d.docName.toLowerCase()))?.rewardAmount || 10000) * 0.1)
-          } : d)
-        );
-      }
-
-      if (onRestituted) {
-        onRestituted({
-          docName: activeReclamation.document,
-          dateRestitution: new Date().toLocaleString('fr-FR'),
-          code: codeToValidate.trim().toUpperCase()
-        });
-      }
+      setError(errorText(err));
+    } finally {
+      setIsLoading(false);
     }
   };
 
-  // Ce qui est inscrit sur la pièce retrouvée
-  const identity = identityOf(activeReclamation?.demandeRef, activeReclamation?.proprietaire);
+  const handleConfirmScan = async () => {
+    if (!reclamation) return;
+    setConfirming(true);
+    setError(null);
+    try {
+      const reponse = await commissariat.confirmerRestitution(reclamation.id);
+      onRestituted?.({
+        docName: reclamation.dossier.document.type_document,
+        dateRestitution: new Date(reponse.date_restitution).toLocaleString('fr-FR'),
+        code: normalize(codeToValidate),
+      });
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setConfirming(false);
+    }
+  };
 
   const handleReset = () => {
     setCodeToValidate('');
     setError(null);
-    setActiveReclamation(null);
-    setQrCodeData(null);
+    setReclamation(null);
+    setQrToken(null);
+    setSigned(false);
   };
+
+  const proprietaire = reclamation?.dossier.proprietaire;
+  const identity = splitName(proprietaire?.nom || reclamation?.dossier.document.nom_sur_document || '');
+
+  const errorBox = error && (
+    <p className="mt-5 flex items-start gap-2.5 p-3.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-sm" role="alert">
+      <AlertCircle className="w-5 h-5 shrink-0 text-rose-600" aria-hidden="true" />
+      {error}
+    </p>
+  );
 
   return (
     <div className="max-w-xl bg-white border border-slate-200 rounded-3xl p-5 sm:p-8 text-left">
       <AnimatePresence mode="wait">
-        {!qrCodeData ? (
+        {!reclamation ? (
           <motion.form key="code" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onSubmit={handleVerifyCode} noValidate>
-            <p className="text-slate-700">Demandez sa pièce d'identité au citoyen, puis saisissez son code.</p>
+            <p className="text-slate-700">Demandez sa pièce d'identité au propriétaire, puis saisissez son code de retrait.</p>
 
-            {error && (
-              <p className="mt-5 flex items-start gap-2.5 p-3.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-sm" role="alert">
-                <AlertCircle className="w-5 h-5 shrink-0 text-rose-600" aria-hidden="true" />
-                {error}
-              </p>
-            )}
+            {errorBox}
 
             <div className="mt-5">
-              <Field id="guichet-code" label="Code présenté" required>
+              <Field id="guichet-code" label="Code de retrait" required>
                 <input
                   id="guichet-code"
                   value={codeToValidate}
-                  onChange={(e) => {
+                  onChange={e => {
                     setCodeToValidate(e.target.value);
                     setError(null);
                   }}
-                  placeholder="884129"
+                  placeholder="RET-000000"
                   autoComplete="off"
-                  className={`${inputClass(!!error)} h-16 text-center font-mono text-2xl tracking-[0.25em] uppercase`}
+                  className={`${inputClass(!!error)} h-16 text-center font-mono text-2xl tracking-[0.12em] uppercase`}
                 />
               </Field>
             </div>
@@ -291,14 +235,12 @@ export default function AgentValidationPanel({ prefillCode = '', onRestituted, d
             </Button>
           </motion.form>
         ) : (
-          <motion.div key="qr" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+          <motion.div key="dossier" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
             <div className="p-4 sm:p-5 bg-emerald-50 border border-emerald-200 rounded-2xl">
-              <p className="text-sm text-emerald-800">Dossier trouvé</p>
-              <p className="mt-0.5 text-lg font-semibold text-slate-900 leading-snug">
-                {activeReclamation?.document || 'Pièce administrative'}
-              </p>
+              <p className="text-sm text-emerald-800">Pièce gardée au poste</p>
+              <p className="mt-0.5 text-lg font-semibold text-slate-900 leading-snug">{reclamation.dossier.document.type_document}</p>
 
-              {/* Ce qui est inscrit sur la pièce : à comparer avec la personne au guichet */}
+              {/* Ce que le propriétaire a déclaré : à comparer avec la personne au guichet */}
               <dl className="mt-4 pt-4 border-t border-emerald-200/70 grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <dt className="text-xs text-slate-500">Nom</dt>
@@ -310,28 +252,65 @@ export default function AgentValidationPanel({ prefillCode = '', onRestituted, d
                 </div>
                 <div>
                   <dt className="text-xs text-slate-500">Lieu de naissance</dt>
-                  <dd className="text-base font-medium text-slate-900">{identity.birthPlace || 'Non communiqué'}</dd>
+                  <dd className="text-base font-medium text-slate-900">{proprietaire?.lieu_naissance || 'Non communiqué'}</dd>
                 </div>
                 <div>
                   <dt className="text-xs text-slate-500">Date de naissance</dt>
-                  <dd className="text-base font-medium text-slate-900">{identity.birthDate || 'Non communiquée'}</dd>
+                  <dd className="text-base font-medium text-slate-900">
+                    {proprietaire?.date_naissance ? dateFr(proprietaire.date_naissance) : 'Non communiquée'}
+                  </dd>
                 </div>
-                {identity.docNumber && (
+                {reclamation.dossier.document.numero_document && (
                   <div className="sm:col-span-2">
-                    <dt className="text-xs text-slate-500">Numéro de la pièce</dt>
-                    <dd className="font-mono text-base font-medium text-slate-900">{identity.docNumber}</dd>
+                    <dt className="text-xs text-slate-500">Numéro de la pièce gardée</dt>
+                    <dd className="font-mono text-base font-medium text-slate-900">{reclamation.dossier.document.numero_document}</dd>
                   </div>
                 )}
               </dl>
-
-              <p className="mt-4 text-sm text-slate-600">
-                Vérifiez ces informations avec la personne qui se présente avant de remettre la pièce.
-              </p>
             </div>
 
-            <div className="mt-6">
-              <QRCodeReveal qrCodeToken={qrCodeData.token} onScanConfirmed={handleConfirmScan} />
-            </div>
+            {!qrToken ? (
+              <div className="mt-6 space-y-4">
+                <Field id="guichet-owner-id" label="Numéro de la pièce d'identité présentée" required>
+                  <input
+                    id="guichet-owner-id"
+                    value={ownerIdNumber}
+                    onChange={e => {
+                      setOwnerIdNumber(e.target.value);
+                      setError(null);
+                    }}
+                    autoComplete="off"
+                    placeholder="C0123456789"
+                    className={`${inputClass(false)} font-mono`}
+                  />
+                </Field>
+
+                <label className="flex items-start gap-3 p-4 bg-slate-50 rounded-2xl cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={identityChecked}
+                    onChange={e => {
+                      setIdentityChecked(e.target.checked);
+                      setError(null);
+                    }}
+                    className="w-5 h-5 mt-0.5 shrink-0 accent-indigo-600"
+                  />
+                  <span className="text-slate-800">La personne présente correspond aux informations du dossier.</span>
+                </label>
+
+                {errorBox}
+
+                <Button size="lg" className="w-full" onClick={handleValidate} disabled={isLoading}>
+                  {isLoading ? 'Validation…' : 'Afficher le code de décharge'}
+                  {!isLoading && <ArrowRight className="w-4 h-4" aria-hidden="true" />}
+                </Button>
+              </div>
+            ) : (
+              <div className="mt-6">
+                <QRCodeReveal qrCodeToken={qrToken} signed={signed} confirming={confirming} onScanConfirmed={handleConfirmScan} />
+                {errorBox}
+              </div>
+            )}
 
             <button
               type="button"

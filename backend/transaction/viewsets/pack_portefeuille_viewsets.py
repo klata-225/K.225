@@ -58,8 +58,8 @@ class LotViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Gene
                 return erreur(str(exc))
             lien = lot.lien_paiement
         else:
-            lien = existant.lien_paiement
-        return Response({'lien_paiement': lien, 'montant': lot.montant_recompense,
+            lien, reference = existant.lien_paiement, existant.reference
+        return Response({'lien_paiement': lien, 'reference': reference, 'montant': lot.montant_recompense,
                          'message': 'Procédez au paiement du pack'})
 
     @action(detail=True, methods=['post'])

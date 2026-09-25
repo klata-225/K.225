@@ -1,133 +1,43 @@
 import React, { useState } from 'react';
 import { Search, ShieldCheck, MapPin, Calendar, Compass, ArrowRight, UserCheck, AlertCircle, FileText, Sparkles, RefreshCw } from 'lucide-react';
-import { DeclarationDecouverte, DeclarationPerte, User } from '../types';
-import { DOCUMENT_CONFIGS } from '../data';
+import { User } from '../types';
+import { chercherPieces, PieceTrouvee } from '../api/recherche';
 
 interface TrackingViewProps {
   onTriggerAuth: (mode?: 'login' | 'register') => void;
   setActiveSection: (section: string) => void;
-  lossDeclarations: DeclarationPerte[];
-  foundDeclarations: DeclarationDecouverte[];
   currentUser: User | null;
-  onDirectClaim: (foundDecId: string) => void;
+  onDirectClaim: (foundDecId: string, documentTypeId: string) => void;
 }
 
 export default function TrackingView({
   onTriggerAuth,
   setActiveSection,
-  lossDeclarations,
-  foundDeclarations,
   currentUser,
   onDirectClaim
 }: TrackingViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<{ id?: string; type: 'perte' | 'decouverte'; name: string; docType: string; place: string; status: string; date: string }[] | null>(null);
+  const [searchResults, setSearchResults] = useState<PieceTrouvee[] | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
-  const [scanningLabel, setScanningLabel] = useState('');
-  const [currentStepIndex, setCurrentStepIndex] = useState(0);
+  const [searchError, setSearchError] = useState('');
 
-  const handleSearch = (query: string) => {
-    if (!query.trim()) {
-      setSearchResults(null);
-      setHasSearched(false);
-      return;
-    }
-
-    const q = query.toLowerCase().trim();
-    const results: any[] = [];
-
-    // Search loss declarations
-    lossDeclarations.forEach(loss => {
-      if (loss.ownerName.toLowerCase().includes(q)) {
-        const docName = DOCUMENT_CONFIGS.find(d => d.id === loss.documentTypeId)?.name || loss.documentTypeId;
-        results.push({
-          type: 'perte',
-          name: loss.ownerName,
-          docType: docName,
-          place: loss.lostPlace,
-          status: loss.status,
-          date: loss.lostDate
-        });
-      }
-    });
-
-    // Search found declarations
-    foundDeclarations.forEach(found => {
-      if (found.ownerName.toLowerCase().includes(q)) {
-        const docName = DOCUMENT_CONFIGS.find(d => d.id === found.documentTypeId)?.name || found.documentTypeId;
-        results.push({
-          id: found.id,
-          type: 'decouverte',
-          name: found.ownerName,
-          docType: docName,
-          place: found.foundPlace,
-          status: found.status,
-          date: found.foundDate
-        });
-      }
-    });
-
-    // Add demo backup if search is "yao" to match Hero's realistic mockups
-    if (q === 'yao') {
-      if (!results.some(r => r.name.toLowerCase().includes('yao') && r.type === 'perte')) {
-        results.push({
-          type: 'perte',
-          name: 'Yao Kouassi Stéphane',
-          docType: "Carte Nationale d'Identité (CNI)",
-          place: 'Abidjan, Plateau',
-          status: 'En recherche',
-          date: '2026-07-01'
-        });
-      }
-      if (!results.some(r => r.name.toLowerCase().includes('yao') && r.type === 'decouverte')) {
-        results.push({
-          id: 'decouverte-yao',
-          type: 'decouverte',
-          name: 'Yao Kouassi Stéphane',
-          docType: "Carte Nationale d'Identité (CNI)",
-          place: "Marché d'Adjamé, Abidjan",
-          status: 'En attente',
-          date: '2026-07-10'
-        });
-      }
-    }
-
-    setSearchResults(results);
-    setHasSearched(true);
-  };
-
-  const handleSearchSubmit = (e: React.FormEvent) => {
+  const handleSearchSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!searchQuery.trim()) return;
 
     setIsSearching(true);
     setHasSearched(true);
     setSearchResults(null);
-
-    const steps = [
-      "Interrogation du registre centralisé...",
-      "Analyse des dépôts commissariats partenaires...",
-      "Recherche par pertinence phonologique...",
-      "Vérification des correspondances de sécurité...",
-      "Extraction géolocalisée des pièces trouvées..."
-    ];
-
-    let step = 0;
-    setCurrentStepIndex(0);
-    setScanningLabel(steps[0]);
-
-    const stepInterval = setInterval(() => {
-      step++;
-      if (step < steps.length) {
-        setCurrentStepIndex(step);
-        setScanningLabel(steps[step]);
-      } else {
-        clearInterval(stepInterval);
-        handleSearch(searchQuery);
-        setIsSearching(false);
-      }
-    }, 350);
+    setSearchError('');
+    try {
+      setSearchResults(await chercherPieces(searchQuery));
+    } catch (erreur) {
+      setSearchError(erreur instanceof Error ? erreur.message : 'La recherche a échoué.');
+      setHasSearched(false);
+    } finally {
+      setIsSearching(false);
+    }
   };
 
   return (
@@ -157,7 +67,7 @@ export default function TrackingView({
                 1. Rechercher une pièce trouvée
               </h3>
               <p className="text-xs text-slate-400 font-medium">
-                Saisissez le nom écrit sur la pièce (ex: Yao, Koffi, Kouassi...)
+                Saisissez le nom complet écrit sur la pièce (nom et prénoms)
               </p>
             </div>
 
@@ -179,28 +89,17 @@ export default function TrackingView({
               </button>
             </form>
 
-            {/* Scanning feedback */}
             {isSearching && (
-              <div className="p-6 bg-slate-50 rounded-2xl border border-slate-150 space-y-4 text-center">
-                <div className="flex justify-center items-center gap-3">
-                  <RefreshCw className="w-5 h-5 text-indigo-600 animate-spin" />
-                  <span className="text-xs font-black text-indigo-950 uppercase tracking-wider">
-                    Scanner de conformité en cours
-                  </span>
-                </div>
-                
-                {/* Visual scanning progress indicator */}
-                <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-                  <div 
-                    className="h-full bg-indigo-600 transition-all duration-300"
-                    style={{ width: `${((currentStepIndex + 1) / 5) * 100}%` }}
-                  />
-                </div>
-                
-                <p className="text-xs text-slate-500 font-bold font-mono animate-pulse">
-                  "{scanningLabel}"
-                </p>
+              <div className="p-6 bg-slate-50 rounded-2xl border border-slate-150 flex justify-center items-center gap-3" role="status">
+                <RefreshCw className="w-5 h-5 text-indigo-600 animate-spin" />
+                <span className="text-xs font-black text-indigo-950 uppercase tracking-wider">Recherche en cours</span>
               </div>
+            )}
+
+            {searchError && (
+              <p className="text-sm text-rose-700" role="alert">
+                {searchError}
+              </p>
             )}
 
             {/* Search Results list */}
@@ -218,26 +117,20 @@ export default function TrackingView({
                 {searchResults.length > 0 ? (
                   <div className="space-y-3">
                     {searchResults.map((res, idx) => (
-                      <div 
-                        key={idx} 
-                        className={`p-4 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-                          res.type === 'decouverte' 
-                            ? 'bg-emerald-50/40 border-emerald-150 hover:border-emerald-300 shadow-sm' 
-                            : 'bg-indigo-50/30 border-indigo-100 hover:border-indigo-300'
-                        }`}
+                      <div
+                        key={`${res.id}-${idx}`}
+                        className="p-4 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-emerald-50/40 border-emerald-150 hover:border-emerald-300 shadow-sm"
                       >
                         <div className="space-y-1">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <strong className="text-sm font-bold text-slate-800">{res.name}</strong>
-                            <span className={`text-[8px] font-black px-1.5 py-0.5 rounded uppercase tracking-wider ${
-                              res.type === 'decouverte' ? 'bg-emerald-100 text-emerald-800' : 'bg-indigo-100 text-indigo-800'
-                            }`}>
-                              {res.type === 'decouverte' ? 'Retrouvée par inventeur' : 'Déclarée perdue'}
+                            <strong className="text-sm font-bold text-slate-800">{searchQuery.trim()}</strong>
+                            <span className="text-[8px] font-black px-1.5 py-0.5 rounded uppercase tracking-wider bg-emerald-100 text-emerald-800">
+                              Retrouvée par inventeur
                             </span>
                           </div>
                           
                           <div className="text-xs font-semibold text-slate-600">
-                            Type : <span className="text-slate-800 font-bold">{res.docType}</span>
+                            Type : <span className="text-slate-800 font-bold">{res.docName}</span>
                           </div>
 
                           <div className="flex items-center gap-3 text-[10px] text-slate-400 font-medium">
@@ -252,10 +145,10 @@ export default function TrackingView({
                           </div>
                         </div>
 
-                        {res.type === 'decouverte' && res.id && (
+                        {(
                           <button
                             type="button"
-                            onClick={() => onDirectClaim(res.id!)}
+                            onClick={() => onDirectClaim(res.id, res.documentTypeId)}
                             className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black uppercase rounded-xl shadow-sm hover:shadow-md transition-all cursor-pointer text-center flex items-center justify-center gap-1 shrink-0 self-start sm:self-center"
                           >
                             <Sparkles className="w-3.5 h-3.5 text-white animate-pulse" />

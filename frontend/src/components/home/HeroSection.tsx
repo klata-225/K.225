@@ -8,9 +8,7 @@ interface HeroSectionProps {
   onTriggerAuth: (mode?: 'login' | 'register') => void;
   isLoggedIn?: boolean;
   setActiveSection: (section: string) => void;
-  lossDeclarations: DeclarationPerte[];
-  foundDeclarations: DeclarationDecouverte[];
-  onDirectClaim?: (foundDecId: string) => void;
+  onDirectClaim?: (foundDecId: string, documentTypeId: string) => void;
 }
 
 const PROMISES = [
@@ -19,7 +17,7 @@ const PROMISES = [
   'Remise au commissariat partenaire',
 ];
 
-export default function HeroSection({ onTriggerAuth, setActiveSection, lossDeclarations, foundDeclarations, onDirectClaim, isLoggedIn }: HeroSectionProps) {
+export default function HeroSection({ onTriggerAuth, setActiveSection, onDirectClaim, isLoggedIn }: HeroSectionProps) {
   return (
     <section className="relative overflow-hidden bg-gradient-to-b from-indigo-50/60 via-white to-white" id="hero-banner">
       <div
@@ -52,8 +50,6 @@ export default function HeroSection({ onTriggerAuth, setActiveSection, lossDecla
 
             <HeroSearch
             isLoggedIn={isLoggedIn}
-              lossDeclarations={lossDeclarations}
-              foundDeclarations={foundDeclarations}
               setActiveSection={setActiveSection}
               onDirectClaim={onDirectClaim}
             />

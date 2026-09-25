@@ -1,21 +1,23 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Phone } from 'lucide-react';
-import { STATIONS } from './stations';
+import { PoliceStation } from './stations';
 
 const initials = (nom: string) => nom.replace(/[^0-9]/g, '').slice(0, 2) || nom.slice(0, 2);
 
 interface StationsRailProps {
   /** `dark` pour la barre latérale bleu marine, `light` pour le contenu */
   tone?: 'dark' | 'light';
+  /** Postes partenaires, fournis par l'API */
+  stations: PoliceStation[];
 }
 
-export default function StationsRail({ tone = 'dark' }: StationsRailProps) {
+export default function StationsRail({ tone = 'dark', stations }: StationsRailProps) {
   const [open, setOpen] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
   const isDark = tone === 'dark';
   // Dans la barre latérale, on n'affiche que les premiers postes pour éviter un défilement
-  const visible = isDark && !showAll ? STATIONS.slice(0, 3) : STATIONS;
+  const visible = isDark && !showAll ? stations.slice(0, 3) : stations;
 
   return (
     <section className={isDark ? '' : 'p-5 bg-white border border-slate-200 rounded-3xl'}>
@@ -90,13 +92,13 @@ export default function StationsRail({ tone = 'dark' }: StationsRailProps) {
         })}
       </ul>
 
-      {isDark && STATIONS.length > 3 && (
+      {isDark && stations.length > 3 && (
         <button
           type="button"
           onClick={() => setShowAll(v => !v)}
           className="mt-1 w-full min-h-10 px-3 text-left text-xs font-medium text-indigo-100/60 hover:text-white cursor-pointer"
         >
-          {showAll ? 'Réduire la liste' : `Voir les ${STATIONS.length - 3} autres postes`}
+          {showAll ? 'Réduire la liste' : `Voir les ${stations.length - 3} autres postes`}
         </button>
       )}
     </section>

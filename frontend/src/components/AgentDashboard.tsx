@@ -2,13 +2,13 @@ import React from 'react';
 import { ArrowRight, Inbox, PackageCheck, Archive, CheckCircle2, AlertTriangle } from 'lucide-react';
 import RegisterTable from './commissariat/RegisterTable';
 import { DepositRecord, isToday } from './commissariat/register';
-import { UrgentRequest } from './commissariat/alerts';
+import { AlertActions, UrgentRequest } from './commissariat/alerts';
 import AlertsPanel from './commissariat/AlertsPanel';
 
 interface AgentDashboardProps {
   deposits: DepositRecord[];
   alerts: UrgentRequest[];
-  setAlerts: React.Dispatch<React.SetStateAction<UrgentRequest[]>>;
+  alertActions: AlertActions;
   highlightId?: string | null;
   onOpenDeposit: (deposit: DepositRecord) => void;
   onHandOver: (deposit: DepositRecord) => void;
@@ -21,7 +21,7 @@ interface AgentDashboardProps {
 export default function AgentDashboard({
   deposits,
   alerts,
-  setAlerts,
+  alertActions,
   highlightId,
   onOpenDeposit,
   onHandOver,
@@ -91,7 +91,7 @@ export default function AgentDashboard({
 
       {/* Pièces signalées urgentes */}
       <section>
-        <AlertsPanel alerts={alerts} setAlerts={setAlerts} tone="light" />
+        <AlertsPanel alerts={alerts} actions={alertActions} tone="light" />
       </section>
 
       {/* Pièces en garde */}

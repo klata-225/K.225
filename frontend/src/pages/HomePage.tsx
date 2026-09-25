@@ -16,10 +16,8 @@ interface HomePageProps {
   /** Une personne connectée n'a pas besoin de s'inscrire pour réclamer */
   isLoggedIn?: boolean;
   setActiveSection: (section: string) => void;
-  lossDeclarations: DeclarationPerte[];
-  foundDeclarations: DeclarationDecouverte[];
   testimonials: Testimonial[];
-  onDirectClaim: (foundDecId: string) => void;
+  onDirectClaim: (foundDecId: string, documentTypeId: string) => void;
   onOpenTerms: () => void;
 }
 
@@ -34,8 +32,6 @@ export default function HomePage({
   onTriggerAuth,
   isLoggedIn,
   setActiveSection,
-  lossDeclarations,
-  foundDeclarations,
   testimonials,
   onDirectClaim,
   onOpenTerms,
@@ -57,8 +53,6 @@ export default function HomePage({
         isLoggedIn={isLoggedIn}
         onTriggerAuth={onTriggerAuth}
         setActiveSection={setActiveSection}
-        lossDeclarations={lossDeclarations}
-        foundDeclarations={foundDeclarations}
         onDirectClaim={onDirectClaim}
       />
       <TrustStrip />

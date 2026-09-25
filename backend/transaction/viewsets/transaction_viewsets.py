@@ -111,6 +111,7 @@ class TransactionViewSet(viewsets.ReadOnlyModelViewSet):
         if existant is not None and sequestre.statut == 'en_attente':
             return Response({
                 'lien_paiement': existant.lien_paiement,
+                'reference': existant.reference,
                 'montant': sequestre.montant_recompense,
                 'message': 'Procédez au paiement de la récompense'
             }, status=status.HTTP_200_OK)
@@ -129,6 +130,7 @@ class TransactionViewSet(viewsets.ReadOnlyModelViewSet):
 
         return Response({
             'lien_paiement': sequestre.lien_paiement,
+            'reference': sequestre.reference_genius,
             'montant': sequestre.montant_recompense,
             'message': 'Procédez au paiement de la récompense'
         }, status=status.HTTP_200_OK)

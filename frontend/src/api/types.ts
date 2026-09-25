@@ -1,0 +1,285 @@
+/**
+ * Formes des données renvoyées par l'API KLATA (snake_case, montants en
+ * chaînes décimales, dates ISO). Les écrans n'utilisent pas ces types
+ * directement : voir conversion.ts.
+ */
+
+export interface ApiTypeDocument {
+  id: number;
+  nom: 'CNI' | 'PASSEPORT' | 'PERMIS' | 'CARTE_BANCAIRE';
+  slug: string;
+  description: string;
+  montant_recompense: string;
+  commission_klata: string;
+  montant_inventeur: string;
+}
+
+export interface ApiCompte {
+  id: number;
+  telephone: string;
+  type_compte: string;
+  first_name: string;
+  last_name: string;
+  nom_complet: string;
+  ville: string;
+  adresse: string;
+  is_verified: boolean;
+}
+
+export interface ApiConnexion {
+  message: string;
+  access: string;
+  refresh: string;
+  declarations_rattachees: number;
+}
+
+export type StatutPerte = 'en_recherche' | 'match_trouve' | 'en_verification' | 'confirme' | 'cloture';
+export type StatutDecouverte = 'en_attente' | 'matche' | 'cloture';
+
+export interface ApiPerte {
+  id: number;
+  perdant: number | null;
+  telephone_contact: string;
+  numero_verifie: boolean;
+  type_document: number;
+  type_document_detail: ApiTypeDocument;
+  numero_document: string;
+  nom_proprietaire: string;
+  date_naissance: string | null;
+  lieu_naissance: string;
+  info_complementaire: string;
+  date_perte: string;
+  lieu_perte: string;
+  description_perte: string;
+  statut: StatutPerte;
+  created_at: string;
+}
+
+export interface ApiDecouverte {
+  id: number;
+  inventeur: number;
+  type_document: number;
+  type_document_detail: ApiTypeDocument;
+  numero_document: string;
+  nom_sur_document: string;
+  info_complementaire: string;
+  date_decouverte: string;
+  lieu_decouverte: string;
+  description: string;
+  photo_document: string | null;
+  photo_document_verso: string | null;
+  frais_payes: boolean;
+  statut: StatutDecouverte;
+  created_at: string;
+}
+
+export interface ApiResultatRecherche {
+  id: number;
+  type_document: string;
+  date_decouverte: string;
+  lieu_decouverte: string;
+}
+
+export interface ApiRecherche {
+  correspondance: boolean;
+  message: string;
+  resultats: ApiResultatRecherche[];
+}
+
+export interface ApiDossier {
+  id: number;
+  role: 'perdant' | 'inventeur' | 'admin' | null;
+  statut_acces: 'demande' | 'accorde' | 'refuse';
+  declaration_perte: number | null;
+  declaration_perte_detail: {
+    id: number;
+    type_document: string;
+    nom_proprietaire: string;
+    date_naissance: string | null;
+    lieu_naissance: string;
+    date_perte: string;
+    lieu_perte: string;
+    description_perte: string;
+    statut: StatutPerte;
+  } | null;
+  declaration_decouverte: number | null;
+  declaration_decouverte_detail: {
+    id: number;
+    type_document: string;
+    date_decouverte: string;
+    lieu_decouverte: string;
+    description: string;
+    statut: StatutDecouverte;
+    // Seulement pour l'inventeur, ou pour le propriétaire après l'accord
+    nom_sur_document?: string;
+    numero_document?: string;
+    photo_document?: string | null;
+    photo_document_verso?: string | null;
+  } | null;
+  montant_recompense: string;
+  commission_klata: string;
+  montant_inventeur: string;
+  score_correspondance: number;
+  statut: 'en_attente' | 'en_sequestre' | 'libere' | 'rembourse' | 'echoue';
+  date_paiement: string | null;
+  etape: 1 | 2 | 3 | 4;
+  code_depot: string | null;
+  code_retrait: string | null;
+  date_limite_depot: string | null;
+  rendez_vous: { commissariat_id: number; commissariat: string; adresse: string; date: string } | null;
+  depot: {
+    statut: 'en_garde' | 'restituee' | 'litige';
+    commissariat: string;
+    adresse: string;
+    telephone: string;
+    horaires: string;
+    date_depot: string;
+    date_restitution: string | null;
+  } | null;
+  date_liberation: string | null;
+  lot: number | null;
+  temoignage_laisse: boolean;
+  created_at: string;
+}
+
+export interface ApiLienPaiement {
+  lien_paiement: string;
+  reference: string;
+  montant: string;
+  message: string;
+}
+
+export interface ApiPoste {
+  id: number;
+  code: string;
+  nom: string;
+  numero_arrondissement: number | null;
+  libelle: string;
+  ville: string;
+  commune: string | null;
+  quartier: string;
+  adresse: string;
+  telephone: string;
+  latitude: string | null;
+  longitude: string | null;
+  horaires_semaine: string;
+  horaires_weekend: string;
+  ouvert: boolean;
+  ouvert_weekend: boolean;
+  distance_km: number | null;
+}
+
+export interface ApiPortefeuille {
+  disponible: string;
+  a_venir: string;
+  total_gagne: string;
+  total_retire: string;
+  retraits_en_cours: string;
+  retrait_minimum: string;
+}
+
+export interface ApiRetrait {
+  id: number;
+  montant: string;
+  operateur: 'wave' | 'orange' | 'mtn';
+  telephone: string;
+  statut: 'demande' | 'paye' | 'rejete';
+  created_at: string;
+}
+
+export interface ApiTemoignage {
+  id: number;
+  nom: string;
+  role: 'PROPRIETAIRE' | 'INVENTEUR';
+  type_document: string | null;
+  note: number;
+  texte: string;
+  created_at: string;
+}
+
+export interface ApiPaiementFrais {
+  id: number;
+  declarations: number[];
+  montant: string;
+  statut: 'en_attente' | 'paye' | 'echoue' | 'rembourse';
+}
+
+// ---------------------------------------------------------------- commissariat
+
+export interface ApiAgent {
+  id: number;
+  matricule: string;
+  nom: string;
+  grade: string;
+  grade_libelle: string;
+  telephone: string;
+  commissariat: ApiPoste;
+}
+
+export interface ApiDepot {
+  id: number;
+  code_depot: string;
+  type_document: string;
+  numero_document: string;
+  nom_proprietaire: string;
+  deposant_nom: string;
+  deposant_telephone: string;
+  numero_piece_deposant: string;
+  etat_piece: 'bon' | 'abime' | 'tres_abime';
+  etat_piece_libelle: string;
+  statut: 'en_garde' | 'restituee' | 'litige';
+  commissariat: string;
+  agent_depot: string;
+  date_depot: string;
+  agent_restitution: string | null;
+  date_restitution: string | null;
+}
+
+export interface ApiDossierGuichet {
+  id: number;
+  code_depot: string | null;
+  etape: number;
+  statut: string;
+  document: {
+    type_document: string;
+    nom_sur_document: string;
+    numero_document: string;
+    lieu_decouverte: string;
+    description: string;
+  };
+  // Montré seulement à la restitution (code RET)
+  proprietaire: {
+    nom: string;
+    date_naissance: string | null;
+    lieu_naissance: string;
+    date_perte: string | null;
+    lieu_perte: string;
+    telephone: string;
+  } | null;
+  deposant: { nom: string; telephone: string };
+  rendez_vous: { commissariat: string | null; date: string | null };
+  date_limite_depot: string | null;
+  depot: ApiDepot | null;
+}
+
+export interface ApiReclamationGuichet {
+  id: number;
+  statut: string;
+  commissariat: { nom: string; adresse: string };
+  dossier: ApiDossierGuichet;
+}
+
+export interface ApiAlerte {
+  id: number;
+  code: string;
+  type_document: string;
+  nom_proprietaire: string;
+  date_perte: string;
+  lieu_perte: string;
+  motif: string;
+  gravite: 'CRITIQUE' | 'HAUTE' | 'MOYENNE';
+  statut: 'active' | 'en_cours' | 'localise';
+  recompense: number;
+  agent: string;
+  created_at: string;
+}

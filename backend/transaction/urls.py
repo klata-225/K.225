@@ -4,6 +4,7 @@ from transaction.viewsets.declaration_paiement_viewsets import PaiementDeclarati
 from transaction.viewsets.transaction_viewsets import TransactionViewSet
 from transaction.viewsets.webhook_viewsets import WebhookViewSet
 from transaction.viewsets.pack_portefeuille_viewsets import LotViewSet, PortefeuilleView, RetraitViewSet
+from transaction.viewsets.simulation_viewsets import SimulationPaiementView
 
 router = DefaultRouter()
 
@@ -16,4 +17,6 @@ router.register(r'retraits', RetraitViewSet, basename='retrait')
 urlpatterns = [
     path('', include(router.urls)),
     path('portefeuille/', PortefeuilleView.as_view(), name='portefeuille'),
+    # Développement local : confirmation d'un paiement simulé (404 hors simulation)
+    path('simulation/payer/', SimulationPaiementView.as_view(), name='simulation-payer'),
 ]

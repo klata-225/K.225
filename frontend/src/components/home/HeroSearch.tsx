@@ -1,108 +1,48 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Search, MapPin, CalendarDays, X, SearchX, ArrowRight } from 'lucide-react';
-import { DeclarationPerte, DeclarationDecouverte } from '../../types';
-import { DOCUMENT_CONFIGS } from '../../data';
 import Button from '../ui/Button';
-
-interface SearchResult {
-  id?: string;
-  type: 'perte' | 'decouverte';
-  name: string;
-  docType: string;
-  place: string;
-  status: string;
-  date: string;
-}
+import { chercherPieces, PieceTrouvee } from '../../api/recherche';
 
 interface HeroSearchProps {
   /** Sans compte, réclamer une pièce commence par l'inscription */
   isLoggedIn?: boolean;
-  lossDeclarations: DeclarationPerte[];
-  foundDeclarations: DeclarationDecouverte[];
   setActiveSection: (section: string) => void;
-  onDirectClaim?: (foundDecId: string) => void;
+  onDirectClaim?: (foundDecId: string, documentTypeId: string) => void;
 }
 
-const docName = (typeId: string) => DOCUMENT_CONFIGS.find(d => d.id === typeId)?.name || typeId;
-
-function findMatches(query: string, lossDeclarations: DeclarationPerte[], foundDeclarations: DeclarationDecouverte[]): SearchResult[] {
-  const q = query.toLowerCase().trim();
-  const results: SearchResult[] = [];
-
-  foundDeclarations.forEach(found => {
-    if (found.ownerName.toLowerCase().includes(q)) {
-      results.push({
-        id: found.id,
-        type: 'decouverte',
-        name: found.ownerName,
-        docType: docName(found.documentTypeId),
-        place: found.foundPlace,
-        status: found.status,
-        date: found.foundDate,
-      });
-    }
-  });
-
-  lossDeclarations.forEach(loss => {
-    if (loss.ownerName.toLowerCase().includes(q)) {
-      results.push({
-        type: 'perte',
-        name: loss.ownerName,
-        docType: docName(loss.documentTypeId),
-        place: loss.lostPlace,
-        status: loss.status,
-        date: loss.lostDate,
-      });
-    }
-  });
-
-  // Jeu de démonstration : "yao" renvoie toujours une correspondance
-  if (q === 'yao' && !results.some(r => r.type === 'decouverte')) {
-    results.unshift({
-      id: 'decouverte-yao',
-      type: 'decouverte',
-      name: 'Yao Kouassi Stéphane',
-      docType: "Carte Nationale d'Identité (CNI)",
-      place: "Marché d'Adjamé, Abidjan",
-      status: 'En attente',
-      date: '2026-07-10',
-    });
-  }
-
-  return results;
-}
-
-export default function HeroSearch({ lossDeclarations, foundDeclarations, setActiveSection, onDirectClaim, isLoggedIn }: HeroSearchProps) {
+export default function HeroSearch({ setActiveSection, onDirectClaim, isLoggedIn }: HeroSearchProps) {
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<SearchResult[] | null>(null);
+  const [results, setResults] = useState<PieceTrouvee[] | null>(null);
   const [isSearching, setIsSearching] = useState(false);
+  const [error, setError] = useState('');
 
   const reset = () => {
     setQuery('');
     setResults(null);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!query.trim()) return;
 
     setIsSearching(true);
     setResults(null);
-    setTimeout(() => {
-      setResults(findMatches(query, lossDeclarations, foundDeclarations));
+    setError('');
+    try {
+      setResults(await chercherPieces(query));
+    } catch (erreur) {
+      setError(erreur instanceof Error ? erreur.message : 'La recherche a échoué.');
+    } finally {
       setIsSearching(false);
-    }, 600);
+    }
   };
 
-  const found = results ? results.filter(r => r.type === 'decouverte').length : 0;
+  const found = results ? results.length : 0;
 
-  const claim = (res: SearchResult) => {
-    if (res.id && onDirectClaim) {
-      onDirectClaim(res.id);
-    } else {
-      setActiveSection('declare-lost');
-    }
+  const claim = (res: PieceTrouvee) => {
+    if (onDirectClaim) onDirectClaim(res.id, res.documentTypeId);
+    else setActiveSection('declare-lost');
   };
 
   return (
@@ -145,9 +85,9 @@ export default function HeroSearch({ lossDeclarations, foundDeclarations, setAct
         </div>
       </form>
 
-      {import.meta.env.DEV && !results && (
-        <p className="text-xs text-slate-500 mt-2 pl-2">
-          Démo : cherchez <button type="button" onClick={() => setQuery('Yao')} className="font-semibold text-indigo-600 underline underline-offset-2 cursor-pointer">Yao</button> pour voir une correspondance.
+      {error && (
+        <p className="text-sm text-rose-700 mt-2 pl-2" role="alert">
+          {error}
         </p>
       )}
 
@@ -181,9 +121,7 @@ export default function HeroSearch({ lossDeclarations, foundDeclarations, setAct
                     ? found > 1
                       ? `${found} personnes déclarent avoir trouvé une pièce à ce nom`
                       : 'Une personne déclare avoir trouvé une pièce à ce nom'
-                    : results.length > 0
-                      ? `${results.length} résultat${results.length > 1 ? 's' : ''}`
-                      : 'Aucun résultat'}
+                    : 'Aucun résultat'}
                 </p>
                 <button
                   type="button"
@@ -198,18 +136,14 @@ export default function HeroSearch({ lossDeclarations, foundDeclarations, setAct
               {results.length > 0 ? (
                 <ul className="divide-y divide-slate-100 max-h-[26rem] overflow-y-auto">
                   {results.map((res, index) => (
-                    <li key={`${res.type}-${res.id ?? index}`} className="p-4 space-y-3">
+                    <li key={`${res.id}-${index}`} className="p-4 space-y-3">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <p className="font-semibold text-slate-900 truncate">{res.name}</p>
-                          <p className="text-sm text-slate-600">{res.docType}</p>
+                          <p className="font-semibold text-slate-900 truncate">{query.trim()}</p>
+                          <p className="text-sm text-slate-600">{res.docName}</p>
                         </div>
-                        <span
-                          className={`shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full ${
-                            res.type === 'decouverte' ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-700'
-                          }`}
-                        >
-                          {res.type === 'decouverte' ? 'Pièce trouvée' : 'Perte déclarée'}
+                        <span className="shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800">
+                          Pièce trouvée
                         </span>
                       </div>
 
@@ -222,16 +156,10 @@ export default function HeroSearch({ lossDeclarations, foundDeclarations, setAct
                         </span>
                       </div>
 
-                      {res.type === 'decouverte' ? (
-                        <Button variant="success" onClick={() => claim(res)} className="w-full xs:w-auto">
-                          {isLoggedIn ? "C'est ma pièce, la réclamer" : "C'est ma pièce, m'inscrire pour la récupérer"}
-                          <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                        </Button>
-                      ) : (
-                        <p className="text-xs text-slate-500">
-                          Cette perte est déjà déclarée. Le propriétaire sera alerté dès qu'un inventeur la signale.
-                        </p>
-                      )}
+                      <Button variant="success" onClick={() => claim(res)} className="w-full xs:w-auto">
+                        {isLoggedIn ? "C'est ma pièce, la réclamer" : "C'est ma pièce, m'inscrire pour la récupérer"}
+                        <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                      </Button>
                     </li>
                   ))}
                 </ul>

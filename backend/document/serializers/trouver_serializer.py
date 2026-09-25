@@ -58,10 +58,10 @@ class DeclarationDecouverteSerializer(serializers.ModelSerializer):
 
 class RechercheSerializer(serializers.Serializer):
     """
-    Recherche publique : il faut le type et le nom complet tel qu'écrit sur le
-    document ; le numéro, facultatif, affine la recherche.
+    Recherche publique : il faut le nom complet tel qu'écrit sur le document ;
+    le type et le numéro, facultatifs, affinent la recherche.
     """
-    type_document = TypeDocumentField()
+    type_document = TypeDocumentField(required=False, allow_null=True)
     numero_document = serializers.CharField(required=False, allow_blank=True, max_length=100)
     nom_proprietaire = serializers.CharField(required=False, allow_blank=True, max_length=200)
 

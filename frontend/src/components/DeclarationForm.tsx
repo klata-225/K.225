@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, ArrowRight, Check, ScanLine, ChevronDown, ShieldCheck, Search, PartyPopper } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ShieldCheck, Search, PartyPopper } from 'lucide-react';
 import { DOCUMENT_CONFIGS, POPULAR_CITIES } from '../data';
-import { User, DeclarationPerte, DeclarationDecouverte } from '../types';
+import { User } from '../types';
 import Button from './ui/Button';
+import { documents, frais } from '../api/klata';
+import { ApiError } from '../api/client';
+import { telephoneApi, telephoneValide } from '../api/conversion';
 import { Field, inputClass, DocTypeGrid, PhotoSlot, SHORT_DOC_NAMES, docIcon } from './declaration/formKit';
 import FeePaymentModal from './declaration/FeePaymentModal';
-import { getSimulatedOcrDetails } from './declaration/ocr';
 
 interface DeclarationFormProps {
   /** Situation traitée par la page : perte ou découverte */
@@ -17,10 +19,21 @@ interface DeclarationFormProps {
   backLabel?: string;
   currentUser: User | null;
   onTriggerAuth: (mode?: 'login' | 'register') => void;
-  /** Pièces déjà signalées trouvées : c'est là que se cherche la correspondance */
-  foundDeclarations?: DeclarationDecouverte[];
-  onAddLossDeclaration: (declaration: Omit<DeclarationPerte, 'id' | 'userId' | 'createdAt' | 'status'>) => void;
-  onAddFoundDeclaration: (declaration: Omit<DeclarationDecouverte, 'id' | 'userId' | 'createdAt' | 'status' | 'isFeePaid'>) => void;
+  /** Une déclaration vient d'être enregistrée : l'application recharge les données */
+  onDeclared: () => void;
+  /** « C'est ma pièce » sur une correspondance trouvée juste après la déclaration de perte */
+  onClaim: (foundDecId: string, lossDecId: string) => void;
+  /** Type de document présélectionné (réclamation d'une pièce sans perte déclarée) */
+  initialDocType?: string;
+}
+
+/** Pièce trouvée qui correspond à la perte qu'on vient de déclarer */
+interface Match {
+  id: string;
+  documentTypeId: string;
+  foundPlace: string;
+  /** Déclaration de perte à utiliser pour la réclamer */
+  lossId: string;
 }
 
 type FormType = 'PERDANT' | 'INVENTEUR';
@@ -76,15 +89,23 @@ const emptyDoc = (): DocData => ({ ownerName: '', documentNumber: '', birthDate:
 const emptyDocs = () => Object.fromEntries(DOCUMENT_CONFIGS.map(d => [d.id, emptyDoc()])) as Record<string, DocData>;
 const today = () => new Date().toISOString().split('T')[0];
 
-/** Compare deux noms sans se laisser arrêter par les accents ni la casse. */
-const normalizeName = (value: string) =>
-  value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim()
-    .toLowerCase();
+const errorText = (error: unknown) => (error instanceof Error ? error.message : 'Une erreur est survenue.');
 
-export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l'accueil", currentUser, onTriggerAuth, onAddLossDeclaration, onAddFoundDeclaration, foundDeclarations = [] }: DeclarationFormProps) {
+/** Messages de l'API rattachés aux champs du formulaire */
+const API_FIELDS: Record<string, string> = {
+  telephone_contact: 'ownerPhone',
+  date_perte: 'date',
+  date_decouverte: 'date',
+  lieu_perte: 'place',
+  lieu_decouverte: 'place',
+  nom_proprietaire: 'sharedName',
+  nom_sur_document: 'foundOwnerName',
+  description: 'description',
+  photo_document: 'recto',
+  photo_document_verso: 'verso',
+};
+
+export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l'accueil", currentUser, onTriggerAuth, onDeclared, onClaim, initialDocType }: DeclarationFormProps) {
   const formType: FormType = mode;
   const [step, setStep] = useState(0);
   const [errors, setErrors] = useState<Errors>({});
@@ -92,15 +113,17 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
   /** Recherche lancée juste après la déclaration de perte */
   const [searching, setSearching] = useState(false);
   /** Pièces déjà signalées au nom déclaré */
-  const [foundMatches, setFoundMatches] = useState<DeclarationDecouverte[]>([]);
+  const [foundMatches, setFoundMatches] = useState<Match[]>([]);
+  /** Erreur d'envoi, affichée au-dessus des boutons */
+  const [submitError, setSubmitError] = useState('');
+  const [isSending, setIsSending] = useState(false);
 
   // Perdant
-  const [selectedDocs, setSelectedDocs] = useState<string[]>(['cni']);
+  const [selectedDocs, setSelectedDocs] = useState<string[]>([initialDocType ?? 'cni']);
   const [docs, setDocs] = useState<Record<string, DocData>>(emptyDocs);
   const [sameName, setSameName] = useState(true);
   const [sharedName, setSharedName] = useState('');
-  const [activeDoc, setActiveDoc] = useState('cni');
-  const [scanOpen, setScanOpen] = useState(false);
+  const [activeDoc, setActiveDoc] = useState(initialDocType ?? 'cni');
 
   // Inventeur
   const [foundDocTypes, setFoundDocTypes] = useState<string[]>(['cni']);
@@ -135,7 +158,6 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
     setSameName(true);
     setSharedName('');
     setActiveDoc('cni');
-    setScanOpen(false);
     setFoundDocTypes(['cni']);
     setFoundOwnerName('');
     setRecto(null);
@@ -181,25 +203,6 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
     });
   };
 
-  // Préremplissage simulé dès que recto et verso sont chargés
-  const setLostDocPhoto = (docId: string, side: 'recto' | 'verso', dataUrl: string) => {
-    const current = docs[docId];
-    const next: Partial<DocData> = { [side]: dataUrl };
-    const hasBoth = (side === 'recto' ? dataUrl : current.recto) && (side === 'verso' ? dataUrl : current.verso);
-    if (hasBoth) {
-      const ocr = getSimulatedOcrDetails(docId);
-      Object.assign(next, {
-        ownerName: ocr.name,
-        documentNumber: ocr.number,
-        birthDate: ocr.birthDate ?? current.birthDate,
-        birthPlace: ocr.birthPlace ?? current.birthPlace,
-        extraField1: ocr.extraField1 ?? current.extraField1,
-      });
-      if (useSharedName && !sharedName) setSharedName(ocr.name);
-    }
-    updateDoc(docId, next);
-  };
-
   const validate = (): Errors => {
     const e: Errors = {};
     if (isLoss && step === 1) {
@@ -219,7 +222,7 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
       if (!foundOwnerName.trim()) e.foundOwnerName = 'Recopiez le nom écrit sur la pièce.';
     }
     if (step === 2) {
-      if (isLoss && ownerPhone.replace(/\D/g, '').length < 8) e.ownerPhone = 'Indiquez le numéro où vous prévenir.';
+      if (isLoss && !telephoneValide(ownerPhone)) e.ownerPhone = 'Numéro ivoirien à 10 chiffres, par exemple 07 01 02 03 04.';
       if (!date) e.date = 'Indiquez une date.';
       if (!place.trim()) e.place = 'Indiquez un lieu, même approximatif.';
       if (!isLoss && !description.trim()) e.description = "Décrivez brièvement l'endroit et l'état du document.";
@@ -227,65 +230,121 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
     return e;
   };
 
-  const submitLoss = () => {
-    selectedDocs.forEach(docId => {
-      const d = docs[docId];
-      const prefix = d.extraField1
-        ? docId === 'license'
-          ? `[Catégorie: ${d.extraField1}] `
-          : docId === 'bank-card'
-            ? `[Banque: ${d.extraField1}] `
-            : docId === 'passport'
-              ? `[Nationalité: ${d.extraField1}] `
-              : ''
-        : '';
-      onAddLossDeclaration({
-        documentTypeId: docId,
-        ownerName: useSharedName ? sharedName.trim() : d.ownerName.trim(),
-        ownerBirthDate: d.birthDate,
-        ownerBirthPlace: d.birthPlace,
-        documentNumber: d.documentNumber,
-        lostDate: date,
-        lostPlace: place.trim(),
-        ownerPhone: ownerPhone.trim(),
-        description: `${prefix}${description}`.trim(),
+  /** Place les erreurs de l'API sous les champs concernés, sinon au-dessus des boutons. */
+  const showApiError = (error: unknown, docId?: string) => {
+    if (error instanceof ApiError && Object.keys(error.champs).length > 0) {
+      const byField: Errors = {};
+      Object.entries(error.champs).forEach(([champ, messages]) => {
+        const key = API_FIELDS[champ];
+        if (!key) return;
+        byField[key === 'sharedName' && docId && !useSharedName ? `${docId}.ownerName` : key] = messages[0];
       });
-    });
-    // On cherche parmi les pièces déjà signalées trouvées, au nom déclaré
-    const nomCherche = normalizeName(useSharedName ? sharedName : docs[selectedDocs[0]].ownerName);
-    const trouvees = foundDeclarations.filter(
-      f => selectedDocs.includes(f.documentTypeId) && normalizeName(f.ownerName).includes(nomCherche)
-    );
-
-    setDone({ kind: 'loss', count: selectedDocs.length });
-    setFoundMatches(trouvees);
-    setSearching(true);
-    setTimeout(() => setSearching(false), 2200);
-    resetAll();
+      if (Object.keys(byField).length > 0) {
+        setErrors(byField);
+        const first = Object.keys(byField)[0];
+        if (first === 'recto' || first === 'verso' || first === 'foundOwnerName' || first.includes('.') || first === 'sharedName') {
+          setStep(1);
+        }
+      }
+    }
+    setSubmitError(errorText(error));
   };
 
-  const confirmFoundPayment = () => {
+  const submitLoss = async () => {
+    setIsSending(true);
+    setSubmitError('');
+    const created: { docId: string; lossId: string; ownerName: string }[] = [];
+    try {
+      for (const docId of selectedDocs) {
+        const d = docs[docId];
+        const prefix = d.extraField1
+          ? docId === 'license'
+            ? `[Catégorie: ${d.extraField1}] `
+            : docId === 'bank-card'
+              ? `[Banque: ${d.extraField1}] `
+              : docId === 'passport'
+                ? `[Nationalité: ${d.extraField1}] `
+                : ''
+          : '';
+        const ownerName = useSharedName ? sharedName.trim() : d.ownerName.trim();
+        try {
+          const perte = await documents.declarerPerte({
+            typeDocument: docId,
+            nomProprietaire: ownerName,
+            numeroDocument: d.documentNumber.trim(),
+            dateNaissance: d.birthDate || undefined,
+            lieuNaissance: d.birthPlace.trim(),
+            infoComplementaire: d.extraField1.trim(),
+            datePerte: date,
+            lieuPerte: place.trim(),
+            description: `${prefix}${description}`.trim(),
+            telephoneContact: telephoneApi(ownerPhone),
+          });
+          created.push({ docId, lossId: String(perte.id), ownerName });
+        } catch (error) {
+          setActiveDoc(docId);
+          showApiError(error, docId);
+          return;
+        }
+      }
+    } finally {
+      setIsSending(false);
+      if (created.length > 0) onDeclared();
+    }
+
+    setDone({ kind: 'loss', count: created.length });
+    setFoundMatches([]);
+    setSearching(true);
+    resetAll();
+
+    // Recherche des pièces déjà signalées trouvées, au nom et au type déclarés
+    const matches: Match[] = [];
+    await Promise.all(
+      created.map(async ({ docId, lossId, ownerName }) => {
+        try {
+          const resultat = await documents.rechercher(ownerName, docId);
+          resultat.resultats.forEach(r =>
+            matches.push({ id: String(r.id), documentTypeId: r.type_document, foundPlace: r.lieu_decouverte, lossId })
+          );
+        } catch {
+          // Recherche indisponible : la déclaration reste enregistrée, l'alerte suivra
+        }
+      })
+    );
+    setFoundMatches(matches);
+    setSearching(false);
+  };
+
+  const confirmFoundPayment = async () => {
     setIsPaying(true);
-    setTimeout(() => {
-      const ownerName = foundOwnerName.trim() || getSimulatedOcrDetails(foundDocTypes[0]).name;
-      foundDocTypes.forEach(typeId => {
-        const ocr = getSimulatedOcrDetails(typeId, description);
-        onAddFoundDeclaration({
-          documentTypeId: typeId,
-          ownerName,
-          documentNumber: ocr.number,
-          foundDate: date,
-          foundPlace: place.trim(),
-          description: description.trim() || undefined,
-          photoUrl: recto || undefined,
-          photoVersoUrl: verso || undefined,
+    setSubmitError('');
+    const ownerName = foundOwnerName.trim();
+    const ids: string[] = [];
+    try {
+      for (const typeId of foundDocTypes) {
+        const decouverte = await documents.declarerDecouverte({
+          typeDocument: typeId,
+          nomSurDocument: ownerName,
+          dateDecouverte: date,
+          lieuDecouverte: place.trim(),
+          description: description.trim(),
+          photoRecto: recto ?? undefined,
+          photoVerso: verso ?? undefined,
         });
-      });
-      setIsPaying(false);
+        ids.push(String(decouverte.id));
+      }
+      // Frais d'annonce : une seule opération pour toutes les pièces trouvées ensemble
+      await frais.payer(ids);
       setShowPayment(false);
       setDone({ kind: 'found', ownerName, count: foundDocTypes.length });
       resetAll();
-    }, 1500);
+    } catch (error) {
+      setShowPayment(false);
+      showApiError(error);
+    } finally {
+      setIsPaying(false);
+      if (ids.length > 0) onDeclared();
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -303,7 +362,7 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
       if (isLoss && step === 0 && !selectedDocs.includes(activeDoc)) setActiveDoc(selectedDocs[0]);
       return;
     }
-    if (isLoss) submitLoss();
+    if (isLoss) void submitLoss();
     else setShowPayment(true);
   };
 
@@ -380,37 +439,39 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
                     {foundMatches.map(f => {
                       const Icon = docIcon(f.documentTypeId);
                       return (
-                        <li key={f.id} className="flex items-center gap-3 p-3.5 bg-emerald-50 rounded-2xl">
-                          <span className="w-10 h-10 rounded-xl bg-white text-emerald-700 flex items-center justify-center shrink-0">
-                            <Icon className="w-5 h-5" aria-hidden="true" />
-                          </span>
-                          <span className="min-w-0">
-                            <span className="block font-semibold text-slate-900 truncate">
-                              {SHORT_DOC_NAMES[f.documentTypeId] ?? f.documentTypeId}
+                        <li key={f.id} className="p-3.5 bg-emerald-50 rounded-2xl space-y-3">
+                          <div className="flex items-center gap-3">
+                            <span className="w-10 h-10 rounded-xl bg-white text-emerald-700 flex items-center justify-center shrink-0">
+                              <Icon className="w-5 h-5" aria-hidden="true" />
                             </span>
-                            <span className="block text-sm text-slate-600 truncate">Trouvée à {f.foundPlace}</span>
-                          </span>
+                            <span className="min-w-0">
+                              <span className="block font-semibold text-slate-900 truncate">
+                                {SHORT_DOC_NAMES[f.documentTypeId] ?? f.documentTypeId}
+                              </span>
+                              <span className="block text-sm text-slate-600 truncate">Trouvée à {f.foundPlace}</span>
+                            </span>
+                          </div>
+                          <Button variant="success" className="w-full" onClick={() => onClaim(f.id, f.lossId)}>
+                            {currentUser ? "C'est ma pièce, la réclamer" : "C'est ma pièce, m'inscrire pour la récupérer"}
+                            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                          </Button>
                         </li>
                       );
                     })}
                   </ul>
 
                   <div className="mt-8 flex flex-col gap-3 max-w-sm mx-auto">
-                    {currentUser ? (
-                      <Button size="lg" onClick={onBack}>
+                    {currentUser && (
+                      <Button size="lg" variant="secondary" onClick={onBack}>
                         Voir dans mon espace
-                        <ArrowRight className="w-5 h-5" aria-hidden="true" />
-                      </Button>
-                    ) : (
-                      <Button size="lg" onClick={() => onTriggerAuth('register')} id="declaration-signup-btn">
-                        Créer mon compte pour la récupérer
-                        <ArrowRight className="w-5 h-5" aria-hidden="true" />
                       </Button>
                     )}
-                    <p className="text-sm text-slate-500">
-                      Votre compte se crée avec le numéro que vous venez de laisser. Vous y retrouverez cette
-                      déclaration.
-                    </p>
+                    {!currentUser && (
+                      <p className="text-sm text-slate-500">
+                        Votre compte se crée avec le numéro que vous venez de laisser. Vous y retrouverez cette
+                        déclaration.
+                      </p>
+                    )}
                   </div>
                 </>
               ) : done.kind === 'loss' ? (
@@ -587,30 +648,6 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
                           const d = docs[docId];
                           return (
                             <div key={docId} className="space-y-4 animate-fade-in">
-                              <div className="rounded-2xl border border-slate-200">
-                                <button
-                                  type="button"
-                                  onClick={() => setScanOpen(o => !o)}
-                                  aria-expanded={scanOpen}
-                                  className="w-full flex items-center gap-3 p-3 sm:p-3.5 text-left cursor-pointer"
-                                >
-                                  <span className="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-                                    <ScanLine className="w-5 h-5" aria-hidden="true" />
-                                  </span>
-                                  <span className="flex-1 min-w-0">
-                                    <span className="block text-sm font-semibold text-slate-900">Vous avez une photo du document ?</span>
-                                    <span className="hidden sm:block text-xs text-slate-500">Nous remplissons les champs pour vous.</span>
-                                  </span>
-                                  <ChevronDown className={`w-5 h-5 text-slate-500 transition-transform ${scanOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
-                                </button>
-                                {scanOpen && (
-                                  <div className="px-3.5 pb-3.5 grid grid-cols-2 gap-3 animate-fade-in">
-                                    <PhotoSlot compact id={`${docId}-recto`} label="Recto" preview={d.recto} onChange={url => setLostDocPhoto(docId, 'recto', url)} />
-                                    <PhotoSlot compact id={`${docId}-verso`} label="Verso" preview={d.verso} onChange={url => setLostDocPhoto(docId, 'verso', url)} />
-                                  </div>
-                                )}
-                              </div>
-
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 {!useSharedName && (
                                   <Field
@@ -762,6 +799,12 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
                 </AnimatePresence>
               </div>
 
+              {submitError && (
+                <p className="mx-5 sm:mx-8 mb-4 p-3 bg-rose-50 text-rose-800 text-sm rounded-xl" role="alert">
+                  {submitError}
+                </p>
+              )}
+
               {/* Actions : toujours visibles en bas de l'écran */}
               <div className="sticky bottom-0 z-10 flex items-center gap-3 px-5 sm:px-8 py-4 bg-white/95 backdrop-blur border-t border-slate-200 rounded-b-3xl pb-[max(1rem,env(safe-area-inset-bottom))]">
                 {step > 0 && (
@@ -770,7 +813,7 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
                     <span className="hidden xs:inline">Retour</span>
                   </Button>
                 )}
-                <Button type="submit" size="lg" variant={isLoss ? 'primary' : 'success'} className="flex-1 sm:flex-none sm:ml-auto sm:min-w-56 min-w-0" id="submit-declaration-btn">
+                <Button type="submit" size="lg" disabled={isSending} variant={isLoss ? 'primary' : 'success'} className="flex-1 sm:flex-none sm:ml-auto sm:min-w-56 min-w-0" id="submit-declaration-btn">
                   {!isLastStep ? (
                     <>
                       Continuer

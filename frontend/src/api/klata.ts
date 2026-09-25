@@ -1,0 +1,255 @@
+/**
+ * Appels à l'API KLATA, un par action métier. Les écrans passent par ces
+ * fonctions ; les conversions sont dans conversion.ts.
+ */
+import { api, dataUrlVersFichier, enregistrerJetons, jetonRefresh, toutesLesPages } from './client';
+import {
+  ApiAgent,
+  ApiAlerte,
+  ApiCompte,
+  ApiConnexion,
+  ApiDecouverte,
+  ApiDepot,
+  ApiDossier,
+  ApiDossierGuichet,
+  ApiLienPaiement,
+  ApiPaiementFrais,
+  ApiPerte,
+  ApiPortefeuille,
+  ApiPoste,
+  ApiRecherche,
+  ApiReclamationGuichet,
+  ApiRetrait,
+  ApiTemoignage,
+  ApiTypeDocument,
+} from './types';
+
+/** En local (GENIUS_PAY_MODE=simulation), le paiement est confirmé par la route de simulation. */
+const SIMULATION_PAIEMENT = (import.meta.env.VITE_PAIEMENT_SIMULE as string | undefined) !== 'false';
+
+// ---------------------------------------------------------------- compte
+
+export const compte = {
+  envoyerCode: (telephone: string) => api.post<{ message: string; otp?: string }>('/compte/otp/envoyer/', { telephone }, { auth: false }),
+
+  async verifierCode(telephone: string, code: string) {
+    const reponse = await api.post<ApiConnexion>('/compte/otp/verifier/', { telephone, otp_code: code }, { auth: false });
+    enregistrerJetons({ access: reponse.access, refresh: reponse.refresh });
+    return reponse;
+  },
+
+  profil: () => api.get<ApiCompte>('/compte/profil/'),
+
+  /** Complète le profil après l'inscription (nom, ville, adresse, pièce d'identité). */
+  completerProfil(donnees: { prenom?: string; nom?: string; ville?: string; adresse?: string; recto?: string; verso?: string }) {
+    const formulaire = new FormData();
+    if (donnees.prenom) formulaire.append('first_name', donnees.prenom);
+    if (donnees.nom) formulaire.append('last_name', donnees.nom);
+    if (donnees.ville) formulaire.append('ville', donnees.ville);
+    if (donnees.adresse) formulaire.append('adresse', donnees.adresse);
+    const recto = donnees.recto ? dataUrlVersFichier(donnees.recto, 'piece-recto') : null;
+    const verso = donnees.verso ? dataUrlVersFichier(donnees.verso, 'piece-verso') : null;
+    if (recto) formulaire.append('piece_identite_recto', recto);
+    if (verso) formulaire.append('piece_identite_verso', verso);
+    return api.patch<ApiCompte>('/compte/profil/', formulaire);
+  },
+
+  async deconnexion() {
+    const refresh = jetonRefresh();
+    try {
+      if (refresh) await api.post('/compte/deconnexion/', { refresh });
+    } finally {
+      enregistrerJetons(null);
+    }
+  },
+};
+
+// ---------------------------------------------------------------- documents
+
+export interface NouvellePerte {
+  typeDocument: string;
+  nomProprietaire: string;
+  numeroDocument?: string;
+  dateNaissance?: string;
+  lieuNaissance?: string;
+  infoComplementaire?: string;
+  datePerte: string;
+  lieuPerte: string;
+  description?: string;
+  /** Obligatoire sans compte */
+  telephoneContact?: string;
+}
+
+export interface NouvelleDecouverte {
+  typeDocument: string;
+  nomSurDocument: string;
+  numeroDocument?: string;
+  infoComplementaire?: string;
+  dateDecouverte: string;
+  lieuDecouverte: string;
+  description?: string;
+  photoRecto?: string;
+  photoVerso?: string;
+}
+
+export const documents = {
+  types: () => api.get<ApiTypeDocument[]>('/document/types/', { auth: false }),
+
+  mesPertes: () => toutesLesPages<ApiPerte>('/document/pertes/'),
+  mesDecouvertes: () => toutesLesPages<ApiDecouverte>('/document/decouvertes/'),
+
+  declarerPerte: (perte: NouvellePerte) =>
+    api.post<ApiPerte>('/document/pertes/', {
+      type_document: perte.typeDocument,
+      nom_proprietaire: perte.nomProprietaire,
+      numero_document: perte.numeroDocument ?? '',
+      date_naissance: perte.dateNaissance || null,
+      lieu_naissance: perte.lieuNaissance ?? '',
+      info_complementaire: perte.infoComplementaire ?? '',
+      date_perte: perte.datePerte,
+      lieu_perte: perte.lieuPerte,
+      description_perte: perte.description ?? '',
+      ...(perte.telephoneContact ? { telephone_contact: perte.telephoneContact } : {}),
+    }),
+
+  declarerDecouverte(decouverte: NouvelleDecouverte) {
+    const formulaire = new FormData();
+    formulaire.append('type_document', decouverte.typeDocument);
+    formulaire.append('nom_sur_document', decouverte.nomSurDocument);
+    formulaire.append('numero_document', decouverte.numeroDocument ?? '');
+    formulaire.append('info_complementaire', decouverte.infoComplementaire ?? '');
+    formulaire.append('date_decouverte', decouverte.dateDecouverte);
+    formulaire.append('lieu_decouverte', decouverte.lieuDecouverte);
+    formulaire.append('description', decouverte.description ?? '');
+    const recto = decouverte.photoRecto ? dataUrlVersFichier(decouverte.photoRecto, 'photo-recto') : null;
+    const verso = decouverte.photoVerso ? dataUrlVersFichier(decouverte.photoVerso, 'photo-verso') : null;
+    if (recto) formulaire.append('photo_document', recto);
+    if (verso) formulaire.append('photo_document_verso', verso);
+    return api.post<ApiDecouverte>('/document/decouvertes/', formulaire);
+  },
+
+  /** Recherche publique : nom complet obligatoire, type et numéro facultatifs. */
+  rechercher: (nom: string, typeDocument?: string, numero?: string) =>
+    api.post<ApiRecherche>(
+      '/document/pertes/rechercher/',
+      {
+        nom_proprietaire: nom,
+        ...(typeDocument ? { type_document: typeDocument } : {}),
+        ...(numero ? { numero_document: numero } : {}),
+      },
+      { auth: false },
+    ),
+};
+
+// ---------------------------------------------------------------- paiements
+
+/** Ouvre le paiement puis, en local, le confirme comme le ferait Genius Pay. */
+async function payer(lancement: Promise<ApiLienPaiement>) {
+  const lien = await lancement;
+  if (SIMULATION_PAIEMENT) {
+    await api.post('/transaction/simulation/payer/', { reference: lien.reference });
+  } else {
+    window.location.assign(lien.lien_paiement);
+  }
+  return lien;
+}
+
+// ---------------------------------------------------------------- dossiers
+
+export const dossiers = {
+  mesDossiers: () => toutesLesPages<ApiDossier>('/transaction/transactions/'),
+
+  /** « C'est ma pièce », avec une de mes déclarations de perte. */
+  reclamer: (decouverteId: string, perteId: string) =>
+    api.post<ApiDossier>('/transaction/transactions/reclamer/', {
+      decouverte: Number(decouverteId),
+      declaration_perte: Number(perteId),
+    }),
+
+  accorder: (id: string) => api.post<ApiDossier>(`/transaction/transactions/${id}/accorder_acces/`),
+  refuser: (id: string) => api.post<ApiDossier>(`/transaction/transactions/${id}/refuser_acces/`),
+  annuler: (id: string) => api.post<void>(`/transaction/transactions/${id}/annuler/`),
+
+  payerRecompense: (id: string) => payer(api.post<ApiLienPaiement>(`/transaction/transactions/${id}/initier_sequestre/`)),
+
+  planifierDepot: (id: string, posteId: string, date: string, heure: string) =>
+    api.post<ApiDossier>(`/transaction/transactions/${id}/planifier_depot/`, {
+      commissariat: Number(posteId),
+      date,
+      heure,
+    }),
+
+  signerDecharge: (jeton: string) =>
+    api.post<{ message: string; commissariat: string }>('/commissariat/decharges/signer/', { jeton }),
+
+  creerPack: (ids: string[]) => api.post<{ id: number }>('/transaction/packs/', { dossiers: ids.map(Number) }),
+  payerPack: (id: string) => payer(api.post<ApiLienPaiement>(`/transaction/packs/${id}/payer/`)),
+};
+
+// ---------------------------------------------------------------- frais d'annonce
+
+export const frais = {
+  /** Frais d'annonce (100 FCFA) pour une ou plusieurs pièces trouvées. */
+  async payer(decouverteIds: string[]) {
+    const paiement = await api.post<ApiPaiementFrais>('/transaction/paiements/', {
+      declarations: decouverteIds.map(Number),
+    });
+    return payer(api.post<ApiLienPaiement>(`/transaction/paiements/${paiement.id}/initier_paiement/`));
+  },
+};
+
+// ---------------------------------------------------------------- argent
+
+export const argent = {
+  portefeuille: () => api.get<ApiPortefeuille>('/transaction/portefeuille/'),
+  retraits: () => toutesLesPages<ApiRetrait>('/transaction/retraits/'),
+  retirer: (montant: number, operateur: string, telephone: string) =>
+    api.post<ApiRetrait>('/transaction/retraits/', { montant: String(montant), operateur, telephone }),
+};
+
+// ---------------------------------------------------------------- témoignages
+
+export const temoignages = {
+  liste: () => api.get<{ results: ApiTemoignage[] }>('/temoignages/', { auth: false }).then(r => r.results),
+  publier: (dossierId: string, note: number, texte: string) =>
+    api.post<ApiTemoignage>('/temoignages/', { dossier: Number(dossierId), note, texte }),
+};
+
+// ---------------------------------------------------------------- commissariat
+
+export const commissariat = {
+  postes: (proche?: { latitude: number; longitude: number }) =>
+    api.get<ApiPoste[]>(
+      `/commissariat/postes/?ouverts=1${proche ? `&proche=${proche.latitude},${proche.longitude}` : ''}`,
+      { auth: false },
+    ),
+  creneaux: () => api.get<{ semaine: string[]; week_end: string[] }>('/transaction/transactions/creneaux/'),
+
+  // Espace agent
+  moi: () => api.get<ApiAgent>('/commissariat/moi/'),
+  registre: () => toutesLesPages<ApiDepot>('/commissariat/depots/'),
+  dossier: (code: string) => api.get<ApiDossierGuichet>(`/commissariat/dossiers/${encodeURIComponent(code)}/`),
+  deposer: (code: string, etat: string, numeroPieceDeposant: string) =>
+    api.post<ApiDepot>('/commissariat/depots/', {
+      code_dossier: code,
+      etat,
+      numero_piece_deposant: numeroPieceDeposant,
+      identite_verifiee: true,
+      piece_conforme: true,
+    }),
+  ouvrirRestitution: (codeRetrait: string) =>
+    api.post<ApiReclamationGuichet>('/commissariat/reclamations/', { code_retrait: codeRetrait }),
+  validerRestitution: (id: number, numeroPieceProprietaire: string) =>
+    api.post<{ qr_code_token: string; expire_le: string }>(`/commissariat/reclamations/${id}/valider/`, {
+      numero_piece_proprietaire: numeroPieceProprietaire,
+      identite_verifiee: true,
+    }),
+  statutRestitution: (id: number) =>
+    api.get<{ statut: string; decharge_signee: boolean }>(`/commissariat/reclamations/${id}/statut/`),
+  confirmerRestitution: (id: number) =>
+    api.post<{ date_restitution: string }>(`/commissariat/reclamations/${id}/confirmer-scan/`),
+  alertes: () => toutesLesPages<ApiAlerte>('/commissariat/alertes/'),
+  creerAlerte: (alerte: { type_document: string; nom_proprietaire: string; motif: string; gravite: string; lieu_perte?: string }) =>
+    api.post<ApiAlerte>('/commissariat/alertes/', alerte),
+  localiserAlerte: (id: string) => api.post<ApiAlerte>(`/commissariat/alertes/${id}/localiser/`),
+};

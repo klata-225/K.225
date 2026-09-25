@@ -264,3 +264,40 @@ class DepotFrauduleuxTestCase(DossierTestCase):
         self.assertEqual(Depot.objects.get().statut, 'litige')
         self.transaction.refresh_from_db()
         self.assertEqual(self.transaction.statut, 'rembourse')
+
+
+class SimulationPaiementTestCase(DossierTestCase):
+    """Développement local : le propriétaire confirme lui-même un paiement simulé."""
+
+    URL_SIMULATION = '/api/v1/transaction/simulation/payer/'
+
+    def lancer(self):
+        return self.client_perdant.post(f'{self.url}initier_sequestre/').json()['reference']
+
+    def test_route_absente_hors_developpement(self):
+        # En test, DEBUG est faux : la route répond 404
+        reference = self.lancer()
+        self.assertEqual(self.client_perdant.post(self.URL_SIMULATION, {'reference': reference},
+                                                  format='json').status_code, 404)
+
+    def test_confirmation_simulee(self):
+        from django.test import override_settings
+        reference = self.lancer()
+        with override_settings(DEBUG=True):
+            # Un autre compte ne peut pas confirmer le paiement de quelqu'un d'autre
+            autre = self.client_pour(creer_compte()).post(self.URL_SIMULATION, {'reference': reference}, format='json')
+            self.assertEqual(autre.status_code, 404)
+            reponse = self.client_perdant.post(self.URL_SIMULATION, {'reference': reference}, format='json')
+        self.assertEqual(reponse.status_code, 200, reponse.content)
+        self.transaction.refresh_from_db()
+        self.assertEqual(self.transaction.statut, 'en_sequestre')
+
+
+class RechercheSansTypeTestCase(DossierTestCase):
+
+    def test_recherche_tous_types(self):
+        creer_decouverte(creer_compte(), nom_sur_document='Traore Issa', numero_document='')
+        reponse = self.client.post('/api/v1/document/pertes/rechercher/', {'nom_proprietaire': 'Issa Traore'},
+                                   format='json')
+        self.assertEqual(reponse.status_code, 200)
+        self.assertEqual(reponse.json()['resultats'][0]['type_document'], 'cni')

@@ -47,7 +47,7 @@ class PaiementDeclarationViewSet(mixins.CreateModelMixin,
 
         existant = services.lien_paiement_existant(paiement)
         if existant is not None and paiement.statut == 'en_attente':
-            lien = existant.lien_paiement
+            lien, reference = existant.lien_paiement, existant.reference
         else:
             # L'appel au prestataire se fait hors transaction : la ligne n'est
             # verrouillée que le temps d'enregistrer la référence.
@@ -65,6 +65,7 @@ class PaiementDeclarationViewSet(mixins.CreateModelMixin,
 
         return Response({
             'lien_paiement': lien,
+            'reference': reference,
             'montant': paiement.montant,
             'message': 'Procédez au paiement via ce lien'
         }, status=status.HTTP_200_OK)

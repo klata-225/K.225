@@ -154,6 +154,12 @@ export interface Demande {
   releasedAtTime?: string;
   policeQrToken?: string;
   isCommissariatValidated?: boolean;
+  /** Montant de la récompense fixé par KLATA (API) */
+  rewardAmount?: number;
+  /** Poste du rendez-vous de dépôt (identifiant API) */
+  plannedDepositStationId?: string;
+  /** Pack multi-documents auquel appartient le dossier */
+  lotId?: string;
 }
 
 export interface Testimonial {

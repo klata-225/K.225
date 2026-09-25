@@ -4,79 +4,34 @@ import { Demande } from '../types';
 
 interface TestimonialFormProps {
   demande: Demande;
-  role: 'INVENTEUR' | 'PROPRIÉTAIRE';
-  onAddTestimonial: (testimonial: {
-    name: string;
-    role: 'PROPRIÉTAIRE' | 'INVENTEUR';
-    documentName: string;
-    content: string;
-    rating: number;
-    avatarUrl?: string;
-  }) => void;
-  setDemandes: React.Dispatch<React.SetStateAction<Demande[]>>;
-  fullName: string;
+  /** Publie l'avis (note de 1 à 5, texte) ; rejette avec un message affichable */
+  onSubmit: (rating: number, text: string) => Promise<void>;
+  /** « Plus tard » : l'avis n'est plus proposé pour ce dossier pendant la session */
+  onSkip: () => void;
 }
 
-export default function TestimonialForm({
-  demande,
-  role,
-  onAddTestimonial,
-  setDemandes,
-  fullName
-}: TestimonialFormProps) {
+export default function TestimonialForm({ demande, onSubmit, onSkip }: TestimonialFormProps) {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [rating, setRating] = useState(5);
   const [text, setText] = useState('');
+  const [isSending, setIsSending] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!text.trim()) return;
-
-    // Submit testimonial to global list
-    onAddTestimonial({
-      name: fullName,
-      role: role === 'PROPRIÉTAIRE' ? 'PROPRIÉTAIRE' : 'INVENTEUR',
-      documentName: demande.docName,
-      content: text.trim(),
-      rating: rating,
-      avatarUrl: `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(fullName)}`
-    });
-
-    // Mark as reviewed in demands list
-    setDemandes((prev) =>
-      prev.map((d) => {
-        if (d.id === demande.id) {
-          return role === 'INVENTEUR'
-            ? {
-                ...d,
-                isReviewedByInventeur: true,
-                inventeurTestimonial: text.trim(),
-                inventeurRating: rating
-              }
-            : {
-                ...d,
-                isReviewedByLoser: true,
-                loserTestimonial: text.trim(),
-                loserRating: rating
-              };
-        }
-        return d;
-      })
-    );
+    setIsSending(true);
+    setError('');
+    try {
+      await onSubmit(rating, text.trim());
+    } catch (erreur) {
+      setError(erreur instanceof Error ? erreur.message : "L'avis n'a pas pu être envoyé.");
+    } finally {
+      setIsSending(false);
+    }
   };
 
-  const handleSkip = () => {
-    setDemandes((prev) =>
-      prev.map((d) => {
-        if (d.id === demande.id) {
-          return role === 'INVENTEUR'
-            ? { ...d, isReviewedByInventeur: true }
-            : { ...d, isReviewedByLoser: true };
-        }
-        return d;
-      })
-    );
-  };
+  const handleSkip = onSkip;
 
   if (!isFormOpen) {
     return (
@@ -137,9 +92,16 @@ export default function TestimonialForm({
         />
       </div>
 
+      {error && (
+        <p className="text-sm text-rose-700" role="alert">
+          {error}
+        </p>
+      )}
+
       <div className="flex gap-2">
         <button
           type="submit"
+          disabled={isSending}
           className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[10px] uppercase tracking-wider rounded-xl transition-all cursor-pointer flex items-center gap-1.5 shadow-sm shadow-emerald-200"
           id={`btn-submit-review-${demande.id}`}
         >

@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
+import { CheckCircle, Info, X } from 'lucide-react';
 import Navbar from './components/Navbar';
 import HomePage from './pages/HomePage';
 import Logo from './components/ui/Logo';
@@ -14,51 +15,42 @@ import DeclarationForm from './components/DeclarationForm';
 import OTPAuthModal from './components/OTPAuthModal';
 import TrackingView from './components/TrackingView';
 import DepotForm from './components/DepotForm';
-import { depositDays, depositDeadline } from './components/inventor/depositSlots';
-import { STATION_OPTIONS } from './components/commissariat/stations';
-import ReclamationForm from './components/ReclamationForm';
 import AgentValidationPanel from './components/AgentValidationPanel';
 import RestitutionConfirmation from './components/RestitutionConfirmation';
 import AgentDashboard from './components/AgentDashboard';
 import CommissariatLogin from './components/CommissariatLogin';
 import CommissariatShell from './components/commissariat/CommissariatShell';
 import StationsRail from './components/commissariat/StationsRail';
-import { INITIAL_ALERTS, UrgentRequest } from './components/commissariat/alerts';
-import AlertsPanel from './components/commissariat/AlertsPanel';
+import { AlertActions, UrgentRequest } from './components/commissariat/alerts';
 import RegisterTable from './components/commissariat/RegisterTable';
 import DepositDetail from './components/commissariat/DepositDetail';
 import { CommissariatTab } from './components/commissariat/CommissariatShell';
-import { DepositRecord, INITIAL_DEPOSITS } from './components/commissariat/register';
+import { DepositRecord } from './components/commissariat/register';
+import { PoliceStation, StationOption } from './components/commissariat/stations';
 import { Withdrawal } from './components/inventor/withdrawals';
 import LegalPage from './pages/LegalPage';
 import AboutPage from './pages/AboutPage';
 import { LegalTab, legalTabFromHash, setLegalHash } from './content/legal';
 import TermsConsentBanner from './components/TermsConsentBanner';
 import { User, DeclarationPerte, DeclarationDecouverte, Demande, Testimonial } from './types';
-import { samePhone, myOwnerDossiers, myFinderDossiers } from './lib/dossiers';
-import MySpace from './components/space/MySpace';
-import { DOCUMENT_CONFIGS, getDocumentPricing, INITIAL_LOSS_DECLARATIONS, INITIAL_FOUND_DECLARATIONS, INITIAL_TESTIMONIALS } from './data';
-import { ShieldCheck, ArrowRight, HeartHandshake, UserPlus, Info, PlusCircle, CheckCircle, Search, Clock, ListCollapse, Sparkles, Eye, Shield, LogOut, ArrowLeft } from 'lucide-react';
-
-// Comptes de démonstration : un seul type de compte, plus de rôle
-const DEMO_ACCOUNTS: User[] = [
-  {
-    id: 'user-perdant-demo',
-    phone: '+225 07 45 21 11 89',
-    fullName: 'Koffi Konan Jean-Pierre',
-    city: 'Abidjan',
-    isVerified: true,
-    avatarUrl: 'https://api.dicebear.com/7.x/bottts/svg?seed=KoffiKonan',
-  },
-  {
-    id: 'user-inventeur-demo',
-    phone: '+225 01 02 03 04 05',
-    fullName: 'Amadou Diallo',
-    city: 'Abidjan',
-    isVerified: true,
-    avatarUrl: 'https://api.dicebear.com/7.x/bottts/svg?seed=AmadouDiallo',
-  },
-];
+import { myFinderDossiers } from './lib/dossiers';
+import MySpace, { Wallet } from './components/space/MySpace';
+import { argent, commissariat, compte, documents, dossiers, temoignages } from './api/klata';
+import { enregistrerJetons, estConnecte, quandSessionExpiree } from './api/client';
+import { ApiAgent, ApiPerte } from './api/types';
+import {
+  decouverteDuDossier,
+  versAlerte,
+  versDecouverte,
+  versDemande,
+  versDepot,
+  versFichePoste,
+  versPerte,
+  versPoste,
+  versRetrait,
+  versTemoignage,
+  versUtilisateur,
+} from './api/conversion';
 
 /** Les écrans de l'espace personnel : un seul espace, quels que soient mes dossiers. */
 const SPACE_SECTIONS = [
@@ -71,9 +63,49 @@ const SPACE_SECTIONS = [
   'space-pay',
 ];
 
-// Rendez-vous et délai du dossier de démonstration
-const DEMO_PLAN = depositDays()[1];
-const DEMO_DEADLINE = depositDeadline();
+/** La session enregistrée appartient à un citoyen ou à un agent de poste. */
+const CLE_ESPACE = 'klata.espace';
+const lireEspace = () => {
+  try {
+    return localStorage.getItem(CLE_ESPACE);
+  } catch {
+    return null;
+  }
+};
+const enregistrerEspace = (espace: 'citoyen' | 'agent' | null) => {
+  try {
+    if (espace) localStorage.setItem(CLE_ESPACE, espace);
+    else localStorage.removeItem(CLE_ESPACE);
+  } catch {
+    // Stockage indisponible : la session ne survit pas au rechargement
+  }
+};
+
+/** Jeton de décharge présent dans l'adresse (QR scanné au guichet), retiré aussitôt de la barre d'adresse. */
+const lireJetonDecharge = () => {
+  const params = new URLSearchParams(window.location.search);
+  const jeton = params.get('decharge');
+  if (jeton) {
+    params.delete('decharge');
+    const reste = params.toString();
+    window.history.replaceState(null, '', `${window.location.pathname}${reste ? `?${reste}` : ''}${window.location.hash}`);
+  }
+  return jeton;
+};
+
+const errorText = (error: unknown) => (error instanceof Error ? error.message : 'Une erreur est survenue.');
+
+/** Réclamation en attente de connexion : la pièce, et la perte déjà déclarée si on la connaît */
+interface PendingClaim {
+  foundDecId: string;
+  docType?: string;
+  lossId?: string;
+}
+
+interface Notice {
+  tone: 'success' | 'info' | 'error';
+  text: string;
+}
 
 export default function App() {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
@@ -81,11 +113,14 @@ export default function App() {
   const [activeSection, setActiveSection] = useState<string>(initialLegalTab ? 'legal' : 'home');
   const [isOtpOpen, setIsOtpOpen] = useState(false);
   const [otpDefaultMode, setOtpDefaultMode] = useState<'login' | 'register'>('login');
-  /** Comptes déjà ouverts : un numéro ne peut pas en avoir deux */
-  const [accounts, setAccounts] = useState<User[]>(DEMO_ACCOUNTS);
   /** Message affiché après le rattachement des déclarations au compte */
   const [mergeNotice, setMergeNotice] = useState('');
-  const [pendingDirectClaimId, setPendingDirectClaimId] = useState<string | null>(null);
+  /** Message global (réclamation, décharge…) affiché en haut de l'écran */
+  const [appNotice, setAppNotice] = useState<Notice | null>(null);
+  const [pendingClaim, setPendingClaim] = useState<PendingClaim | null>(null);
+  /** Type présélectionné quand on doit d'abord déclarer sa perte pour réclamer une pièce */
+  const [declareDocType, setDeclareDocType] = useState<string | undefined>(undefined);
+  const [dechargeToken, setDechargeToken] = useState<string | null>(lireJetonDecharge);
   const [legalTab, setLegalTab] = useState<LegalTab>(initialLegalTab ?? 'cgu');
   const [legalReturnSection, setLegalReturnSection] = useState('home');
 
@@ -101,221 +136,187 @@ export default function App() {
     window.scrollTo({ top: 0 });
   };
 
-  // États pour la simulation du workflow Commissariat
-  const [commissariatAgent, setCommissariatAgent] = useState<{ name: string; matricule: string; grade: string; station: string } | null>(null);
+  const goTo = (section: string) => {
+    setActiveSection(section);
+    window.scrollTo({ top: 0 });
+  };
+
+  // ---------------------------------------------------------------- données publiques
+
+  const [testimonials, setTestimonials] = useState<Testimonial[]>([]);
+  const [stations, setStations] = useState<StationOption[]>([]);
+  const [stationCards, setStationCards] = useState<PoliceStation[]>([]);
+
+  const chargerTemoignages = useCallback(async () => {
+    try {
+      setTestimonials((await temoignages.liste()).map(versTemoignage));
+    } catch {
+      // Section masquée si la liste n'est pas disponible
+    }
+  }, []);
+
+  useEffect(() => {
+    void chargerTemoignages();
+    commissariat
+      .postes()
+      .then(postes => {
+        setStations(postes.map(versPoste));
+        setStationCards(postes.map(versFichePoste));
+      })
+      .catch(() => undefined);
+  }, [chargerTemoignages]);
+
+  // ---------------------------------------------------------------- espace personnel
+
+  const [lossDeclarations, setLossDeclarations] = useState<DeclarationPerte[]>([]);
+  const [foundDeclarations, setFoundDeclarations] = useState<DeclarationDecouverte[]>([]);
+  const [demandes, setDemandes] = useState<Demande[]>([]);
+  const [withdrawals, setWithdrawals] = useState<Withdrawal[]>([]);
+  const [wallet, setWallet] = useState<Wallet | null>(null);
+  const [payingDemandeId, setPayingDemandeId] = useState<string | null>(null);
+
+  const viderEspace = () => {
+    setLossDeclarations([]);
+    setFoundDeclarations([]);
+    setDemandes([]);
+    setWithdrawals([]);
+    setWallet(null);
+  };
+
+  /** Recharge tout ce qui concerne la personne connectée ; renvoie ses pertes pour enchaîner une réclamation. */
+  const chargerEspace = useCallback(async (user: User): Promise<ApiPerte[]> => {
+    const [pertes, decouvertes, mesDossiers, portefeuille, retraits] = await Promise.all([
+      documents.mesPertes(),
+      documents.mesDecouvertes(),
+      dossiers.mesDossiers(),
+      argent.portefeuille(),
+      argent.retraits(),
+    ]);
+    const miennes = decouvertes.map(d => versDecouverte(d, user.phone));
+    // Les pièces vues depuis mes dossiers de propriétaire (photos après accord)
+    const vues = mesDossiers
+      .map(d => decouverteDuDossier(d))
+      .filter((d): d is DeclarationDecouverte => d !== null && !miennes.some(m => m.id === d.id));
+
+    setLossDeclarations(pertes.map(versPerte));
+    setFoundDeclarations([...miennes, ...vues]);
+    setDemandes(mesDossiers.map(d => versDemande(d, user)));
+    setWithdrawals(retraits.map(versRetrait));
+    setWallet({
+      available: Number(portefeuille.disponible),
+      upcoming: Number(portefeuille.a_venir),
+      earned: Number(portefeuille.total_gagne),
+      withdrawn: Number(portefeuille.total_retire),
+      minimum: Number(portefeuille.retrait_minimum),
+    });
+    return pertes;
+  }, []);
+
+  const rafraichir = useCallback(async () => {
+    if (!currentUser) return;
+    await chargerEspace(currentUser);
+    void chargerTemoignages();
+  }, [currentUser, chargerEspace, chargerTemoignages]);
+
+  // ---------------------------------------------------------------- espace commissariat
+
+  const [agent, setAgent] = useState<ApiAgent | null>(null);
   const [commissariatStep, setCommissariatStep] = useState<'validation' | 'cloture'>('validation');
   const [commissariatTab, setCommissariatTab] = useState<CommissariatTab>('dashboard');
-  const [demoCode, setDemoCode] = useState('7B9E3A');
-  const [demoDocName, setDemoDocName] = useState("Carte Nationale d'Identité");
-  const [demoOwnerName, setDemoOwnerName] = useState('Kouamé Konan Yao');
-  const [demoDate, setDemoDate] = useState('');
-  const [urgentAlerts, setUrgentAlerts] = useState<UrgentRequest[]>(INITIAL_ALERTS);
-  const [withdrawals, setWithdrawals] = useState<Withdrawal[]>([]);
-  const [payingDemandeId, setPayingDemandeId] = useState<string | null>(null);
-  const [deposits, setDeposits] = useState<DepositRecord[]>(INITIAL_DEPOSITS);
+  const [restitution, setRestitution] = useState<{ docName: string; date: string } | null>(null);
+  const [urgentAlerts, setUrgentAlerts] = useState<UrgentRequest[]>([]);
+  const [deposits, setDeposits] = useState<DepositRecord[]>([]);
   const [registerQuery, setRegisterQuery] = useState('');
   const [openedDeposit, setOpenedDeposit] = useState<DepositRecord | null>(null);
   const [lastDepositId, setLastDepositId] = useState<string | null>(null);
-  const [guichetPrefill, setGuichetPrefill] = useState('');
 
-  // Ouvre le guichet de remise sur une pièce précise du registre
-  const handOverDeposit = (deposit: DepositRecord) => {
+  const chargerPoste = useCallback(async () => {
+    const [registre, alertes] = await Promise.all([commissariat.registre(), commissariat.alertes()]);
+    setDeposits(registre.map(versDepot));
+    setUrgentAlerts(alertes.map(versAlerte));
+  }, []);
+
+  const alertActions: AlertActions = {
+    onCreate: async ({ documentType, ownerName, reason, severity }) => {
+      const alerte = await commissariat.creerAlerte({
+        type_document: documentType,
+        nom_proprietaire: ownerName,
+        motif: reason,
+        gravite: severity,
+      });
+      setUrgentAlerts(prev => [versAlerte(alerte), ...prev]);
+    },
+    onMarkFound: async id => {
+      const alerte = await commissariat.localiserAlerte(id);
+      setUrgentAlerts(prev => prev.map(a => (a.id === id ? versAlerte(alerte) : a)));
+    },
+  };
+
+  // Le code de retrait n'est connu que du propriétaire : le guichet s'ouvre vide
+  const handOverDeposit = () => {
     setOpenedDeposit(null);
-    setGuichetPrefill(deposit.code);
     setCommissariatStep('validation');
     setCommissariatTab('workflow');
   };
 
-  // Declarations states
-  const [lossDeclarations, setLossDeclarations] = useState<DeclarationPerte[]>(INITIAL_LOSS_DECLARATIONS);
-  const [foundDeclarations, setFoundDeclarations] = useState<DeclarationDecouverte[]>(INITIAL_FOUND_DECLARATIONS);
-  const [testimonials, setTestimonials] = useState<Testimonial[]>(INITIAL_TESTIMONIALS);
-
-  const handleAddTestimonial = (testimonial: Omit<Testimonial, 'id' | 'date'>) => {
-    const newTestimonial: Testimonial = {
-      ...testimonial,
-      id: `testi-${Date.now()}`,
-      date: new Date().toLocaleDateString('fr-FR')
-    };
-    setTestimonials(prev => [newTestimonial, ...prev]);
-  };
-
-  // Demandes states
-  const [demandes, setDemandes] = useState<Demande[]>([
-    {
-      id: 'demande-4',
-      foundDecId: 'decouverte-1',
-      docName: "Carte Nationale d'Identité (CNI)",
-      ownerName: 'Kouamé Konan Yao',
-      ownerLastName: 'KOUAMÉ',
-      ownerFirstName: 'Konan Yao',
-      ownerBirthDate: '02/03/1994',
-      ownerBirthPlace: 'Bouaké',
-      docNumber: 'CI0092482',
-      lostPlace: 'Plateau, près de la gare Sotra',
-      lostDate: '14/09/2026',
-      loserPhone: '+225 07 45 21 11 89',
-      status: 'accepted',
-      accessGranted: true,
-      isPaid: true,
-      isConfirmedByLoser: true,
-      date: '16/09/2026',
-      inventeurCode: 'DEP-540127',
-      perdantCode: 'RET-118902',
-      inventeurName: 'Amadou Diallo',
-      inventeurPhone: '+225 01 02 03 04 05',
-      inventeurIdNumber: 'C00214578991',
-      foundDescription:
-        "Trouvée à terre devant la gare Sotra du Plateau, vers 7 h, en descendant du gbaka. La carte était posée près du kiosque à café, sans portefeuille autour.",
-      lostDescription:
-        "Perdue le même matin en sortant du gbaka au Plateau. Ma poche arrière était ouverte, je m'en suis rendu compte au bureau vers 9 h.",
-      inventeurPaidAmount: 4500,
-      klataFeeAmount: 500,
-      plannedDepositDate: DEMO_PLAN.date,
-      plannedDepositDay: DEMO_PLAN.label,
-      plannedDepositDetail: DEMO_PLAN.detail,
-      plannedDepositTime: '10:00',
-      plannedDepositStation: STATION_OPTIONS[0].name,
-      depositDeadlineDate: DEMO_DEADLINE.date,
-      depositDeadlineDay: DEMO_DEADLINE.day,
-    },
-    {
-      id: 'demande-5',
-      foundDecId: 'decouverte-cmu',
-      docName: 'Carte CMU',
-      ownerName: 'Koffi Konan Jean-Pierre',
-      ownerLastName: 'KOFFI',
-      ownerFirstName: 'Konan Jean-Pierre',
-      ownerBirthDate: '11/11/1988',
-      ownerBirthPlace: 'Daloa',
-      docNumber: 'CMU-88421',
-      lostPlace: 'CHU de Cocody',
-      lostDate: '12/09/2026',
-      loserPhone: '+225 07 45 21 11 89',
-      status: 'accepted',
-      accessGranted: true,
-      isPaid: true,
-      isDeposited: true,
-      isConfirmedByLoser: true,
-      date: '13/09/2026',
-      inventeurCode: 'DEP-219845',
-      perdantCode: 'RET-774310',
-      depositCode: 'DEP-219845',
-      retrievalCode: 'RET-774310',
-      inventeurName: 'Jenniffer Jane',
-      inventeurPhone: '+225 07 88 99 10 11',
-      commissariatName: STATION_OPTIONS[1].name,
-      commissariatAddress: STATION_OPTIONS[1].address,
-      depositedAtDate: '16/09/2026',
-      depositedAtTime: '14:20',
-      inventeurPaidAmount: 4500,
-      klataFeeAmount: 500,
-    },
-    {
-      id: 'demande-1',
-      foundDecId: 'decouverte-1',
-      docName: 'Permis de Conduire',
-      ownerName: 'Koffi Konan Jean-Pierre',
-      docNumber: 'CI-07-98442',
-      lostPlace: 'Abidjan, Plateau (près de la BCEAO)',
-      lostDate: '08/07/2026',
-      loserPhone: '+225 07 45 21 11 89',
-      inventeurPhone: '+225 01 02 03 04 05',
-      inventeurName: 'Amadou Diallo',
-      status: 'accepted',
-      accessGranted: true,
-      isPaid: false,
-      date: '10/07/2026'
-    },
-    {
-      id: 'demande-2',
-      foundDecId: 'decouverte-awa',
-      docName: "Carte Nationale d'Identité (CNI)",
-      ownerName: 'Awa Coulibaly',
-      lostPlace: 'Marché d\'Adjamé, Abidjan',
-      lostDate: '09/07/2026',
-      loserPhone: '+225 05 89 24 42 22',
-      inventeurPhone: '+225 01 02 03 04 05',
-      inventeurName: 'Amadou Diallo',
-      ownerBirthDate: '15/09/1997',
-      ownerBirthPlace: 'Abidjan',
-      lostDescription:
-        "Mon sac a été ouvert dans le gbaka entre Adjamé et Abobo. J'ai perdu ma CNI et mon carnet de santé.",
-      status: 'pending',
-      accessGranted: false,
-      date: '11/07/2026'
-    },
-    {
-      id: 'demande-3',
-      foundDecId: 'decouverte-yao',
-      docName: "Passeport Biométrique",
-      ownerName: 'Yao Kouassi Stéphane',
-      lostPlace: 'Abidjan, Cocody (Riviera 3)',
-      lostDate: '05/07/2026',
-      loserPhone: '+225 07 12 34 56 78',
-      inventeurPhone: '+225 01 02 03 04 05',
-      inventeurName: 'Amadou Diallo',
-      status: 'accepted',
-      isPaid: true,
-      isReleased: true,
-      date: '06/07/2026',
-      releasedAt: '07/07/2026 à 14:22',
-      releasedAtDate: '07/07/2026',
-      releasedAtTime: '14:22',
-      validatedByAgentName: 'Agent Kouakou Tyson',
-      agentSignatureText: 'Agent Kouakou Tyson libère affirmativement',
-      inventeurCode: 'DEP-884129',
-      perdantCode: 'RET-309481',
-      inventeurPaidAmount: 9000,
-      klataFeeAmount: 1000
-    }
-  ]);
-
-  const handleUpdateDemande = (updated: Partial<Demande>) => {
-    setDemandes(prev => prev.map(d => d.id === 'demande-1' ? { ...d, ...updated } : d));
-    
-    // Synchronize global demo values
-    if (updated.depositCode) {
-      setDemoCode(updated.depositCode);
-    }
-    if (updated.docName) {
-      setDemoDocName(updated.docName);
-    }
-    if (updated.ownerName) {
-      setDemoOwnerName(updated.ownerName);
-    }
-    if (updated.isReleased) {
-      setCommissariatStep('cloture');
-      setDemoDate(new Date().toLocaleString('fr-FR'));
+  const connecterAgent = async (profil: ApiAgent) => {
+    enregistrerEspace('agent');
+    setCurrentUser(null);
+    viderEspace();
+    setAgent(profil);
+    setCommissariatTab('dashboard');
+    try {
+      await chargerPoste();
+    } catch (error) {
+      setAppNotice({ tone: 'error', text: errorText(error) });
     }
   };
 
-  // Nettoyage de l'ancre des pages légales
-  React.useEffect(() => {
-    if (activeSection === 'legal') return;
-    if (legalTabFromHash(window.location.hash)) setLegalHash(null);
-  }, [activeSection]);
+  const deconnecterAgent = async () => {
+    await compte.deconnexion().catch(() => undefined);
+    enregistrerEspace(null);
+    setAgent(null);
+    setDeposits([]);
+    setUrgentAlerts([]);
+  };
 
-  /** Demandes d'accès que j'ai à traiter sur les pièces que j'ai trouvées */
-  const pendingDemandesCount = myFinderDossiers(demandes, currentUser).filter(d => d.status === 'pending').length;
+  // ---------------------------------------------------------------- session
 
-  /** Argent en jeu : ce qui m'attend comme inventeur, ce que je dois comme propriétaire */
-  const pendingEscrowAmount = (() => {
-    if (!currentUser) return 0;
-    const toReceive = myFinderDossiers(demandes, currentUser)
-      .filter(d => d.isPaid && !d.isReleased)
-      .reduce((sum, d) => {
-        const config = DOCUMENT_CONFIGS.find(
-          c => d.docName.toLowerCase().includes(c.id) || c.name.toLowerCase().includes(d.docName.toLowerCase())
-        );
-        const pricing = getDocumentPricing(config?.id || d.docName);
-        return sum + (d.inventeurPaidAmount || pricing.inventorShare);
-      }, 0);
-    return toReceive;
-  })();
-
-  // Search filter
-  const [searchFilter, setSearchFilter] = useState('');
+  // Au chargement : reprise de la session enregistrée (citoyen ou agent)
+  useEffect(() => {
+    quandSessionExpiree(() => {
+      enregistrerEspace(null);
+      setCurrentUser(null);
+      setAgent(null);
+      viderEspace();
+      setAppNotice({ tone: 'info', text: 'Votre session a expiré. Reconnectez-vous.' });
+    });
+    if (!estConnecte()) return;
+    if (lireEspace() === 'agent') {
+      commissariat
+        .moi()
+        .then(async profil => {
+          setAgent(profil);
+          await chargerPoste();
+        })
+        .catch(() => {
+          enregistrerJetons(null);
+          enregistrerEspace(null);
+        });
+      return;
+    }
+    compte
+      .profil()
+      .then(async profil => {
+        const user = versUtilisateur(profil);
+        setCurrentUser(user);
+        await chargerEspace(user);
+      })
+      .catch(() => {
+        enregistrerJetons(null);
+        enregistrerEspace(null);
+      });
+  }, [chargerEspace, chargerPoste]);
 
   const handleTriggerAuth = (mode: 'login' | 'register' = 'login') => {
     setOtpDefaultMode(mode);
@@ -323,92 +324,88 @@ export default function App() {
   };
 
   /**
-   * Construit la demande d'accès envoyée à la personne qui détient la pièce.
-   * Elle reprend ce que le propriétaire a déjà déclaré sous son numéro, s'il l'a fait.
+   * « C'est ma pièce » : avec la perte indiquée, sinon avec une de mes pertes du même type.
+   * Sans perte, la personne la déclare d'abord : la recherche qui suit lui propose la pièce.
    */
-  const buildAccessRequest = (foundDec: DeclarationDecouverte, user: User): Demande => {
-    const docConfig = DOCUMENT_CONFIGS.find(d => d.id === foundDec.documentTypeId);
-    const declaration = lossDeclarations.find(
-      l => samePhone(l.ownerPhone, user.phone) && l.documentTypeId === foundDec.documentTypeId
-    );
+  const claim = async (request: PendingClaim, pertes: ApiPerte[], user: User) => {
+    const perte =
+      request.lossId ??
+      pertes.find(p => p.statut === 'en_recherche' && p.type_document_detail.slug === request.docType)?.id;
 
-    return {
-      id: `demande-${Date.now()}`,
-      foundDecId: foundDec.id,
-      docName: docConfig?.name || foundDec.documentTypeId,
-      ownerName: declaration?.ownerName || foundDec.ownerName,
-      ownerBirthDate: declaration?.ownerBirthDate,
-      ownerBirthPlace: declaration?.ownerBirthPlace,
-      docNumber: foundDec.documentNumber,
-      lostPlace: declaration?.lostPlace || foundDec.foundPlace,
-      lostDate: declaration?.lostDate || foundDec.foundDate,
-      lostDescription: declaration?.description,
-      foundDescription: foundDec.description,
-      loserPhone: user.phone,
-      inventeurPhone: foundDec.finderPhone,
-      status: 'pending',
-      accessGranted: false,
-      date: new Date().toLocaleDateString('fr-FR'),
-      isPaid: false,
-      perdantCode: `RET-${Math.floor(100000 + Math.random() * 900000)}`,
-      inventeurCode: `DEP-${Math.floor(100000 + Math.random() * 900000)}`,
-    };
+    if (perte === undefined) {
+      setDeclareDocType(request.docType);
+      setAppNotice({
+        tone: 'info',
+        text: 'Décrivez d’abord votre perte : la personne qui a trouvé la pièce pourra vérifier qu’elle est à vous.',
+      });
+      goTo('declare-lost');
+      return;
+    }
+
+    try {
+      await dossiers.reclamer(request.foundDecId, String(perte));
+      await chargerEspace(user);
+      setAppNotice({ tone: 'success', text: 'Demande envoyée. Vous serez prévenu dès que la personne répond.' });
+    } catch (error) {
+      setAppNotice({ tone: 'error', text: errorText(error) });
+    }
+    goTo('space-matches');
   };
 
-  /** Depuis la recherche : « c'est ma pièce ». Sans compte, on demande d'abord l'inscription. */
-  const handleDirectClaim = (foundDecId: string) => {
-    const foundDec = foundDeclarations.find(fd => fd.id === foundDecId);
-    if (!foundDec) return;
-
+  const handleDirectClaim = (foundDecId: string, docType?: string) => {
     if (!currentUser) {
-      setPendingDirectClaimId(foundDecId);
+      setPendingClaim({ foundDecId, docType });
       handleTriggerAuth('register');
       return;
     }
-
-    const already = demandes.find(d => d.foundDecId === foundDecId && samePhone(d.loserPhone, currentUser.phone));
-    if (already) {
-      setActiveSection('space-matches');
-      window.scrollTo({ top: 0 });
-      return;
-    }
-
-    setDemandes(prev => [buildAccessRequest(foundDec, currentUser), ...prev]);
-    setActiveSection('space-matches');
-    window.scrollTo({ top: 0 });
+    void claim({ foundDecId, docType }, lossesAsApi(), currentUser);
   };
 
-  const handleLoginSuccess = (user: User) => {
-    setCurrentUser(user);
-
-    // Le compte rejoint la liste des numéros déjà ouverts
-    setAccounts(prev => (prev.some(a => samePhone(a.phone, user.phone)) ? prev : [...prev, user]));
-
-    // Fusion : les déclarations laissées sous ce numéro rejoignent le compte
-    const orphelines = lossDeclarations.filter(d => samePhone(d.ownerPhone, user.phone) && d.userId !== user.id);
-    if (orphelines.length > 0) {
-      setLossDeclarations(prev =>
-        prev.map(d => (samePhone(d.ownerPhone, user.phone) ? { ...d, userId: user.id } : d))
-      );
-      setMergeNotice(
-        orphelines.length > 1
-          ? `Nous avons retrouvé vos ${orphelines.length} déclarations.`
-          : 'Nous avons retrouvé votre déclaration.'
-      );
+  /** Depuis la déclaration de perte, la pièce trouvée et la perte qu'on vient d'enregistrer. */
+  const handleClaimAfterDeclaration = (foundDecId: string, lossId: string) => {
+    if (!currentUser) {
+      setPendingClaim({ foundDecId, lossId });
+      handleTriggerAuth('register');
+      return;
     }
-    setFoundDeclarations(prev =>
-      prev.map(d => (samePhone(d.finderPhone, user.phone) ? { ...d, userId: user.id } : d))
+    void claim({ foundDecId, lossId }, [], currentUser);
+  };
+
+  /** Pertes déjà chargées, au format attendu par `claim` (statut et type suffisent). */
+  const lossesAsApi = (): ApiPerte[] =>
+    lossDeclarations.map(
+      l =>
+        ({
+          id: Number(l.id),
+          statut: l.status === 'En recherche' ? 'en_recherche' : 'cloture',
+          type_document_detail: { slug: l.documentTypeId },
+        }) as ApiPerte
     );
 
-    // La personne venait de cliquer « c'est ma pièce » : on crée la demande d'accès
-    if (pendingDirectClaimId) {
-      const foundDec = foundDeclarations.find(fd => fd.id === pendingDirectClaimId);
-      setPendingDirectClaimId(null);
-      if (foundDec && !demandes.some(d => d.foundDecId === foundDec.id && samePhone(d.loserPhone, user.phone))) {
-        setDemandes(prev => [buildAccessRequest(foundDec, user), ...prev]);
-        setActiveSection('space-matches');
-        return;
-      }
+  const handleLoginSuccess = async (user: User, rattachees: number) => {
+    enregistrerEspace('citoyen');
+    setAgent(null);
+    setCurrentUser(user);
+
+    let pertes: ApiPerte[] = [];
+    try {
+      pertes = await chargerEspace(user);
+    } catch (error) {
+      setAppNotice({ tone: 'error', text: errorText(error) });
+    }
+
+    if (rattachees > 0) {
+      setMergeNotice(
+        rattachees > 1 ? `Nous avons retrouvé vos ${rattachees} déclarations.` : 'Nous avons retrouvé votre déclaration.'
+      );
+    }
+
+    // La personne venait de cliquer « c'est ma pièce » : on envoie la demande d'accès
+    if (pendingClaim) {
+      const request = pendingClaim;
+      setPendingClaim(null);
+      await claim(request, pertes, user);
+      return;
     }
 
     // Après connexion depuis une page de déclaration, on y reste
@@ -417,34 +414,52 @@ export default function App() {
     setActiveSection('space');
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await compte.deconnexion().catch(() => undefined);
+    enregistrerEspace(null);
     setCurrentUser(null);
+    viderEspace();
     setActiveSection('home');
   };
 
-  const handleAddLossDeclaration = (newDec: Omit<DeclarationPerte, 'id' | 'userId' | 'createdAt' | 'status'>) => {
-    const declaration: DeclarationPerte = {
-      ...newDec,
-      id: `perte-${Date.now()}`,
-      userId: currentUser?.id || '',
-      status: 'En recherche',
-      createdAt: new Date().toISOString()
-    };
-    setLossDeclarations(prev => [declaration, ...prev]);
-  };
+  // Décharge : le propriétaire a scanné le QR du guichet avec son téléphone
+  useEffect(() => {
+    if (!dechargeToken) return;
+    if (!currentUser) {
+      if (!agent && !isOtpOpen) {
+        setAppNotice({ tone: 'info', text: 'Connectez-vous pour signer la décharge et récupérer votre pièce.' });
+        handleTriggerAuth('login');
+      }
+      return;
+    }
+    const jeton = dechargeToken;
+    setDechargeToken(null);
+    dossiers
+      .signerDecharge(jeton)
+      .then(reponse => {
+        setAppNotice({ tone: 'success', text: reponse.message });
+        void chargerEspace(currentUser);
+      })
+      .catch(error => setAppNotice({ tone: 'error', text: errorText(error) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dechargeToken, currentUser]);
 
-  const handleAddFoundDeclaration = (newDec: Omit<DeclarationDecouverte, 'id' | 'userId' | 'createdAt' | 'status' | 'isFeePaid'>) => {
-    const declaration: DeclarationDecouverte = {
-      ...newDec,
-      id: `trouve-${Date.now()}-${Math.floor(Math.random() * 100000)}`,
-      userId: currentUser?.id || '',
-      finderPhone: newDec.finderPhone || currentUser?.phone,
-      status: 'En attente',
-      isFeePaid: true,
-      createdAt: new Date().toISOString()
-    };
-    setFoundDeclarations(prev => [declaration, ...prev]);
-  };
+  // Nettoyage de l'ancre des pages légales
+  React.useEffect(() => {
+    if (activeSection === 'legal') return;
+    if (legalTabFromHash(window.location.hash)) setLegalHash(null);
+  }, [activeSection]);
+
+  // En quittant la déclaration, le type présélectionné est oublié
+  useEffect(() => {
+    if (activeSection !== 'declare-lost') setDeclareDocType(undefined);
+  }, [activeSection]);
+
+  /** Demandes d'accès que j'ai à traiter sur les pièces que j'ai trouvées */
+  const pendingDemandesCount = myFinderDossiers(demandes, currentUser).filter(d => d.status === 'pending').length;
+
+  /** Récompenses en attente de la remise des pièces au commissariat */
+  const pendingEscrowAmount = wallet?.upcoming ?? 0;
 
   const isStandalonePage = [
     'commissariat',
@@ -457,6 +472,10 @@ export default function App() {
     'space-payments',
     'space-pay',
   ].includes(activeSection);
+
+  const agentInfo = agent
+    ? { name: agent.nom, matricule: agent.matricule, grade: agent.grade_libelle, station: agent.commissariat.libelle }
+    : null;
 
   return (
     <div className="min-h-screen bg-slate-50 font-sans text-slate-800 flex flex-col selection:bg-indigo-100 selection:text-indigo-900" id="app-root-container">
@@ -474,6 +493,31 @@ export default function App() {
         />
       )}
 
+      {appNotice && (
+        <div
+          className={`sticky top-0 z-40 px-4 py-3 text-sm ${
+            appNotice.tone === 'error'
+              ? 'bg-rose-50 text-rose-900 border-b border-rose-200'
+              : appNotice.tone === 'success'
+                ? 'bg-emerald-50 text-emerald-900 border-b border-emerald-200'
+                : 'bg-indigo-50 text-indigo-900 border-b border-indigo-200'
+          }`}
+          role={appNotice.tone === 'error' ? 'alert' : 'status'}
+        >
+          <div className="max-w-3xl mx-auto flex items-start gap-3">
+            {appNotice.tone === 'success' ? (
+              <CheckCircle className="w-5 h-5 shrink-0" aria-hidden="true" />
+            ) : (
+              <Info className="w-5 h-5 shrink-0" aria-hidden="true" />
+            )}
+            <p className="flex-1">{appNotice.text}</p>
+            <button type="button" onClick={() => setAppNotice(null)} className="p-1 -m-1 cursor-pointer" aria-label="Fermer">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Main Content Layout with soft fades */}
       <main className="flex-grow">
         {activeSection === 'home' && (
@@ -481,8 +525,6 @@ export default function App() {
             <HomePage
               onTriggerAuth={handleTriggerAuth}
               setActiveSection={setActiveSection}
-              lossDeclarations={lossDeclarations}
-              foundDeclarations={foundDeclarations}
               testimonials={testimonials}
               onDirectClaim={handleDirectClaim}
               isLoggedIn={!!currentUser}
@@ -536,8 +578,6 @@ export default function App() {
             <TrackingView
               onTriggerAuth={handleTriggerAuth}
               setActiveSection={setActiveSection}
-              lossDeclarations={lossDeclarations}
-              foundDeclarations={foundDeclarations}
               currentUser={currentUser}
               onDirectClaim={handleDirectClaim}
             />
@@ -547,7 +587,9 @@ export default function App() {
         {(activeSection === 'declare-lost' || activeSection === 'declare-found') && (
           <div className="animate-fade-in" id="view-declare">
             <DeclarationForm
+              key={`${activeSection}-${declareDocType ?? ''}`}
               mode={activeSection === 'declare-found' ? 'INVENTEUR' : 'PERDANT'}
+              initialDocType={declareDocType}
               backLabel={currentUser ? 'Retour à mon espace' : "Retour à l'accueil"}
               onBack={() => {
                 setActiveSection(currentUser ? 'space' : 'home');
@@ -555,9 +597,8 @@ export default function App() {
               }}
               currentUser={currentUser}
               onTriggerAuth={handleTriggerAuth}
-              onAddLossDeclaration={handleAddLossDeclaration}
-              onAddFoundDeclaration={handleAddFoundDeclaration}
-              foundDeclarations={foundDeclarations}
+              onDeclared={() => void rafraichir()}
+              onClaim={handleClaimAfterDeclaration}
             />
           </div>
         )}
@@ -598,7 +639,9 @@ export default function App() {
                 window.scrollTo({ top: 0 });
               }}
               setActiveSection={setActiveSection}
-              onAddTestimonial={handleAddTestimonial}
+              stations={stations}
+              wallet={wallet}
+              onRefresh={rafraichir}
               notice={mergeNotice}
               onDismissNotice={() => setMergeNotice('')}
             />
@@ -607,14 +650,11 @@ export default function App() {
 
         {activeSection === 'commissariat' && (
           <div className="animate-fade-in text-left" id="view-commissariat">
-            {!commissariatAgent ? (
+            {!agentInfo ? (
               <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-10">
                 <CommissariatLogin
-                  onLoginSuccess={(agent) => setCommissariatAgent(agent)}
-                  onBackToHome={() => {
-                    setActiveSection('home');
-                    window.scrollTo({ top: 0 });
-                  }}
+                  onLoginSuccess={profil => void connecterAgent(profil)}
+                  onBackToHome={() => goTo('home')}
                 />
               </div>
             ) : (
@@ -623,10 +663,11 @@ export default function App() {
                 onTabChange={(tab) => {
                   setCommissariatTab(tab);
                   if (tab === 'workflow') setCommissariatStep('validation');
+                  if (tab === 'dashboard' || tab === 'register') void chargerPoste().catch(() => undefined);
                 }}
-                agent={commissariatAgent}
-                onLogout={() => setCommissariatAgent(null)}
-                panels={<StationsRail />}
+                agent={agentInfo}
+                onLogout={() => void deconnecterAgent()}
+                panels={<StationsRail stations={stationCards} />}
               >
                 {commissariatTab === 'dashboard' && (
                   <AgentDashboard
@@ -637,8 +678,8 @@ export default function App() {
                     onHandOver={handOverDeposit}
                     onGoToRegister={() => setCommissariatTab('register')}
                     onGoToDepot={() => setCommissariatTab('depot')}
-                    setAlerts={setUrgentAlerts}
-                    mobilePanels={<StationsRail tone="light" />}
+                    alertActions={alertActions}
+                    mobilePanels={<StationsRail tone="light" stations={stationCards} />}
                   />
                 )}
 
@@ -655,47 +696,12 @@ export default function App() {
 
                 {commissariatTab === 'depot' && (
                   <DepotForm
-                    demandes={demandes}
-                    station={commissariatAgent.station}
                     onGoToRegister={() => setCommissariatTab('register')}
-                    onDepositSuccess={(deposit, demandeId) => {
-                      const record: DepositRecord = {
-                        ...deposit,
-                        id: `dep-${Date.now()}`,
-                        depositedAt: new Date().toISOString(),
-                        agent: commissariatAgent.name,
-                        status: 'en_garde',
-                      };
-                      setDeposits((prev) => [record, ...prev]);
+                    onDepositSuccess={(depot) => {
+                      const record = versDepot(depot);
+                      setDeposits((prev) => [record, ...prev.filter(d => d.id !== record.id)]);
                       setLastDepositId(record.id);
                       setRegisterQuery('');
-
-                      // Le dossier ouvert par son code passe à l'étape « déposée »
-                      setDemandes((prev) =>
-                        prev.map((d) =>
-                          d.id === demandeId
-                            ? {
-                                ...d,
-                                isDeposited: true,
-                                commissariatName: commissariatAgent.station,
-                                commissariatAddress: "Boulevard Latrille, face au supermarché Sococé, Abidjan",
-                                depositCode: d.inventeurCode || deposit.code,
-                                retrievalCode: deposit.code,
-                                perdantCode: deposit.code,
-                                depositedAtDate: new Date().toLocaleDateString('fr-FR'),
-                                depositedAtTime: new Date()
-                                  .toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
-                                  .replace('h', ':'),
-                                depositedAtDay: "Aujourd'hui",
-                                depositDeadlineDate: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toLocaleDateString('fr-FR'),
-                                depositDeadlineDay: 'Sous 48h',
-                              }
-                            : d
-                        )
-                      );
-                      setDemoCode(deposit.code);
-                      setDemoDocName(deposit.docType);
-                      setDemoOwnerName(deposit.ownerName);
                     }}
                   />
                 )}
@@ -703,27 +709,16 @@ export default function App() {
                 {commissariatTab === 'workflow' && (
                   commissariatStep === 'validation' ? (
                     <AgentValidationPanel
-                      prefillCode={guichetPrefill}
-                      demandes={demandes}
-                      setDemandes={setDemandes}
                       onRestituted={(data) => {
-                        setDeposits((prev) =>
-                          prev.map((d) =>
-                            d.code.toUpperCase() === data.code
-                              ? { ...d, status: 'restituee', retrievedAt: new Date().toISOString() }
-                              : d
-                          )
-                        );
-                        setGuichetPrefill('');
-                        setDemoDocName(data.docName);
-                        setDemoDate(data.dateRestitution);
+                        setRestitution({ docName: data.docName, date: data.dateRestitution });
                         setCommissariatStep('cloture');
+                        void chargerPoste().catch(() => undefined);
                       }}
                     />
                   ) : (
                     <RestitutionConfirmation
-                      docName={demoDocName}
-                      dateRestitution={demoDate || new Date().toLocaleString('fr-FR')}
+                      docName={restitution?.docName ?? ''}
+                      dateRestitution={restitution?.date || new Date().toLocaleString('fr-FR')}
                       onClose={() => {
                         setCommissariatStep('validation');
                         setCommissariatTab('register');
@@ -813,8 +808,7 @@ export default function App() {
       <OTPAuthModal
         isOpen={isOtpOpen}
         onClose={() => setIsOtpOpen(false)}
-        onLoginSuccess={handleLoginSuccess}
-        accounts={accounts}
+        onLoginSuccess={(user, rattachees) => void handleLoginSuccess(user, rattachees)}
         defaultMode={otpDefaultMode}
       />
 

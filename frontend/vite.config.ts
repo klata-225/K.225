@@ -1,9 +1,12 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import {defineConfig} from 'vite';
+import {defineConfig, loadEnv} from 'vite';
 
-export default defineConfig(() => {
+export default defineConfig(({mode}) => {
+  const env = loadEnv(mode, '.', '');
+  // Backend Django en local (python manage.py runserver)
+  const backend = env.VITE_BACKEND_URL || 'http://127.0.0.1:8000';
   return {
     plugins: [react(), tailwindcss()],
     resolve: {
@@ -17,6 +20,12 @@ export default defineConfig(() => {
       hmr: process.env.DISABLE_HMR !== 'true',
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      // L'API et les fichiers envoyés passent par le serveur de développement :
+      // même origine, donc pas de CORS à configurer en local.
+      proxy: {
+        '/api': {target: backend, changeOrigin: true},
+        '/media': {target: backend, changeOrigin: true},
+      },
     },
   };
 });

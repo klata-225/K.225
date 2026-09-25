@@ -1,7 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, ArrowRight, X, Check, Sparkles, AlertCircle, Smartphone, ShieldCheck, Gift } from 'lucide-react';
+import { ArrowLeft, ArrowRight, X, Check, Sparkles, AlertCircle, Smartphone, ShieldCheck } from 'lucide-react';
 import { User } from '../types';
+import { compte } from '../api/klata';
+import { ApiError } from '../api/client';
+import { telephoneApi, telephoneValide, versUtilisateur } from '../api/conversion';
 import { POPULAR_CITIES } from '../data';
 import Button from './ui/Button';
 import { LogoMark } from './ui/Logo';
@@ -10,9 +13,8 @@ import { Field, inputClass, PhotoSlot } from './declaration/formKit';
 interface OTPAuthModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onLoginSuccess: (user: User) => void;
-  /** Comptes déjà ouverts : un numéro ne peut pas en avoir deux */
-  accounts: User[];
+  /** declarationsRattachees : déclarations faites sans compte sous ce numéro, rattachées à la connexion */
+  onLoginSuccess: (user: User, declarationsRattachees: number) => void;
   /** Ouverture directe sur la connexion ou sur l'inscription */
   defaultMode?: Mode;
 }
@@ -34,14 +36,13 @@ const PITCH = {
   ],
 };
 
-/** Deux numéros désignent la même ligne, quelle que soit leur écriture. */
-const samePhone = (a: string, b: string) => {
-  const digits = (value: string) => value.replace(/\D/g, '').slice(-8);
-  const left = digits(a);
-  return left.length >= 8 && left === digits(b);
-};
+/** Durée de validité d'un code (OTP_VALIDITE_MINUTES côté backend) */
+const VALIDITE_CODE = 300;
 
-export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, accounts, defaultMode = 'login' }: OTPAuthModalProps) {
+const messageErreur = (erreur: unknown) =>
+  erreur instanceof ApiError ? erreur.champ('telephone') ?? erreur.champ('otp_code') ?? erreur.message : 'Une erreur est survenue.';
+
+export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultMode = 'login' }: OTPAuthModalProps) {
   const [mode, setMode] = useState<Mode>(defaultMode);
   const [step, setStep] = useState(0); // étapes d'inscription
   const [onOtp, setOnOtp] = useState(false);
@@ -55,7 +56,7 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, accounts
   const [versoPhoto, setVersoPhoto] = useState<string | null>(null);
 
   const [otpCode, setOtpCode] = useState(['', '', '', '', '', '']);
-  const [timer, setTimer] = useState(300);
+  const [timer, setTimer] = useState(VALIDITE_CODE);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [notice, setNotice] = useState('');
@@ -93,7 +94,7 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, accounts
     setRectoPhoto(null);
     setVersoPhoto(null);
     setOtpCode(['', '', '', '', '', '']);
-    setTimer(300);
+    setTimer(VALIDITE_CODE);
     setIsSubmitting(false);
     setErrors({});
     setNotice('');
@@ -119,7 +120,7 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, accounts
   const validate = (): Errors => {
     const e: Errors = {};
     if (mode === 'login') {
-      if (phoneNumber.replace(/\D/g, '').length < 8) e.phone = 'Numéro incomplet.';
+      if (!telephoneValide(phoneNumber)) e.phone = 'Numéro ivoirien à 10 chiffres, par exemple 07 01 02 03 04.';
       return e;
     }
     if (step === 0) {
@@ -127,9 +128,7 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, accounts
       if (!lastName.trim()) e.lastName = 'Indiquez votre nom.';
     }
     if (step === 1) {
-      if (phoneNumber.replace(/\D/g, '').length < 8) e.phone = 'Numéro incomplet.';
-      else if (accounts.some(a => samePhone(a.phone, phoneNumber)))
-        e.phone = 'Ce numéro a déjà un compte KLATA. Connectez-vous.';
+      if (!telephoneValide(phoneNumber)) e.phone = 'Numéro ivoirien à 10 chiffres, par exemple 07 01 02 03 04.';
       if (!address.trim()) e.address = 'Indiquez votre quartier ou adresse.';
     }
     if (step === 2) {
@@ -139,16 +138,22 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, accounts
     return e;
   };
 
-  const sendOtp = () => {
+  const sendOtp = async () => {
     setIsSubmitting(true);
-    setTimeout(() => {
-      setIsSubmitting(false);
+    try {
+      const reponse = await compte.envoyerCode(telephoneApi(phoneNumber));
       setOnOtp(true);
-      setTimer(300);
-      setNotice('SMS envoyé. Code de démonstration : 123456');
+      setTimer(VALIDITE_CODE);
+      setOtpCode(['', '', '', '', '', '']);
+      // En développement, le backend renvoie le code (EXPOSE_OTP) : pas de SMS en local
+      setNotice(reponse.otp ? `Développement : votre code est ${reponse.otp}` : 'Code envoyé par SMS.');
       focusHeading();
       setTimeout(() => document.getElementById('otp-0')?.focus(), 300);
-    }, 800);
+    } catch (erreur) {
+      setErrors({ phone: messageErreur(erreur) });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleNext = (e: React.FormEvent) => {
@@ -178,7 +183,7 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, accounts
     if (value && index < 5) document.getElementById(`otp-${index + 1}`)?.focus();
   };
 
-  const verifyOtp = (e: React.FormEvent) => {
+  const verifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     const code = otpCode.join('');
     if (code.length < 6) {
@@ -187,37 +192,27 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, accounts
     }
 
     setIsSubmitting(true);
-    setTimeout(() => {
-      setIsSubmitting(false);
-      if (code === '123456' || code === '000000' || code.startsWith('123')) {
-        // À la connexion, on retrouve le compte attaché à ce numéro
-        const existant = accounts.find(a => samePhone(a.phone, phoneNumber));
-        if (mode === 'login' && existant) {
-          onLoginSuccess(existant);
-          onClose();
-          return;
-        }
-
-        const fullName =
-          mode === 'register' ? `${firstName.trim()} ${lastName.trim()}` : existant?.fullName || 'Nouveau membre';
-        onLoginSuccess({
-          id: `user-${Date.now()}`,
-          phone: phoneNumber,
-          fullName,
-          city,
-          isVerified: true,
-          avatarUrl: `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(fullName)}`,
+    try {
+      const connexion = await compte.verifierCode(telephoneApi(phoneNumber), code);
+      let profil = await compte.profil();
+      // Inscription : on complète le profil, sans écraser un compte déjà renseigné
+      if (mode === 'register' && !profil.first_name) {
+        profil = await compte.completerProfil({
+          prenom: firstName.trim(),
+          nom: lastName.trim(),
+          ville: city,
+          adresse: address.trim(),
+          recto: rectoPhoto ?? undefined,
+          verso: versoPhoto ?? undefined,
         });
-        onClose();
-      } else {
-        setErrors({ otp: 'Code incorrect. Essayez 123456.' });
       }
-    }, 1000);
-  };
-
-  const loginAsDemo = (user: User) => {
-    onLoginSuccess(user);
-    onClose();
+      onLoginSuccess(versUtilisateur(profil), connexion.declarations_rattachees);
+      onClose();
+    } catch (erreur) {
+      setErrors({ otp: messageErreur(erreur) });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const formatTime = (seconds: number) => `${Math.floor(seconds / 60)}:${(seconds % 60).toString().padStart(2, '0')}`;
@@ -353,10 +348,7 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, accounts
                     ) : (
                       <button
                         type="button"
-                        onClick={() => {
-                          setTimer(300);
-                          setNotice('Nouveau code envoyé. Saisissez 123456.');
-                        }}
+                        onClick={() => void sendOtp()}
                         className="font-semibold text-indigo-600 hover:text-indigo-800 cursor-pointer"
                       >
                         Renvoyer le code
@@ -487,18 +479,6 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, accounts
                           />
                         </div>
                         <p className="text-xs text-slate-500">Photo nette, à plat. Vos numéros ne sont jamais affichés publiquement.</p>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRectoPhoto('https://images.unsplash.com/photo-1554774853-aae0a22c8aa4?w=400&auto=format&fit=crop&q=60');
-                            setVersoPhoto('https://images.unsplash.com/photo-1517486808906-6ca8b3f04846?w=400&auto=format&fit=crop&q=60');
-                            setErrors({});
-                            setNotice('Photos de démonstration ajoutées.');
-                          }}
-                          className="min-h-11 text-sm font-medium text-indigo-600 hover:text-indigo-800 cursor-pointer"
-                        >
-                          Utiliser des photos de démonstration
-                        </button>
                       </>
                     )}
                   </div>
@@ -507,57 +487,6 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, accounts
             </motion.div>
           </AnimatePresence>
 
-          {/* Raccourcis de démonstration */}
-          {!onOtp && mode === 'login' && (
-            <div className="mt-6 pt-5 border-t border-slate-200">
-              <p className="text-xs font-semibold text-slate-500">Démonstration : entrer sans code</p>
-              <div className="mt-2 space-y-2">
-                <button
-                  type="button"
-                  id="demo-inventeur-login-btn"
-                  onClick={() =>
-                    loginAsDemo({
-                      id: 'user-inventeur-demo',
-                      phone: '+225 01 02 03 04 05',
-                      fullName: 'Amadou Diallo',
-                      city: 'Abidjan',
-                      isVerified: true,
-                      avatarUrl: 'https://api.dicebear.com/7.x/bottts/svg?seed=AmadouDiallo',
-                    })
-                  }
-                  className="w-full flex items-center justify-between gap-3 p-3 min-h-14 rounded-xl border border-slate-200 text-left hover:border-emerald-300 hover:bg-emerald-50/40 transition-colors cursor-pointer"
-                >
-                  <span>
-                    <span className="block text-sm font-semibold text-slate-900">Amadou Diallo</span>
-                    <span className="block text-xs text-slate-500">A trouvé une pièce</span>
-                  </span>
-                  <ArrowRight className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
-                </button>
-
-                <button
-                  type="button"
-                  id="demo-perdant-login-btn"
-                  onClick={() =>
-                    loginAsDemo({
-                      id: 'user-perdant-demo',
-                      phone: '+225 07 45 21 11 89',
-                      fullName: 'Koffi Konan Jean-Pierre',
-                      city: 'Abidjan',
-                      isVerified: true,
-                      avatarUrl: 'https://api.dicebear.com/7.x/bottts/svg?seed=KoffiKonan',
-                    })
-                  }
-                  className="w-full flex items-center justify-between gap-3 p-3 min-h-14 rounded-xl border border-slate-200 text-left hover:border-accent-300 hover:bg-accent-50/40 transition-colors cursor-pointer"
-                >
-                  <span>
-                    <span className="block text-sm font-semibold text-slate-900">Koffi Konan Jean-Pierre</span>
-                    <span className="block text-xs text-slate-500">A perdu des pièces</span>
-                  </span>
-                  <ArrowRight className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-          )}
         </div>
 
         {/* Actions */}

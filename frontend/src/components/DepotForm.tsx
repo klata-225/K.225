@@ -18,50 +18,26 @@ import {
 } from 'lucide-react';
 import Button from './ui/Button';
 import { Field, inputClass } from './declaration/formKit';
-import { Demande } from '../types';
-import SignatureQr from './commissariat/SignatureQr';
-
-export interface NewDeposit {
-  code: string;
-  docType: string;
-  docNumber: string;
-  ownerName: string;
-  foundPlace: string;
-  foundDate: string;
-  condition: string;
-  depositorName: string;
-  depositorPhone: string;
-}
+import { commissariat } from '../api/klata';
+import { ApiDepot, ApiDossierGuichet } from '../api/types';
+import { dateFr, ETAT_VERS_API, heureFr } from '../api/conversion';
 
 interface DepotFormProps {
-  /** Dossiers KLATA : c'est là que le code du citoyen est retrouvé */
-  demandes: Demande[];
-  /** Enregistre le dépôt au registre du poste */
-  onDepositSuccess?: (deposit: NewDeposit, demandeId: string) => void;
+  /** Le dépôt vient d'être inscrit au registre du poste */
+  onDepositSuccess?: (depot: ApiDepot) => void;
   /** Ouvre le registre sur la pièce qui vient d'être enregistrée */
   onGoToRegister?: () => void;
-  /** Poste de l'agent connecté */
-  station?: string;
 }
 
 const CONDITIONS = ['Bon état', 'Légèrement abîmée', 'Très abîmée'];
 
-/** Le dossier est prêt pour un dépôt : accepté, payé, pas encore déposé. */
-const isDepositable = (d: Demande) =>
-  d.status === 'accepted' && d.isPaid && !d.isDeposited && !d.isReleased && !d.isCancelled;
-
-/** Code du dossier, tel que l'inventeur le présente au guichet. */
-const dossierCode = (d: Demande) => (d.inventeurCode || d.depositCode || '').toUpperCase();
-
-const normalize = (value: string) => value.toUpperCase().replace(/\s|-/g, '');
-
-/** Convertit une date jj/mm/aaaa en aaaa-mm-jj pour le registre. */
-const toIsoDate = (value?: string) => {
-  if (!value) return new Date().toISOString().split('T')[0];
-  const parts = value.split('/');
-  if (parts.length === 3) return `${parts[2]}-${parts[1]}-${parts[0]}`;
-  return value;
+/** Le code tel que l'inventeur le présente : « DEP-540127 », avec ou sans tiret. */
+const normalize = (value: string) => {
+  const clean = value.toUpperCase().replace(/[\s-]/g, '');
+  return /^DEP\d+$/.test(clean) ? `DEP-${clean.slice(3)}` : /^\d+$/.test(clean) ? `DEP-${clean}` : clean;
 };
+
+const errorText = (error: unknown) => (error instanceof Error ? error.message : 'Une erreur est survenue.');
 
 /** Type court de la pièce, pour le registre. */
 const shortDocType = (docName: string) => {
@@ -75,7 +51,7 @@ const shortDocType = (docName: string) => {
 };
 
 /** Code de dépôt à remettre au citoyen. */
-export function CodeDisplay({ code }: { code: string }) {
+export function CodeDisplay({ code, label = 'Code de retrait du propriétaire' }: { code: string; label?: string }) {
   const [copied, setCopied] = useState(false);
 
   const copy = async () => {
@@ -90,7 +66,7 @@ export function CodeDisplay({ code }: { code: string }) {
 
   return (
     <div className="p-5 bg-slate-50 border border-slate-200 rounded-2xl text-center">
-      <p className="text-sm text-slate-600">Code de retrait du propriétaire</p>
+      <p className="text-sm text-slate-600">{label}</p>
       <p className="mt-2 font-mono text-4xl sm:text-5xl font-semibold tracking-[0.15em] text-slate-900 select-all break-all">{code}</p>
       <Button variant="secondary" onClick={copy} className="mt-4">
         {copied ? (
@@ -132,21 +108,20 @@ function Story({ label, text }: { label: string; text?: string }) {
   );
 }
 
-export default function DepotForm({ demandes, onDepositSuccess, onGoToRegister, station }: DepotFormProps) {
+export default function DepotForm({ onDepositSuccess, onGoToRegister }: DepotFormProps) {
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState('');
   const [isSearching, setIsSearching] = useState(false);
 
-  const [dossier, setDossier] = useState<Demande | null>(null);
+  const [dossier, setDossier] = useState<ApiDossierGuichet | null>(null);
   const [condition, setCondition] = useState(CONDITIONS[0]);
+  const [depositorId, setDepositorId] = useState('');
   const [idChecked, setIdChecked] = useState(false);
   const [docChecked, setDocChecked] = useState(false);
   const [formError, setFormError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
-  const [successCode, setSuccessCode] = useState<string | null>(null);
-
-  const samples = demandes.filter(d => isDepositable(d) && dossierCode(d)).slice(0, 2);
+  const [saved, setSaved] = useState<ApiDepot | null>(null);
 
   const openDossier = async (rawCode: string) => {
     const wanted = normalize(rawCode);
@@ -157,91 +132,76 @@ export default function DepotForm({ demandes, onDepositSuccess, onGoToRegister, 
 
     setIsSearching(true);
     setCodeError('');
-
-    // Le backend renvoie le dossier ; en son absence, on cherche localement.
-    let found: Demande | undefined;
     try {
-      const response = await fetch(`/api/commissariat/dossiers/${wanted}/`);
-      if (!response.ok) throw new Error('API injoignable');
-      found = await response.json();
-    } catch {
-      found = demandes.find(d => normalize(dossierCode(d)) === wanted);
+      const found = await commissariat.dossier(wanted);
+      if (found.statut === 'libere') {
+        setCodeError('Ce dossier est clôturé : la pièce a déjà été rendue à son propriétaire.');
+      } else if (found.depot) {
+        setCodeError('Cette pièce a déjà été déposée dans un poste.');
+      } else if (found.statut !== 'en_sequestre') {
+        setCodeError("La récompense n'est pas consignée. Le dépôt ne peut pas être enregistré.");
+      } else {
+        setDossier(found);
+        setCondition(CONDITIONS[0]);
+        setDepositorId('');
+        setIdChecked(false);
+        setDocChecked(false);
+        setFormError('');
+      }
+    } catch (error) {
+      setCodeError(errorText(error));
+    } finally {
+      setIsSearching(false);
     }
-
-    setIsSearching(false);
-
-    if (!found) {
-      setCodeError("Aucun dossier ne porte ce code. Vérifiez auprès de la personne.");
-      return;
-    }
-    if (found.isReleased) {
-      setCodeError('Ce dossier est clôturé : la pièce a déjà été rendue à son propriétaire.');
-      return;
-    }
-    if (found.isDeposited) {
-      setCodeError('Cette pièce a déjà été déposée dans un poste.');
-      return;
-    }
-    if (!found.isPaid) {
-      setCodeError("La récompense n'est pas encore consignée. Le dépôt ne peut pas être enregistré.");
-      return;
-    }
-
-    setDossier(found);
-    setCondition(CONDITIONS[0]);
-    setIdChecked(false);
-    setDocChecked(false);
-    setFormError('');
   };
 
   const register = async () => {
-    if (!dossier) return;
+    if (!dossier?.code_depot) return;
+    if (!depositorId.trim()) {
+      setFormError("Relevez le numéro de la pièce d'identité de la personne qui dépose.");
+      document.getElementById('depot-depositor-id')?.focus();
+      return;
+    }
     if (!idChecked || !docChecked) {
       setFormError('Confirmez les deux vérifications avant d’enregistrer.');
       return;
     }
 
     setIsSaving(true);
-    const retrievalCode = dossier.perdantCode || dossier.retrievalCode || `${Math.floor(100000 + Math.random() * 900000)}`;
-
-    const deposit: NewDeposit = {
-      code: retrievalCode,
-      docType: shortDocType(dossier.docName),
-      docNumber: dossier.docNumber || dossierCode(dossier),
-      ownerName: dossier.ownerName,
-      foundPlace: dossier.lostPlace,
-      foundDate: toIsoDate(dossier.lostDate),
-      condition,
-      depositorName: dossier.inventeurName || 'Inventeur KLATA',
-      depositorPhone: dossier.inventeurPhone || '',
-    };
-
+    setFormError('');
     try {
-      const response = await fetch('/api/commissariat/depots/', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code_dossier: dossierCode(dossier), commissariat_id: station, etat: condition }),
-      });
-      if (!response.ok) throw new Error('API injoignable');
-    } catch {
-      // Simulation locale quand l'API Django n'est pas disponible
+      const depot = await commissariat.deposer(dossier.code_depot, ETAT_VERS_API[condition] ?? 'bon', depositorId.trim());
+      onDepositSuccess?.(depot);
+      setSaved(depot);
+    } catch (error) {
+      setFormError(errorText(error));
+    } finally {
+      setIsSaving(false);
     }
-
-    onDepositSuccess?.(deposit, dossier.id);
-    setIsSaving(false);
-    setSuccessCode(retrievalCode);
   };
 
   const reset = () => {
     setCode('');
     setCodeError('');
     setDossier(null);
-    setSuccessCode(null);
+    setSaved(null);
     setFormError('');
   };
 
+  const docType = dossier?.document.type_document ?? '';
+  const ownerName = dossier?.document.nom_sur_document ?? '';
+  const appointment =
+    dossier?.rendez_vous.date
+      ? `${dateFr(dossier.rendez_vous.date)} à ${heureFr(dossier.rendez_vous.date)}${
+          dossier.rendez_vous.commissariat ? ` · ${dossier.rendez_vous.commissariat}` : ''
+        }`
+      : 'Aucun rendez-vous annoncé';
+  const deadline = dossier?.date_limite_depot
+    ? `${dateFr(dossier.date_limite_depot)} à ${heureFr(dossier.date_limite_depot)}`
+    : 'Non communiqué';
+
   // Dépôt enregistré
-  if (successCode && dossier) {
+  if (saved) {
     return (
       <div className="max-w-2xl mx-auto space-y-6" id="depot-success">
         <div className="p-6 sm:p-8 bg-white border border-slate-200 rounded-3xl text-center space-y-5">
@@ -251,14 +211,14 @@ export default function DepotForm({ demandes, onDepositSuccess, onGoToRegister, 
           <div>
             <h2 className="font-display text-2xl font-semibold text-slate-900 tracking-tight">Dépôt enregistré</h2>
             <p className="mt-2 text-slate-600">
-              {shortDocType(dossier.docName)} de {dossier.ownerName}, remise par {dossier.inventeurName || 'la personne qui l’a trouvée'}.
+              {saved.type_document} de {saved.nom_proprietaire}, remise par {saved.deposant_nom || 'la personne qui l’a trouvée'}.
             </p>
           </div>
 
-          <CodeDisplay code={successCode} />
+          <CodeDisplay code={saved.code_depot} label="Référence au registre" />
 
           <p className="text-sm text-slate-600">
-            {dossier.ownerName} présente ce code au guichet pour récupérer sa pièce.
+            Le propriétaire est prévenu. Il se présentera avec son code de retrait, visible seulement dans son espace KLATA.
           </p>
 
           <div className="flex flex-col sm:flex-row gap-3">
@@ -329,26 +289,6 @@ export default function DepotForm({ demandes, onDepositSuccess, onGoToRegister, 
               </Button>
             </form>
 
-            {samples.length > 0 && (
-              <div className="pt-4 border-t border-slate-100">
-                <p className="text-xs font-semibold text-slate-500">Dossiers en attente de dépôt</p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {samples.map(d => (
-                    <button
-                      key={d.id}
-                      type="button"
-                      onClick={() => {
-                        setCode(dossierCode(d));
-                        openDossier(dossierCode(d));
-                      }}
-                      className="min-h-11 px-3 font-mono text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-xl cursor-pointer transition-colors"
-                    >
-                      {dossierCode(d)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
           </motion.div>
         ) : (
           /* Étape 2 : vérifier les identités */
@@ -373,28 +313,16 @@ export default function DepotForm({ demandes, onDepositSuccess, onGoToRegister, 
             {/* La pièce */}
             <section className="p-5 sm:p-6 bg-white border border-slate-200 rounded-3xl space-y-4">
               <div className="flex items-center justify-between gap-4">
-                <h2 className="text-lg font-semibold text-slate-900">{shortDocType(dossier.docName)}</h2>
+                <h2 className="text-lg font-semibold text-slate-900">{docType}</h2>
                 <span className="font-mono text-sm font-semibold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-lg shrink-0">
-                  {dossierCode(dossier)}
+                  {dossier.code_depot}
                 </span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <Row icon={FileText} label="Numéro de la pièce" value={dossier.docNumber || 'Non communiqué'} />
-                <Row icon={MapPin} label="Perdue à" value={dossier.lostPlace} />
-                <Row
-                  icon={CalendarClock}
-                  label="Dépôt annoncé"
-                  value={
-                    dossier.plannedDepositDate
-                      ? `${dossier.plannedDepositDay || ''} ${dossier.plannedDepositDetail || ''} à ${dossier.plannedDepositTime || ''}`.trim()
-                      : 'Aucun rendez-vous annoncé'
-                  }
-                />
-                <Row
-                  icon={Hourglass}
-                  label="Délai de dépôt"
-                  value={dossier.depositDeadlineDay || 'Non communiqué'}
-                />
+                <Row icon={FileText} label="Numéro de la pièce" value={dossier.document.numero_document || 'Non communiqué'} />
+                <Row icon={MapPin} label="Trouvée à" value={dossier.document.lieu_decouverte || 'Non communiqué'} />
+                <Row icon={CalendarClock} label="Dépôt annoncé" value={appointment} />
+                <Row icon={Hourglass} label="À déposer avant" value={deadline} />
               </div>
             </section>
 
@@ -408,16 +336,25 @@ export default function DepotForm({ demandes, onDepositSuccess, onGoToRegister, 
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <Row icon={UserRound} label="Nom" value={dossier.inventeurName || 'Non communiqué'} />
-                <Row icon={Phone} label="Téléphone" value={dossier.inventeurPhone || 'Non communiqué'} />
-                <Row
-                  icon={FileText}
-                  label="Pièce d'identité"
-                  value={<span className="font-mono">{dossier.inventeurIdNumber || 'À relever'}</span>}
-                />
+                <Row icon={UserRound} label="Nom" value={dossier.deposant.nom || 'Non communiqué'} />
+                <Row icon={Phone} label="Téléphone" value={dossier.deposant.telephone || 'Non communiqué'} />
               </div>
 
-              <Story label="Dans quelles conditions il a trouvé la pièce" text={dossier.foundDescription} />
+              <Field id="depot-depositor-id" label="Numéro de sa pièce d'identité" required>
+                <input
+                  id="depot-depositor-id"
+                  value={depositorId}
+                  onChange={e => {
+                    setDepositorId(e.target.value);
+                    setFormError('');
+                  }}
+                  autoComplete="off"
+                  placeholder="C0123456789"
+                  className={`${inputClass(false)} font-mono`}
+                />
+              </Field>
+
+              <Story label="Dans quelles conditions il a trouvé la pièce" text={dossier.document.description} />
 
               <label className="flex items-start gap-3 p-4 bg-slate-50 rounded-2xl cursor-pointer">
                 <input
@@ -444,16 +381,12 @@ export default function DepotForm({ demandes, onDepositSuccess, onGoToRegister, 
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <Row icon={UserRound} label="Nom sur la pièce" value={dossier.ownerName} />
-                <Row icon={Phone} label="Téléphone" value={dossier.loserPhone} />
-                <Row
-                  icon={Landmark}
-                  label="Code de retrait"
-                  value={<span className="font-mono">{dossier.perdantCode || dossier.retrievalCode || 'Généré au dépôt'}</span>}
-                />
+                <Row icon={UserRound} label="Nom sur la pièce" value={ownerName} />
               </div>
 
-              <Story label="Dans quelles conditions elle a été perdue" text={dossier.lostDescription} />
+              <p className="text-sm text-slate-600">
+                Son identité complète vous sera montrée à la restitution, quand il présentera son code de retrait.
+              </p>
             </section>
 
             {/* État puis enregistrement */}
@@ -486,15 +419,6 @@ export default function DepotForm({ demandes, onDepositSuccess, onGoToRegister, 
                 />
                 <span className="text-slate-800">La pièce remise correspond bien à ce dossier.</span>
               </label>
-
-              {idChecked && docChecked && (
-                <div className="p-4 bg-slate-50 rounded-2xl">
-                  <SignatureQr
-                    token={dossierCode(dossier)}
-                    caption="La personne scanne ce code pour signer le dépôt."
-                  />
-                </div>
-              )}
 
               {formError && (
                 <p className="flex items-center gap-2 text-sm text-rose-700" role="alert">
