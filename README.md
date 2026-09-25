@@ -1,7 +1,7 @@
 # KLATA — Plateforme de récupération de documents perdus
 
 > **État du backend** — démarrage, API, règles métier, correspondance avec le frontend et limites restantes.
-> Le backend a été stabilisé en septembre 2026 et suit le circuit du frontend (demande d'accès, déclaration sans compte) : il démarre, ses migrations sont à jour et 101 tests passent.
+> Le backend a été stabilisé en septembre 2026 et suit le circuit du frontend (demande d'accès, déclaration sans compte, remise au commissariat) : il démarre, ses migrations sont à jour et 130 tests passent.
 > Prochaine étape : connecter le frontend (voir section 5 et l'annexe).
 
 ---
@@ -33,13 +33,15 @@ copy .env.example .env            # puis adapter les valeurs
 python manage.py migrate          # crée aussi les 4 types de documents et leurs tarifs
 python manage.py createsuperuser  # identifiant = téléphone au format +225XXXXXXXXXX
 python manage.py runserver
-python manage.py test             # 101 tests
+python manage.py test             # 130 tests
+python manage.py verifier_delais_depot  # à planifier toutes les 15 min (rappels et remboursements)
 ```
 
 - Documentation interactive : http://127.0.0.1:8000/api/docs/
 - En développement, les SMS (codes OTP, notifications) s'affichent dans la console du serveur.
   Pour recevoir le code dans la réponse de l'API, mettre `EXPOSE_OTP=True` (ignoré si `DEBUG=False`).
 - **MySQL** : `pip install mysqlclient`, puis `DB_ENGINE=mysql` et les variables `DB_*` dans `.env`.
+- **Agents de police** : dans l'admin, créer le compte (téléphone) puis le profil « Agent » (matricule, grade, poste). L'agent se connecte ensuite par SMS comme tout le monde.
 - **Production** : `DEBUG=False` exige `SECRET_KEY` et `GENIUS_PAY_WEBHOOK_TOKEN`, et refuse `GENIUS_PAY_MODE=simulation`.
 
 ---
@@ -67,13 +69,22 @@ Toutes les routes sont préfixées par `/api/`. Authentification : en-tête `Aut
 | POST | `transaction/transactions/{id}/accorder_acces/`, `refuser_acces/` | inventeur | Répond à la demande d'accès |
 | POST | `transaction/transactions/{id}/annuler/` | perdant | Retire une demande sans réponse |
 | POST | `transaction/transactions/{id}/initier_sequestre/` | perdant | Lien de paiement de la récompense (après accord) |
-| POST | `transaction/transactions/{id}/confirmer_remise/` | inventeur | Saisit le code de restitution donné par le perdant |
-| POST | `transaction/transactions/{id}/confirmer_reception/` | perdant | Confirme avoir récupéré le document |
-| POST | `transaction/transactions/{id}/liberer/` | admin | Verse la récompense à l'inventeur |
-| POST | `transaction/transactions/{id}/rembourser/` | admin | Rembourse le perdant |
+| POST | `transaction/transactions/{id}/planifier_depot/` | inventeur | Rendez-vous de dépôt : `commissariat`, `date`, `heure` |
+| GET | `transaction/transactions/creneaux/` | connecté | Créneaux de dépôt (semaine, week-end) |
+| POST | `transaction/transactions/{id}/rembourser/` | admin | Rembourse le perdant (litige) |
 | POST | `transaction/webhook/genius_pay/` | Genius Pay | Notification de paiement (jeton obligatoire) |
 | GET | `notification/`, `notification/non_lues/` | connecté | Notifications de l'utilisateur |
 | POST | `notification/{id}/marquer_lu/`, `notification/tout_marquer_lu/` | connecté | Marquer comme lu |
+| GET | `commissariat/postes/` | public | Postes partenaires (adresse, horaires, ouvert, ouvert le week-end) |
+| GET | `commissariat/moi/` | agent | Profil de l'agent et son poste |
+| GET | `commissariat/dossiers/{code}/` | agent | Dossier retrouvé par code DEP ou RET (sans le code de retrait) |
+| GET, POST | `commissariat/depots/` | agent | Registre du poste (`?statut=en_garde`) ; enregistrer un dépôt |
+| POST | `commissariat/reclamations/` | agent | Restitution : ouvre la réclamation avec le code RET |
+| POST | `commissariat/reclamations/{id}/valider/` | agent | Identité vérifiée : renvoie le jeton du QR de décharge |
+| GET | `commissariat/reclamations/{id}/statut/` | agent | La décharge est-elle signée ? |
+| POST | `commissariat/reclamations/{id}/confirmer-scan/` | agent | Remise de la pièce et libération de la récompense |
+| POST | `commissariat/decharges/signer/` | propriétaire | Signe la décharge en scannant le QR (`jeton`) |
+| GET, POST, PATCH | `commissariat/alertes/`, `alertes/{id}/localiser/` | agent | Alertes urgentes |
 
 `type_document` accepte l'id, l'identifiant frontend (`cni`, `passport`, `license`, `bank-card`) ou le code (`CNI`).
 Les listes sont paginées (`count`, `next`, `previous`, `results`, 20 éléments par page).
@@ -95,8 +106,10 @@ Les listes sont paginées (`count`, `next`, `previous`, `results`, 20 éléments
 1. Le propriétaire réclame la pièce (`reclamer`) avec sa déclaration de perte ou ses informations (nom complet, naissance, date, lieu et circonstances de la perte). Au plus 5 demandes sans réponse à la fois.
 2. La personne qui a trouvé la pièce compare ces informations et **accorde ou refuse l'accès**. Avant l'accord, le demandeur ne voit ni la photo ni le numéro de la pièce. Accorder réserve la pièce et refuse automatiquement les autres demandes.
 3. Le propriétaire paie (`initier_sequestre`, seulement après accord), puis Genius Pay confirme via le webhook (jeton et montant vérifiés) : statut `en_sequestre` et création d'un code de restitution à 6 chiffres, visible par le propriétaire uniquement.
-4. Lors de l'échange, le propriétaire donne le code ; l'inventeur le saisit (`confirmer_remise`, 5 essais au plus) ; le propriétaire confirme (`confirmer_reception`).
-5. L'administration libère la récompense (`liberer`, possible seulement après les deux confirmations) ou rembourse le perdant (`rembourser`).
+4. Le paiement crée le code de dépôt `DEP-XXXXXX` (montré à celui qui a trouvé la pièce), le code de retrait `RET-XXXXXX` (montré au propriétaire une fois la pièce déposée) et une échéance de 48 h. Celui qui a trouvé choisit un rendez-vous : poste ouvert, créneau de 08:00 à 17:00 (08:00 à 11:00 le week-end, seulement dans les postes ouverts ce jour-là), avant l'échéance.
+5. **Dépôt au commissariat** : l'agent saisit le code DEP, vérifie l'identité du déposant et la pièce, et note son état. Le poste enregistré est celui de l'agent connecté. Le propriétaire est prévenu avec son code RET.
+6. **Restitution** dans le poste de garde : l'agent saisit le code RET (le code DEP est refusé), compare la pièce d'identité du propriétaire avec le dossier et génère un QR de décharge valable 10 minutes. Le propriétaire le signe **depuis son propre compte**, puis l'agent confirme : la pièce est remise et la récompense libérée automatiquement, sans visa.
+7. **Délai** : `verifier_delais_depot` envoie un rappel 12 h avant l'échéance, puis rembourse le propriétaire si la pièce n'a pas été déposée. Une fois la pièce restituée, aucun remboursement n'est possible.
 
 Un paiement échoué peut être retenté. Le webhook est idempotent : une notification déjà traitée ou arrivée en retard ne change plus rien.
 
@@ -124,8 +137,15 @@ Un paiement échoué peut être retenté. Le webhook est idempotent : une notifi
 | Découverte `photoUrl` (recto/verso) | `photo_document`, `photo_document_verso` |
 | Découverte `isFeePaid` | `frais_payes` |
 | `MatchingTransaction.amountEscrowed`, `klataCommission`, `inventorReward` | `montant_recompense`, `commission_klata`, `montant_inventeur` |
-| `restitutionCode`, `matchScore` | `code_restitution`, `score_correspondance` |
-| `isConfirmedByPerdant`, `isConfirmedByInventeur` | `confirme_par_perdant`, `confirme_par_inventeur` |
+| `matchScore` | `score_correspondance` |
+| `Demande.inventeurCode` / `depositCode`, `perdantCode` / `retrievalCode` | `code_depot`, `code_retrait` |
+| `Demande.plannedDepositStation`, `plannedDepositDate`, `plannedDepositTime` | `rendez_vous` (`commissariat`, `date`) |
+| `Demande.depositDeadlineDate` | `date_limite_depot` |
+| `Demande.isDeposited`, `commissariatName`, `commissariatAddress`, `depositedAt*` | `depot` (`statut`, `commissariat`, `adresse`, `date_depot`) |
+| `stepOf(demande)` (1 à 4) | `etape` |
+| `PoliceStation` (`stations.ts`) | `commissariat/postes/` |
+| `DepositRecord` (registre) | `commissariat/depots/` |
+| `UrgentRequest` (alertes) | `commissariat/alertes/` (`gravite`, `statut` : `active` / `en_cours` / `localise`) |
 | `Demande.status` pending / accepted / declined | `statut_acces` : `demande` / `accorde` / `refuse` |
 | `Demande.accessGranted`, `accessRefused` | `statut_acces == 'accorde'`, `statut_acces == 'refuse'` |
 | `Demande.foundDecId`, `loserPhone`, `inventeurPhone` | `declaration_decouverte`, `role` (perdant / inventeur) |
@@ -140,7 +160,8 @@ Un paiement échoué peut être retenté. Le webhook est idempotent : une notifi
 - **Genius Pay `live`** : non implémenté (clés et documentation officielle nécessaires). Le démarrage en production est bloqué tant que ce n'est pas fait.
 - **Africa's Talking** : implémenté mais non testé avec de vrais identifiants.
 - **Notifications Push (Firebase)** : non branchées ; les notifications sont enregistrées et envoyées par SMS.
-- **Fonctionnalités du frontend absentes du backend** : commissariats et agents, dépôts et QR de remise, demandes (`Demande`), témoignages, alertes urgentes, retraits Mobile Money, tarif dégressif pour plusieurs documents (voir l'annexe).
+- **Fonctionnalités du frontend absentes du backend** : témoignages et notes, retraits Mobile Money (portefeuille), tarif dégressif pour plusieurs documents (voir l'annexe).
+- **Commande planifiée** : `verifier_delais_depot` doit être lancée régulièrement (cron ou Planificateur de tâches Windows), sinon ni rappel ni remboursement automatique.
 - **Fichiers téléversés** : servis par Django en développement uniquement. En production, il faudra un stockage privé : les pièces d'identité ne doivent pas être publiques.
 
 ---
@@ -159,6 +180,7 @@ backend/
 ├── document/         # Types de documents, pertes, découvertes, rapprochement
 ├── transaction/      # Frais d'annonce, séquestre, webhook et passerelle Genius Pay
 ├── notification/     # Notifications (enregistrement + SMS)
+├── commissariat/     # Postes, agents, registre des dépôts, restitution, alertes
 └── tests/            # unit / feature / smoke / support
 ```
 

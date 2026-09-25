@@ -1,0 +1,58 @@
+"""
+Scénario commun : un dossier réclamé par le propriétaire et accordé par la
+personne qui a trouvé la pièce, prêt à être payé.
+"""
+from django.test import override_settings
+from rest_framework.test import APIClient
+
+from commissariat.models import Agent, Commissariat
+from tests.base_testcase import BaseTestCase
+from tests.support.factories import creer_compte, creer_decouverte, creer_perte
+from transaction.models.transaction import Transaction
+
+URL_WEBHOOK = '/api/transaction/webhook/genius_pay/'
+JETON_WEBHOOK = 'jeton-de-test'
+
+
+def creer_agent(code_poste='POL-01', matricule=None, **extra):
+    compte = creer_compte()
+    return Agent.objects.create(
+        compte=compte,
+        matricule=matricule or f"M-{compte.pk}",
+        nom=extra.pop('nom', 'Koffi Tyson'),
+        grade=extra.pop('grade', 'COMMISSAIRE'),
+        commissariat=Commissariat.objects.get(code=code_poste),
+        **extra,
+    )
+
+
+@override_settings(GENIUS_PAY_WEBHOOK_TOKEN=JETON_WEBHOOK)
+class DossierTestCase(BaseTestCase):
+
+    def setUp(self):
+        self.perdant = creer_compte('PERDANT')
+        self.inventeur = creer_compte('INVENTEUR')
+        decouverte = creer_decouverte(self.inventeur)
+        perte = creer_perte(self.perdant)
+        self.client_perdant = self.client_pour(self.perdant)
+        self.client_inventeur = self.client_pour(self.inventeur)
+        dossier = self.client_perdant.post('/api/transaction/transactions/reclamer/', {
+            'decouverte': decouverte.pk, 'declaration_perte': perte.pk,
+        }, format='json').json()
+        self.url = f"/api/transaction/transactions/{dossier['id']}/"
+        self.assertEqual(self.client_inventeur.post(f'{self.url}accorder_acces/').status_code, 200)
+        self.transaction = Transaction.objects.get()
+
+    def webhook(self, statut='SUCCESS', montant='5000.00', jeton=JETON_WEBHOOK, reference=None):
+        self.transaction.refresh_from_db()
+        return APIClient().post(URL_WEBHOOK, {
+            'reference': reference or self.transaction.reference_genius,
+            'statut': statut,
+            'montant': montant,
+        }, format='json', HTTP_X_GENIUS_WEBHOOK_TOKEN=jeton)
+
+    def payer(self):
+        reponse = self.client_perdant.post(f'{self.url}initier_sequestre/')
+        self.assertEqual(reponse.status_code, 200, reponse.content)
+        self.assertEqual(self.webhook().status_code, 200)
+        self.transaction.refresh_from_db()

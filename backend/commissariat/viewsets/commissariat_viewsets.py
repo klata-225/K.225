@@ -1,0 +1,195 @@
+from django.utils import timezone
+from drf_yasg.utils import swagger_auto_schema
+from rest_framework import mixins, permissions, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from commissariat import services
+from commissariat.models import Alerte, Commissariat, Depot
+from commissariat.permissions import EstAgent, agent_de
+from commissariat.serializers import (
+    AgentSerializer,
+    AlerteSerializer,
+    CommissariatSerializer,
+    DepotCreationSerializer,
+    DepotSerializer,
+    DossierGuichetSerializer,
+    ReclamationGuichetSerializer,
+    SignatureDechargeSerializer,
+    ValidationRestitutionSerializer,
+)
+
+
+def erreur(message, code=status.HTTP_400_BAD_REQUEST):
+    return Response({'erreur': message}, status=code)
+
+
+class CommissariatViewSet(viewsets.ReadOnlyModelViewSet):
+    """Postes partenaires : liste publique, pour choisir où déposer une pièce."""
+    queryset = Commissariat.objects.filter(active=True)
+    serializer_class = CommissariatSerializer
+    permission_classes = [permissions.AllowAny]
+    pagination_class = None
+
+
+class AgentConnecteView(APIView):
+    """Profil de l'agent connecté et son poste."""
+    permission_classes = [EstAgent]
+
+    def get(self, request):
+        return Response(AgentSerializer(agent_de(request.user)).data)
+
+
+class DossierGuichetView(APIView):
+    """L'agent saisit un code DEP ou RET : informations pour vérifier la pièce et la personne."""
+    permission_classes = [EstAgent]
+
+    def get(self, request, code):
+        dossier = services.trouver_dossier(code)
+        if dossier is None:
+            return erreur("Aucun dossier ne correspond à ce code.", status.HTTP_404_NOT_FOUND)
+        return Response(DossierGuichetSerializer(dossier).data)
+
+
+class DepotViewSet(mixins.CreateModelMixin,
+                   mixins.ListModelMixin,
+                   mixins.RetrieveModelMixin,
+                   viewsets.GenericViewSet):
+    """
+    Registre du poste de l'agent connecté (filtre ?statut=en_garde|restituee),
+    et enregistrement d'un dépôt.
+    """
+    serializer_class = DepotSerializer
+    permission_classes = [EstAgent]
+
+    def get_queryset(self):
+        if getattr(self, 'swagger_fake_view', False):
+            return Depot.objects.none()
+        agent = agent_de(self.request.user)
+        queryset = Depot.objects.filter(commissariat=agent.commissariat).select_related(
+            'dossier__declaration_perte', 'dossier__declaration_decouverte__type_document',
+            'dossier__inventeur', 'agent_depot', 'agent_restitution', 'commissariat',
+        )
+        statut = self.request.query_params.get('statut')
+        return queryset.filter(statut=statut) if statut else queryset
+
+    @swagger_auto_schema(request_body=DepotCreationSerializer, responses={201: DepotSerializer})
+    def create(self, request, *args, **kwargs):
+        serializer = DepotCreationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        donnees = serializer.validated_data
+        try:
+            depot = services.deposer(
+                agent_de(request.user), donnees['code_dossier'], donnees['etat'], donnees['numero_piece_deposant'],
+            )
+        except services.ErreurMetier as exc:
+            return erreur(str(exc))
+        return Response(DepotSerializer(depot).data, status=status.HTTP_201_CREATED)
+
+
+class ReclamationViewSet(viewsets.ViewSet):
+    """
+    Restitution au guichet. L'identifiant d'une réclamation est celui de la
+    ligne du registre (dépôt).
+    """
+    permission_classes = [EstAgent]
+
+    @swagger_auto_schema(request_body=ReclamationGuichetSerializer)
+    def create(self, request):
+        serializer = ReclamationGuichetSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            depot = services.ouvrir_restitution(agent_de(request.user), serializer.validated_data['code_retrait'])
+        except services.ErreurMetier as exc:
+            return erreur(str(exc))
+        return Response({
+            'id': depot.pk,
+            'statut': depot.statut,
+            'commissariat': {'nom': depot.commissariat.libelle, 'adresse': depot.commissariat.adresse},
+            'dossier': DossierGuichetSerializer(depot.dossier).data,
+        }, status=status.HTTP_201_CREATED)
+
+    @swagger_auto_schema(request_body=ValidationRestitutionSerializer)
+    @action(detail=True, methods=['post'])
+    def valider(self, request, pk=None):
+        """Identité vérifiée : génère le QR code de décharge que le propriétaire va scanner."""
+        serializer = ValidationRestitutionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            depot = services.valider_restitution(
+                agent_de(request.user), pk, serializer.validated_data['numero_piece_proprietaire'],
+            )
+        except services.ErreurMetier as exc:
+            return erreur(str(exc))
+        return Response({
+            'qr_code_token': depot.jeton_decharge,
+            'expire_le': depot.jeton_expire_le,
+        }, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['get'])
+    def statut(self, request, pk=None):
+        """Permet au guichet de savoir si le propriétaire a signé la décharge."""
+        depot = Depot.objects.filter(pk=pk, commissariat=agent_de(request.user).commissariat).first()
+        if depot is None:
+            return erreur("Réclamation introuvable.", status.HTTP_404_NOT_FOUND)
+        return Response({
+            'statut': depot.statut,
+            'decharge_signee': depot.decharge_signee_le is not None,
+            'decharge_signee_le': depot.decharge_signee_le,
+        })
+
+    @action(detail=True, methods=['post'], url_path='confirmer-scan')
+    def confirmer_scan(self, request, pk=None):
+        """Décharge signée : la pièce est remise et la récompense libérée."""
+        try:
+            depot = services.confirmer_restitution(agent_de(request.user), pk)
+        except services.ErreurMetier as exc:
+            return erreur(str(exc))
+        return Response({'date_restitution': depot.date_restitution}, status=status.HTTP_200_OK)
+
+
+class SignatureDechargeView(APIView):
+    """Le propriétaire, connecté sur son téléphone, signe la décharge en scannant le QR."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @swagger_auto_schema(request_body=SignatureDechargeSerializer)
+    def post(self, request):
+        serializer = SignatureDechargeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            depot = services.signer_decharge(request.user, serializer.validated_data['jeton'])
+        except services.ErreurMetier as exc:
+            return erreur(str(exc))
+        return Response({
+            'message': "Décharge signée. L'agent va vous remettre votre pièce.",
+            'commissariat': depot.commissariat.libelle,
+            'decharge_signee_le': depot.decharge_signee_le,
+        }, status=status.HTTP_200_OK)
+
+
+class AlerteViewSet(mixins.CreateModelMixin,
+                    mixins.ListModelMixin,
+                    mixins.RetrieveModelMixin,
+                    mixins.UpdateModelMixin,
+                    viewsets.GenericViewSet):
+    """Alertes urgentes partagées entre les postes. Pas de suppression."""
+    serializer_class = AlerteSerializer
+    permission_classes = [EstAgent]
+    http_method_names = ['get', 'post', 'patch', 'head', 'options']
+
+    def get_queryset(self):
+        return Alerte.objects.filter(active=True).select_related('agent')
+
+    def perform_create(self, serializer):
+        serializer.save(
+            agent=agent_de(self.request.user),
+            date_perte=serializer.validated_data.get('date_perte') or timezone.localdate(),
+        )
+
+    @action(detail=True, methods=['post'])
+    def localiser(self, request, pk=None):
+        alerte = self.get_object()
+        alerte.statut = 'localise'
+        alerte.save(update_fields=['statut', 'updated_at'])
+        return Response(self.get_serializer(alerte).data)

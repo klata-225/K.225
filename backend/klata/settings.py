@@ -61,6 +61,7 @@ INSTALLED_APPS = [
     'compte.apps.CompteConfig',
     'transaction.apps.TransactionConfig',
     'notification.apps.NotificationConfig',
+    'commissariat.apps.CommissariatConfig',
 ]
 
 MIDDLEWARE = [
@@ -246,6 +247,13 @@ GENIUS_PAY_WEBHOOK_TOKEN = os.environ.get('GENIUS_PAY_WEBHOOK_TOKEN', '')
 FRAIS_DECLARATION_FCFA = int(os.environ.get('FRAIS_DECLARATION_FCFA', '100'))
 # Demandes d'accès sans réponse qu'une personne peut avoir en même temps
 RECLAMATIONS_EN_ATTENTE_MAX = int(os.environ.get('RECLAMATIONS_EN_ATTENTE_MAX', '5'))
+
+# Commissariat
+# Délai pour déposer la pièce après le paiement, et rappel avant l'échéance
+DELAI_DEPOT_HEURES = int(os.environ.get('DELAI_DEPOT_HEURES', '48'))
+RAPPEL_DEPOT_HEURES = int(os.environ.get('RAPPEL_DEPOT_HEURES', '12'))
+# Durée de validité du QR code de décharge présenté au guichet
+DECHARGE_VALIDITE_MINUTES = int(os.environ.get('DECHARGE_VALIDITE_MINUTES', '10'))
 
 
 # Sécurité en production

@@ -23,8 +23,8 @@ class PaiementDeclarationAdmin(admin.ModelAdmin):
 @admin.register(Transaction)
 class TransactionAdmin(admin.ModelAdmin):
     """
-    Consultation seulement pour les montants et références : la libération
-    et le remboursement passent par les actions de l'API (règles métier).
+    Consultation seulement : la libération se fait à la restitution au
+    commissariat et le remboursement par l'action de l'API (règles métier).
     """
     list_display = [
         'perdant',
@@ -34,22 +34,24 @@ class TransactionAdmin(admin.ModelAdmin):
         'montant_inventeur',
         'statut_acces',
         'statut',
-        'confirme_par_inventeur',
-        'confirme_par_perdant',
+        'code_depot',
+        'date_limite_depot',
         'date_liberation',
         'created_at'
     ]
-    list_filter = ['statut_acces', 'statut', 'confirme_par_inventeur', 'confirme_par_perdant']
+    list_filter = ['statut_acces', 'statut']
     search_fields = [
         'perdant__telephone',
         'inventeur__telephone',
-        'reference_genius'
+        'reference_genius',
+        'code_depot',
+        'code_retrait',
     ]
     readonly_fields = [
         'perdant', 'inventeur', 'declaration_perte', 'declaration_decouverte',
         'montant_recompense', 'commission_klata', 'montant_inventeur', 'score_correspondance',
-        'statut_acces', 'date_reponse_acces', 'statut', 'reference_genius', 'lien_paiement', 'date_paiement', 'code_restitution',
-        'tentatives_code', 'confirme_par_inventeur', 'confirme_par_perdant',
+        'statut_acces', 'date_reponse_acces', 'statut', 'reference_genius', 'lien_paiement', 'date_paiement',
+        'code_depot', 'code_retrait', 'date_limite_depot', 'rappel_depot_envoye', 'rdv_commissariat', 'rdv_date',
         'date_liberation', 'created_at', 'updated_at',
     ]
 

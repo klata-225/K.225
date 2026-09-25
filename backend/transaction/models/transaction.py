@@ -130,19 +130,42 @@ class Transaction(StandardModel):
         verbose_name="Date du paiement en séquestre"
     )
 
-    # Remise du document : le perdant communique ce code à l'inventeur
-    # au moment de l'échange ; l'inventeur le saisit pour prouver la remise.
-    code_restitution = models.CharField(
-        max_length=6,
+    # Remise au commissariat : la personne qui a trouvé la pièce la dépose avec
+    # son code DEP ; le propriétaire la retire avec son code RET. Les deux codes
+    # sont créés au paiement ; le code RET n'est montré qu'après le dépôt.
+    code_depot = models.CharField(
+        max_length=10,
+        unique=True,
+        null=True,
         blank=True,
-        verbose_name="Code de restitution"
+        verbose_name="Code de dépôt (DEP-XXXXXX)"
     )
-    tentatives_code = models.PositiveSmallIntegerField(
-        default=0,
-        verbose_name="Tentatives de code échouées"
+    code_retrait = models.CharField(
+        max_length=10,
+        unique=True,
+        null=True,
+        blank=True,
+        verbose_name="Code de retrait (RET-XXXXXX)"
     )
-    confirme_par_inventeur = models.BooleanField(default=False, verbose_name="Remise confirmée par l'inventeur")
-    confirme_par_perdant = models.BooleanField(default=False, verbose_name="Réception confirmée par le perdant")
+    date_limite_depot = models.DateTimeField(
+        blank=True,
+        null=True,
+        verbose_name="Date limite de dépôt"
+    )
+    rappel_depot_envoye = models.BooleanField(default=False, verbose_name="Rappel de dépôt envoyé")
+    rdv_commissariat = models.ForeignKey(
+        'commissariat.Commissariat',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='rendez_vous',
+        verbose_name="Poste du rendez-vous de dépôt"
+    )
+    rdv_date = models.DateTimeField(
+        blank=True,
+        null=True,
+        verbose_name="Rendez-vous de dépôt"
+    )
 
     date_liberation = models.DateTimeField(
         blank=True,
@@ -178,8 +201,23 @@ class Transaction(StandardModel):
         super().save(*args, **kwargs)
 
     @property
-    def remise_confirmee(self):
-        return self.confirme_par_inventeur and self.confirme_par_perdant
+    def depot_actuel(self):
+        """Ligne du registre du commissariat, ou None si la pièce n'est pas déposée."""
+        try:
+            return self.depot
+        except models.ObjectDoesNotExist:
+            return None
+
+    @property
+    def etape(self):
+        """Étape affichée par le frontend : 1 vérification, 2 paiement, 3 au commissariat, 4 rendue."""
+        if self.statut == 'libere':
+            return 4
+        if self.depot_actuel is not None:
+            return 3
+        if self.statut == 'en_sequestre':
+            return 2
+        return 1
 
     def __str__(self):
         return f"Transaction {self.montant_recompense} FCFA — {self.statut}"

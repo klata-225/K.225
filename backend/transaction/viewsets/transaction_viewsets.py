@@ -9,7 +9,7 @@ from transaction import services
 from transaction.genius_pay import ErreurPaiement, initier_paiement, nouvelle_reference
 from transaction.models.transaction import Transaction
 from transaction.serializers.transaction_serializer import (
-    ConfirmationRemiseSerializer,
+    PlanificationDepotSerializer,
     ReclamationSerializer,
     TransactionSerializer,
 )
@@ -25,7 +25,8 @@ class TransactionViewSet(viewsets.ReadOnlyModelViewSet):
     1. le propriétaire réclame une pièce trouvée (reclamer) ;
     2. la personne qui l'a trouvée accorde ou refuse l'accès ;
     3. le propriétaire paie la récompense en séquestre (initier_sequestre) ;
-    4. remise confirmée des deux côtés, puis libération par l'administration.
+    4. dépôt au commissariat, puis restitution au guichet (app commissariat),
+       qui libère automatiquement la récompense.
     Lecture seule : les changements passent par ces actions.
     """
     serializer_class = TransactionSerializer
@@ -35,7 +36,8 @@ class TransactionViewSet(viewsets.ReadOnlyModelViewSet):
         if getattr(self, 'swagger_fake_view', False):
             return Transaction.objects.none()
         queryset = Transaction.objects.filter(active=True).select_related(
-            'declaration_perte__type_document', 'declaration_decouverte__type_document'
+            'declaration_perte__type_document', 'declaration_decouverte__type_document',
+            'rdv_commissariat', 'depot__commissariat',
         )
         if self.request.user.is_staff:
             return queryset
@@ -123,52 +125,29 @@ class TransactionViewSet(viewsets.ReadOnlyModelViewSet):
             'message': 'Procédez au paiement de la récompense'
         }, status=status.HTTP_200_OK)
 
-    @swagger_auto_schema(request_body=ConfirmationRemiseSerializer)
+    @swagger_auto_schema(request_body=PlanificationDepotSerializer)
     @action(detail=True, methods=['post'])
-    def confirmer_remise(self, request, pk=None):
+    def planifier_depot(self, request, pk=None):
         """
-        L'inventeur confirme la remise avec le code donné par le perdant.
+        La personne qui a trouvé la pièce choisit le commissariat, le jour et
+        l'heure du dépôt, avant la date limite.
         """
-        sequestre = self.get_object()
-        serializer = ConfirmationRemiseSerializer(data=request.data)
+        dossier = self.get_object()
+        serializer = PlanificationDepotSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        donnees = serializer.validated_data
         try:
-            sequestre = services.confirmer_remise(
-                sequestre.pk, request.user, serializer.validated_data['code_restitution']
+            dossier = services.planifier_depot(
+                dossier.pk, request.user, donnees['commissariat'], donnees['date'], donnees['heure'],
             )
         except services.ErreurMetier as exc:
             return erreur(str(exc))
-        return Response(self.get_serializer(sequestre).data, status=status.HTTP_200_OK)
+        return Response(self.get_serializer(dossier).data, status=status.HTTP_200_OK)
 
-    @action(detail=True, methods=['post'])
-    def confirmer_reception(self, request, pk=None):
-        """
-        Le perdant confirme avoir récupéré son document.
-        """
-        sequestre = self.get_object()
-        try:
-            sequestre = services.confirmer_reception(sequestre.pk, request.user)
-        except services.ErreurMetier as exc:
-            return erreur(str(exc))
-        return Response(self.get_serializer(sequestre).data, status=status.HTTP_200_OK)
-
-    @action(detail=True, methods=['post'],
-            permission_classes=[permissions.IsAdminUser])
-    def liberer(self, request, pk=None):
-        """
-        L'administration libère la récompense à l'inventeur
-        après confirmation de la remise par les deux parties.
-        """
-        sequestre = self.get_object()
-        try:
-            sequestre = services.liberer(sequestre.pk)
-        except services.ErreurMetier as exc:
-            return erreur(str(exc))
-        return Response({
-            'message': "Séquestre libéré à l'inventeur",
-            'montant_inventeur': sequestre.montant_inventeur,
-            'date_liberation': sequestre.date_liberation
-        }, status=status.HTTP_200_OK)
+    @action(detail=False, methods=['get'])
+    def creneaux(self, request):
+        """Créneaux de dépôt proposés (le week-end, seulement dans les postes ouverts)."""
+        return Response({'semaine': services.CRENEAUX, 'week_end': services.CRENEAUX_WEEKEND})
 
     @action(detail=True, methods=['post'],
             permission_classes=[permissions.IsAdminUser])

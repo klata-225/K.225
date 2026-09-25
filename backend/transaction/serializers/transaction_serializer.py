@@ -1,5 +1,6 @@
 from rest_framework import serializers
 
+from commissariat.models import Commissariat
 from document.models.perdu import DeclarationPerte
 from document.models.trouver import DeclarationDecouverte
 from document.serializers.perdu_serializer import valider_date_passee
@@ -31,7 +32,11 @@ class TransactionSerializer(serializers.ModelSerializer):
     declaration_perte_detail = ResumePerteSerializer(source='declaration_perte', read_only=True)
     declaration_decouverte_detail = serializers.SerializerMethodField()
     role = serializers.SerializerMethodField()
-    code_restitution = serializers.SerializerMethodField()
+    etape = serializers.IntegerField(read_only=True)
+    code_depot = serializers.SerializerMethodField()
+    code_retrait = serializers.SerializerMethodField()
+    rendez_vous = serializers.SerializerMethodField()
+    depot = serializers.SerializerMethodField()
 
     class Meta:
         model = Transaction
@@ -51,9 +56,12 @@ class TransactionSerializer(serializers.ModelSerializer):
             'statut',
             'lien_paiement',
             'date_paiement',
-            'code_restitution',
-            'confirme_par_inventeur',
-            'confirme_par_perdant',
+            'etape',
+            'code_depot',
+            'code_retrait',
+            'date_limite_depot',
+            'rendez_vous',
+            'depot',
             'date_liberation',
             'created_at',
         ]
@@ -106,12 +114,43 @@ class TransactionSerializer(serializers.ModelSerializer):
             })
         return detail
 
-    def get_code_restitution(self, obj):
-        """Le code n'est visible que par le perdant, une fois la récompense en séquestre."""
-        utilisateur = self._utilisateur()
-        if utilisateur is not None and obj.perdant_id == utilisateur.pk and obj.statut == 'en_sequestre':
-            return obj.code_restitution
+    def get_code_depot(self, obj):
+        """Code à présenter au guichet pour déposer : réservé à la personne qui a trouvé la pièce."""
+        if self.get_role(obj) == 'inventeur' and obj.statut == 'en_sequestre' and obj.depot_actuel is None:
+            return obj.code_depot
         return None
+
+    def get_code_retrait(self, obj):
+        """Code de retrait : montré au propriétaire seulement quand la pièce est au commissariat."""
+        depot = obj.depot_actuel
+        if self.get_role(obj) == 'perdant' and depot is not None and depot.statut == 'en_garde':
+            return obj.code_retrait
+        return None
+
+    def get_rendez_vous(self, obj):
+        if obj.rdv_commissariat_id is None:
+            return None
+        poste = obj.rdv_commissariat
+        return {
+            'commissariat_id': poste.pk,
+            'commissariat': poste.libelle,
+            'adresse': poste.adresse,
+            'date': obj.rdv_date,
+        }
+
+    def get_depot(self, obj):
+        depot = obj.depot_actuel
+        if depot is None:
+            return None
+        return {
+            'statut': depot.statut,
+            'commissariat': depot.commissariat.libelle,
+            'adresse': depot.commissariat.adresse,
+            'telephone': depot.commissariat.telephone,
+            'horaires': depot.commissariat.horaires_semaine,
+            'date_depot': depot.date_depot,
+            'date_restitution': depot.date_restitution,
+        }
 
 
 class ReclamationSerializer(serializers.Serializer):
@@ -162,5 +201,8 @@ class ReclamationSerializer(serializers.Serializer):
         }
 
 
-class ConfirmationRemiseSerializer(serializers.Serializer):
-    code_restitution = serializers.RegexField(r'^\d{6}$', error_messages={'invalid': "Le code doit contenir 6 chiffres."})
+class PlanificationDepotSerializer(serializers.Serializer):
+    """Rendez-vous de dépôt choisi par la personne qui a trouvé la pièce."""
+    commissariat = serializers.PrimaryKeyRelatedField(queryset=Commissariat.objects.filter(active=True))
+    date = serializers.DateField()
+    heure = serializers.RegexField(r'^\d{2}:\d{2}$', error_messages={'invalid': "Heure au format HH:MM."})

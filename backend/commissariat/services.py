@@ -1,0 +1,153 @@
+"""
+Opérations du guichet : dépôt de la pièce par la personne qui l'a trouvée,
+puis restitution au propriétaire avec décharge signée depuis son compte.
+
+Restitution en trois temps (noms repris par le frontend) :
+1. reclamation : l'agent saisit le code RET présenté par le propriétaire ;
+2. valider : l'agent vérifie la pièce d'identité et obtient un QR code de décharge ;
+3. le propriétaire scanne le QR avec son téléphone connecté à KLATA (signer_decharge),
+   puis l'agent confirme la remise (confirmer-scan) : la récompense est libérée.
+"""
+import re
+import secrets
+from datetime import timedelta
+
+from django.conf import settings
+from django.db import transaction as db_transaction
+from django.utils import timezone
+
+from commissariat.models import Depot
+from notification.services import notifier
+from transaction import services as services_dossier
+from transaction.models.transaction import Transaction
+
+ErreurMetier = services_dossier.ErreurMetier
+
+
+def normaliser_code(code):
+    """'dep 482913', 'DEP-482913', 'DEP482913' -> 'DEP-482913'."""
+    brut = re.sub(r'[^A-Za-z0-9]', '', code or '').upper()
+    if re.fullmatch(r'(DEP|RET)\d{6}', brut):
+        return f"{brut[:3]}-{brut[3:]}"
+    return brut
+
+
+def trouver_dossier(code):
+    code = normaliser_code(code)
+    if code.startswith('DEP-'):
+        return Transaction.objects.filter(code_depot=code, active=True).first()
+    if code.startswith('RET-'):
+        return Transaction.objects.filter(code_retrait=code, active=True).first()
+    return None
+
+
+# --- Dépôt ---------------------------------------------------------------------
+
+def deposer(agent, code_depot, etat_piece, numero_piece_deposant):
+    """La personne qui a trouvé la pièce la remet au poste avec son code DEP."""
+    code = normaliser_code(code_depot)
+    if not code.startswith('DEP-'):
+        raise ErreurMetier("Saisissez le code de dépôt (DEP-XXXXXX) de la personne qui a trouvé la pièce.")
+    with db_transaction.atomic():
+        dossier = Transaction.objects.select_for_update().filter(code_depot=code, active=True).first()
+        if dossier is None:
+            raise ErreurMetier("Aucun dossier ne correspond à ce code.")
+        if dossier.depot_actuel is not None:
+            raise ErreurMetier("Cette pièce a déjà été déposée.")
+        if dossier.statut == 'libere':
+            raise ErreurMetier("Ce dossier est clôturé.")
+        if dossier.statut != 'en_sequestre':
+            raise ErreurMetier("La récompense de ce dossier n'est pas consignée : le dépôt est impossible.")
+
+        depot = Depot.objects.create(
+            dossier=dossier,
+            commissariat=agent.commissariat,
+            agent_depot=agent,
+            etat_piece=etat_piece,
+            numero_piece_deposant=numero_piece_deposant.strip(),
+        )
+        notifier(dossier.perdant, 'RDV', "Votre pièce est au commissariat",
+                 f"Votre pièce vous attend au {agent.commissariat.libelle} ({agent.commissariat.adresse}). "
+                 f"Présentez-vous avec une pièce d'identité et votre code de retrait {dossier.code_retrait}.")
+        notifier(dossier.inventeur, 'RDV', "Dépôt enregistré",
+                 f"Merci ! Votre dépôt au {agent.commissariat.libelle} est enregistré. La récompense vous sera "
+                 f"versée dès que le propriétaire aura récupéré sa pièce.")
+    return depot
+
+
+# --- Restitution -----------------------------------------------------------------
+
+def _depot_au_guichet(agent, depot_id):
+    depot = Depot.objects.select_for_update().select_related('dossier').filter(pk=depot_id).first()
+    if depot is None or depot.commissariat_id != agent.commissariat_id:
+        raise ErreurMetier("Cette pièce n'est pas gardée dans votre poste.")
+    if depot.statut != 'en_garde':
+        raise ErreurMetier("Cette pièce a déjà été restituée.")
+    return depot
+
+
+def ouvrir_restitution(agent, code_retrait):
+    """Le propriétaire se présente avec son code RET : on retrouve la pièce gardée ici."""
+    code = normaliser_code(code_retrait)
+    if not code.startswith('RET-'):
+        raise ErreurMetier("Saisissez le code de retrait (RET-XXXXXX) du propriétaire.")
+    dossier = Transaction.objects.filter(code_retrait=code, active=True).first()
+    depot = dossier.depot_actuel if dossier else None
+    if depot is None:
+        raise ErreurMetier("Aucune pièce en garde ne correspond à ce code.")
+    with db_transaction.atomic():
+        return _depot_au_guichet(agent, depot.pk)
+
+
+def valider_restitution(agent, depot_id, numero_piece_proprietaire):
+    """
+    L'agent a comparé la pièce d'identité du propriétaire avec le dossier :
+    un QR code de décharge, valable quelques minutes, est généré.
+    """
+    with db_transaction.atomic():
+        depot = _depot_au_guichet(agent, depot_id)
+        depot.agent_restitution = agent
+        depot.numero_piece_proprietaire = numero_piece_proprietaire.strip()
+        depot.jeton_decharge = secrets.token_urlsafe(24)
+        depot.jeton_expire_le = timezone.now() + timedelta(minutes=settings.DECHARGE_VALIDITE_MINUTES)
+        depot.decharge_signee_le = None
+        depot.save(update_fields=[
+            'agent_restitution', 'numero_piece_proprietaire', 'jeton_decharge',
+            'jeton_expire_le', 'decharge_signee_le', 'updated_at',
+        ])
+    return depot
+
+
+def signer_decharge(proprietaire, jeton):
+    """
+    Le propriétaire scanne le QR avec son téléphone connecté : seul le compte
+    du propriétaire du dossier peut signer, ce qui prouve sa présence.
+    """
+    with db_transaction.atomic():
+        depot = Depot.objects.select_for_update().select_related('dossier').filter(
+            jeton_decharge=jeton, statut='en_garde'
+        ).first() if jeton else None
+        if depot is None or depot.jeton_expire_le is None or depot.jeton_expire_le < timezone.now():
+            raise ErreurMetier("Ce QR code n'est plus valable. Demandez à l'agent d'en générer un nouveau.")
+        if depot.dossier.perdant_id != proprietaire.pk:
+            raise ErreurMetier("Seul le propriétaire de la pièce peut signer cette décharge.")
+        depot.decharge_signee_le = timezone.now()
+        depot.save(update_fields=['decharge_signee_le', 'updated_at'])
+    return depot
+
+
+def confirmer_restitution(agent, depot_id):
+    """La décharge est signée : la pièce est remise et la récompense libérée."""
+    with db_transaction.atomic():
+        depot = _depot_au_guichet(agent, depot_id)
+        if depot.decharge_signee_le is None:
+            raise ErreurMetier("Le propriétaire n'a pas encore signé la décharge avec son téléphone.")
+        depot.statut = 'restituee'
+        depot.date_restitution = timezone.now()
+        depot.agent_restitution = agent
+        depot.jeton_decharge = ''
+        depot.save(update_fields=['statut', 'date_restitution', 'agent_restitution', 'jeton_decharge', 'updated_at'])
+        services_dossier.liberer(depot.dossier_id)
+        notifier(depot.dossier.perdant, 'LIBERATION', "Pièce récupérée",
+                 f"Vous avez récupéré votre pièce au {depot.commissariat.libelle}. Merci d'avoir utilisé KLATA.")
+    return depot

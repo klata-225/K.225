@@ -4,6 +4,8 @@ Règles métier du séquestre et des frais d'annonce.
 Toutes les opérations verrouillent la ligne concernée (select_for_update)
 à l'intérieur d'une transaction de base de données.
 """
+from datetime import datetime, time, timedelta
+
 from django.conf import settings
 from django.db import transaction as db_transaction
 from django.utils import timezone
@@ -15,9 +17,6 @@ from document.models.trouver import DeclarationDecouverte
 from notification.services import notifier
 from transaction.models.paiement_declaration import PaiementDeclaration
 from transaction.models.transaction import Transaction
-
-TENTATIVES_CODE_MAX = 5
-
 
 class ErreurMetier(Exception):
     """Opération refusée pour une raison métier (renvoyée en 400)."""
@@ -178,6 +177,14 @@ def _traiter_paiement_declaration(paiement, succes, montant):
     return 'Paiement déclaration échoué'
 
 
+def _code_unique(prefixe, champ):
+    """Code du type DEP-482913, unique parmi tous les dossiers."""
+    while True:
+        code = f"{prefixe}-{generer_code_numerique(6)}"
+        if not Transaction.objects.filter(**{champ: code}).exists():
+            return code
+
+
 def _traiter_paiement_sequestre(sequestre, succes, montant):
     if sequestre.statut != 'en_attente':
         return 'Notification déjà traitée'
@@ -190,19 +197,24 @@ def _traiter_paiement_sequestre(sequestre, succes, montant):
 
     if montant != sequestre.montant_recompense:
         raise ErreurMetier("Le montant payé ne correspond pas au montant attendu.")
+    maintenant = timezone.now()
     sequestre.statut = 'en_sequestre'
-    sequestre.date_paiement = timezone.now()
-    sequestre.code_restitution = generer_code_numerique(6)
-    sequestre.save(update_fields=['statut', 'date_paiement', 'code_restitution', 'updated_at'])
+    sequestre.date_paiement = maintenant
+    sequestre.date_limite_depot = maintenant + timedelta(hours=settings.DELAI_DEPOT_HEURES)
+    sequestre.code_depot = _code_unique('DEP', 'code_depot')
+    sequestre.code_retrait = _code_unique('RET', 'code_retrait')
+    sequestre.save(update_fields=[
+        'statut', 'date_paiement', 'date_limite_depot', 'code_depot', 'code_retrait', 'updated_at',
+    ])
     if sequestre.declaration_perte_id:
         DeclarationPerte.objects.filter(pk=sequestre.declaration_perte_id).update(statut='en_verification')
 
     notifier(sequestre.perdant, 'SEQUESTRE', "Récompense en séquestre",
-             "Votre paiement est sécurisé. Consultez votre code de restitution dans votre espace "
-             "et ne le communiquez qu'au moment de récupérer votre document.")
+             "Votre paiement est sécurisé. La personne qui a trouvé votre pièce doit la déposer dans un "
+             "commissariat partenaire sous 48 h ; vous serez prévenu avec votre code de retrait.")
     notifier(sequestre.inventeur, 'SEQUESTRE', "Récompense en séquestre",
-             "Le propriétaire a payé la récompense. Organisez la remise du document : "
-             "il vous donnera un code de restitution à saisir dans votre espace.")
+             f"Le propriétaire a payé la récompense. Déposez la pièce dans un commissariat partenaire "
+             f"avant 48 h avec votre code de dépôt {sequestre.code_depot}.")
     return 'Transaction séquestre confirmée'
 
 
@@ -222,89 +234,133 @@ def preparer_paiement_sequestre(sequestre, reference, lien):
     return sequestre
 
 
-# --- Remise du document ------------------------------------------------------
+# --- Rendez-vous de dépôt au commissariat ------------------------------------------
 
-def confirmer_remise(sequestre_id, inventeur, code):
-    """L'inventeur saisit le code que le perdant lui a donné lors de l'échange."""
+CRENEAUX = ['08:00', '09:00', '10:00', '11:00', '12:00', '14:00', '15:00', '16:00', '17:00']
+CRENEAUX_WEEKEND = ['08:00', '09:00', '10:00', '11:00']
+
+
+def planifier_depot(dossier_id, inventeur, commissariat, jour, heure):
+    """
+    La personne qui a trouvé la pièce choisit le poste, le jour et l'heure du
+    dépôt, avant la date limite. Le rendez-vous peut être modifié tant que la
+    pièce n'est pas déposée.
+    """
     with db_transaction.atomic():
-        sequestre = Transaction.objects.select_for_update().get(pk=sequestre_id)
-        if sequestre.inventeur_id != inventeur.pk:
-            raise ErreurMetier("Seul l'inventeur peut confirmer la remise.")
-        if sequestre.statut != 'en_sequestre':
-            raise ErreurMetier("La récompense n'est pas en séquestre.")
-        if sequestre.confirme_par_inventeur:
-            return sequestre
-        if sequestre.tentatives_code >= TENTATIVES_CODE_MAX:
-            raise ErreurMetier("Trop de tentatives. Contactez le support KLATA.")
-        if code != sequestre.code_restitution:
-            sequestre.tentatives_code += 1
-            sequestre.save(update_fields=['tentatives_code', 'updated_at'])
-            # L'échec doit être enregistré : on sort de l'atomic avant de lever.
-            erreur = ErreurMetier("Code de restitution incorrect.")
-        else:
-            erreur = None
-            sequestre.confirme_par_inventeur = True
-            sequestre.save(update_fields=['confirme_par_inventeur', 'updated_at'])
-            _apres_confirmation(sequestre)
-    if erreur:
-        raise erreur
-    return sequestre
+        dossier = Transaction.objects.select_for_update().get(pk=dossier_id)
+        if dossier.inventeur_id != inventeur.pk:
+            raise ErreurMetier("Seule la personne qui a trouvé la pièce planifie le dépôt.")
+        if dossier.statut != 'en_sequestre':
+            raise ErreurMetier("Le dépôt se planifie une fois la récompense payée.")
+        if dossier.depot_actuel is not None:
+            raise ErreurMetier("La pièce a déjà été déposée.")
+        if not commissariat.active or not commissariat.ouvert:
+            raise ErreurMetier("Ce commissariat n'accepte pas de dépôt pour le moment.")
+
+        week_end = jour.weekday() >= 5
+        if week_end and not commissariat.ouvert_weekend:
+            raise ErreurMetier("Ce commissariat est fermé le week-end.")
+        if heure not in (CRENEAUX_WEEKEND if week_end else CRENEAUX):
+            raise ErreurMetier("Ce créneau n'est pas proposé.")
+
+        heures, minutes = (int(v) for v in heure.split(':'))
+        rdv = timezone.make_aware(datetime.combine(jour, time(heures, minutes)))
+        if rdv <= timezone.now():
+            raise ErreurMetier("Choisissez un créneau à venir.")
+        if dossier.date_limite_depot and rdv > dossier.date_limite_depot:
+            raise ErreurMetier("Le rendez-vous doit avoir lieu avant la date limite de dépôt.")
+
+        dossier.rdv_commissariat = commissariat
+        dossier.rdv_date = rdv
+        dossier.save(update_fields=['rdv_commissariat', 'rdv_date', 'updated_at'])
+        notifier(dossier.perdant, 'RDV', "Rendez-vous de dépôt fixé",
+                 f"Votre pièce sera déposée au {commissariat.libelle} le "
+                 f"{timezone.localtime(rdv):%d/%m/%Y à %H:%M}.")
+    return dossier
 
 
-def confirmer_reception(sequestre_id, perdant):
-    with db_transaction.atomic():
-        sequestre = Transaction.objects.select_for_update().get(pk=sequestre_id)
-        if sequestre.perdant_id != perdant.pk:
-            raise ErreurMetier("Seul le propriétaire peut confirmer la réception.")
-        if sequestre.statut != 'en_sequestre':
-            raise ErreurMetier("La récompense n'est pas en séquestre.")
-        if not sequestre.confirme_par_perdant:
-            sequestre.confirme_par_perdant = True
-            sequestre.save(update_fields=['confirme_par_perdant', 'updated_at'])
-            _apres_confirmation(sequestre)
-    return sequestre
+# --- Délai de dépôt ----------------------------------------------------------------
+
+def traiter_delais_depot(maintenant=None):
+    """
+    À lancer régulièrement (commande verifier_delais_depot) :
+    - rappel à la personne qui a trouvé la pièce avant l'échéance ;
+    - remboursement du propriétaire si la pièce n'est pas déposée à temps.
+    Renvoie (nombre de rappels, nombre de remboursements).
+    """
+    maintenant = maintenant or timezone.now()
+    en_attente_de_depot = Transaction.objects.filter(
+        statut='en_sequestre', active=True, depot__isnull=True, date_limite_depot__isnull=False,
+    )
+
+    rappels = 0
+    seuil_rappel = maintenant + timedelta(hours=settings.RAPPEL_DEPOT_HEURES)
+    for dossier in en_attente_de_depot.filter(
+        rappel_depot_envoye=False, date_limite_depot__gt=maintenant, date_limite_depot__lte=seuil_rappel,
+    ):
+        notifier(dossier.inventeur, 'RDV', "Rappel : dépôt de la pièce",
+                 f"Déposez la pièce avant le {timezone.localtime(dossier.date_limite_depot):%d/%m/%Y à %H:%M} "
+                 f"avec votre code {dossier.code_depot}, sinon le propriétaire sera remboursé.")
+        Transaction.objects.filter(pk=dossier.pk).update(rappel_depot_envoye=True)
+        rappels += 1
+
+    remboursements = 0
+    for dossier in en_attente_de_depot.filter(date_limite_depot__lte=maintenant):
+        try:
+            rembourser(dossier.pk, motif="la pièce n'a pas été déposée dans le délai")
+        except ErreurMetier:
+            continue
+        notifier(dossier.inventeur, 'PAIEMENT', "Dossier annulé",
+                 "La pièce n'a pas été déposée dans le délai : le dossier est annulé et le propriétaire remboursé.")
+        remboursements += 1
+    return rappels, remboursements
 
 
-def _apres_confirmation(sequestre):
-    if sequestre.remise_confirmee and sequestre.declaration_perte_id:
-        DeclarationPerte.objects.filter(pk=sequestre.declaration_perte_id).update(statut='confirme')
-
-
-# --- Décisions de l'administration ---------------------------------------------
+# --- Libération et remboursement ---------------------------------------------------
 
 def liberer(sequestre_id):
+    """
+    Verse la récompense à la personne qui a trouvé la pièce. Appelée
+    automatiquement quand le commissariat confirme la restitution.
+    """
     with db_transaction.atomic():
         sequestre = Transaction.objects.select_for_update().get(pk=sequestre_id)
         if sequestre.statut != 'en_sequestre':
             raise ErreurMetier("Le séquestre n'est pas payé.")
-        if not sequestre.remise_confirmee:
-            raise ErreurMetier("La remise doit être confirmée par les deux parties avant la libération.")
+        depot = sequestre.depot_actuel
+        if depot is None or depot.statut != 'restituee':
+            raise ErreurMetier("La pièce doit d'abord être restituée au commissariat.")
         sequestre.statut = 'libere'
         sequestre.date_liberation = timezone.now()
         sequestre.save(update_fields=['statut', 'date_liberation', 'updated_at'])
         _cloturer_declarations(sequestre)
         notifier(sequestre.inventeur, 'LIBERATION', "Récompense libérée",
-                 f"Votre récompense de {sequestre.montant_inventeur} FCFA a été libérée.")
+                 f"Le propriétaire a récupéré sa pièce. Votre récompense de {sequestre.montant_inventeur} FCFA "
+                 f"est disponible.")
     return sequestre
 
 
-def rembourser(sequestre_id):
+def rembourser(sequestre_id, motif=None):
     """
-    Rembourse le perdant (document jamais remis, litige...). La perte repart
-    en recherche ; la découverte est clôturée pour examen.
+    Rembourse le perdant (pièce non déposée à temps, litige...). La perte
+    repart en recherche ; la découverte est clôturée pour examen.
     """
     with db_transaction.atomic():
         sequestre = Transaction.objects.select_for_update().get(pk=sequestre_id)
         if sequestre.statut != 'en_sequestre':
             raise ErreurMetier("Seule une récompense en séquestre peut être remboursée.")
+        depot = sequestre.depot_actuel
+        if depot is not None and depot.statut == 'restituee':
+            raise ErreurMetier("La pièce a déjà été restituée : la récompense ne peut plus être remboursée.")
         sequestre.statut = 'rembourse'
         sequestre.save(update_fields=['statut', 'updated_at'])
         if sequestre.declaration_perte_id:
             DeclarationPerte.objects.filter(pk=sequestre.declaration_perte_id).update(statut='en_recherche')
         if sequestre.declaration_decouverte_id:
             DeclarationDecouverte.objects.filter(pk=sequestre.declaration_decouverte_id).update(statut='cloture')
+        raison = f" : {motif}" if motif else ""
         notifier(sequestre.perdant, 'PAIEMENT', "Remboursement",
-                 f"Votre paiement de {sequestre.montant_recompense} FCFA vous a été remboursé.")
+                 f"Votre paiement de {sequestre.montant_recompense} FCFA vous a été remboursé{raison}.")
     return sequestre
 
 

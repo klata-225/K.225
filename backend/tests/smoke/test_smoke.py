@@ -21,3 +21,14 @@ class ConfigurationTestCase(SimpleTestCase):
 
     def test_system_check(self):
         call_command('check', fail_level='WARNING')
+
+
+class DocumentationTestCase(TestCase):
+
+    def test_schema_swagger_generable(self):
+        """Le schéma OpenAPI se génère sans conflit (nécessaire à /api/docs/)."""
+        from drf_yasg import openapi
+        from drf_yasg.generators import OpenAPISchemaGenerator
+
+        schema = OpenAPISchemaGenerator(openapi.Info(title='KLATA', default_version='v1')).get_schema(public=True)
+        self.assertIn('/commissariat/depots/', schema['paths'])

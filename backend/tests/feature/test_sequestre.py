@@ -1,47 +1,12 @@
 from django.test import override_settings
-from rest_framework.test import APIClient
 
-from document.models import DeclarationDecouverte, DeclarationPerte
+from document.models import DeclarationPerte
 from notification.models.notification import Notification
-from tests.base_testcase import BaseTestCase
-from tests.support.factories import creer_compte, creer_decouverte, creer_perte
-from transaction.models.transaction import Transaction
-
-URL_WEBHOOK = '/api/transaction/webhook/genius_pay/'
-JETON = 'jeton-de-test'
+from tests.support.factories import creer_compte
+from tests.support.scenarios import DossierTestCase
 
 
-@override_settings(GENIUS_PAY_WEBHOOK_TOKEN=JETON)
-class SequestreTestCase(BaseTestCase):
-
-    def setUp(self):
-        self.perdant = creer_compte('PERDANT')
-        self.inventeur = creer_compte('INVENTEUR')
-        decouverte = creer_decouverte(self.inventeur)
-        perte = creer_perte(self.perdant)
-        self.client_perdant = self.client_pour(self.perdant)
-        self.client_inventeur = self.client_pour(self.inventeur)
-        # Circuit : réclamation par le propriétaire, accès accordé par l'inventeur
-        dossier = self.client_perdant.post('/api/transaction/transactions/reclamer/', {
-            'decouverte': decouverte.pk, 'declaration_perte': perte.pk,
-        }, format='json').json()
-        self.url = f"/api/transaction/transactions/{dossier['id']}/"
-        self.assertEqual(self.client_inventeur.post(f'{self.url}accorder_acces/').status_code, 200)
-        self.transaction = Transaction.objects.get()
-
-    def webhook(self, statut='SUCCESS', montant='5000.00', jeton=JETON, reference=None):
-        self.transaction.refresh_from_db()
-        return APIClient().post(URL_WEBHOOK, {
-            'reference': reference or self.transaction.reference_genius,
-            'statut': statut,
-            'montant': montant,
-        }, format='json', HTTP_X_GENIUS_WEBHOOK_TOKEN=jeton)
-
-    def payer(self):
-        reponse = self.client_perdant.post(f'{self.url}initier_sequestre/')
-        self.assertEqual(reponse.status_code, 200, reponse.content)
-        self.assertEqual(self.webhook().status_code, 200)
-        self.transaction.refresh_from_db()
+class SequestreTestCase(DossierTestCase):
 
     # --- Écriture directe interdite ------------------------------------------
 
@@ -99,7 +64,9 @@ class SequestreTestCase(BaseTestCase):
     def test_paiement_reussi(self):
         self.payer()
         self.assertEqual(self.transaction.statut, 'en_sequestre')
-        self.assertEqual(len(self.transaction.code_restitution), 6)
+        self.assertRegex(self.transaction.code_depot, r'^DEP-\d{6}$')
+        self.assertRegex(self.transaction.code_retrait, r'^RET-\d{6}$')
+        self.assertIsNotNone(self.transaction.date_limite_depot)
         self.assertEqual(DeclarationPerte.objects.get().statut, 'en_verification')
         self.assertTrue(Notification.objects.filter(type_notif='SEQUESTRE').exists())
 
@@ -118,63 +85,29 @@ class SequestreTestCase(BaseTestCase):
         self.payer()
         self.assertEqual(self.transaction.statut, 'en_sequestre')
 
-    def test_code_visible_uniquement_par_le_perdant(self):
+    def test_codes_montres_a_la_bonne_personne(self):
         self.payer()
-        self.assertEqual(self.client_perdant.get(self.url).json()['code_restitution'], self.transaction.code_restitution)
-        self.assertIsNone(self.client_inventeur.get(self.url).json()['code_restitution'])
+        vu_inventeur = self.client_inventeur.get(self.url).json()
+        vu_perdant = self.client_perdant.get(self.url).json()
+        self.assertEqual(vu_inventeur['code_depot'], self.transaction.code_depot)
+        self.assertIsNone(vu_inventeur['code_retrait'])
+        self.assertIsNone(vu_perdant['code_depot'])
+        # Le code de retrait n'apparaît qu'une fois la pièce au commissariat
+        self.assertIsNone(vu_perdant['code_retrait'])
+        self.assertEqual(vu_perdant['etape'], 2)
 
-    # --- Remise et libération --------------------------------------------------
+    # --- Remboursement -------------------------------------------------------------
 
-    def test_parcours_complet(self):
+    def test_remboursement_par_l_admin(self):
         self.payer()
-        code = self.transaction.code_restitution
-        faux = '000000' if code != '000000' else '111111'
-        reponse = self.client_inventeur.post(f'{self.url}confirmer_remise/', {'code_restitution': faux}, format='json')
-        self.assertEqual(reponse.status_code, 400)
-        self.transaction.refresh_from_db()
-        self.assertEqual(self.transaction.tentatives_code, 1)
-
-        reponse = self.client_inventeur.post(f'{self.url}confirmer_remise/', {'code_restitution': code}, format='json')
-        self.assertEqual(reponse.status_code, 200)
-        self.assertTrue(reponse.json()['confirme_par_inventeur'])
-
-        # Libération impossible tant que le perdant n'a pas confirmé
-        admin = creer_compte(is_staff=True)
-        client_admin = self.client_pour(admin)
-        self.assertEqual(client_admin.post(f'{self.url}liberer/').status_code, 400)
-
-        self.assertEqual(self.client_perdant.post(f'{self.url}confirmer_reception/').status_code, 200)
-        self.assertEqual(DeclarationPerte.objects.get().statut, 'confirme')
-
-        # Seul un administrateur peut libérer
-        self.assertEqual(self.client_perdant.post(f'{self.url}liberer/').status_code, 403)
-        reponse = client_admin.post(f'{self.url}liberer/')
-        self.assertEqual(reponse.status_code, 200, reponse.content)
-        self.transaction.refresh_from_db()
-        self.assertEqual(self.transaction.statut, 'libere')
-        self.assertEqual(DeclarationPerte.objects.get().statut, 'cloture')
-        self.assertEqual(DeclarationDecouverte.objects.get().statut, 'cloture')
-
-    def test_seul_l_inventeur_confirme_la_remise(self):
-        self.payer()
-        reponse = self.client_perdant.post(
-            f'{self.url}confirmer_remise/', {'code_restitution': self.transaction.code_restitution}, format='json'
-        )
-        self.assertEqual(reponse.status_code, 400)
-
-    def test_blocage_du_code_apres_5_erreurs(self):
-        self.payer()
-        code = self.transaction.code_restitution
-        faux = '000000' if code != '000000' else '111111'
-        for _ in range(5):
-            self.client_inventeur.post(f'{self.url}confirmer_remise/', {'code_restitution': faux}, format='json')
-        reponse = self.client_inventeur.post(f'{self.url}confirmer_remise/', {'code_restitution': code}, format='json')
-        self.assertEqual(reponse.status_code, 400)
-
-    def test_remboursement(self):
-        self.payer()
+        self.assertEqual(self.client_perdant.post(f'{self.url}rembourser/').status_code, 403)
         client_admin = self.client_pour(creer_compte(is_staff=True))
         self.assertEqual(client_admin.post(f'{self.url}rembourser/').status_code, 200)
         self.transaction.refresh_from_db()
         self.assertEqual(self.transaction.statut, 'rembourse')
         self.assertEqual(DeclarationPerte.objects.get().statut, 'en_recherche')
+
+    def test_plus_de_remise_directe(self):
+        self.payer()
+        for action in ('confirmer_remise', 'confirmer_reception', 'liberer'):
+            self.assertEqual(self.client_inventeur.post(f'{self.url}{action}/').status_code, 404, action)
