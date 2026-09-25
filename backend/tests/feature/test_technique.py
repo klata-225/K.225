@@ -121,3 +121,24 @@ class ProcessusDeFondTestCase(BaseTestCase):
         sortie = StringIO()
         call_command('lancer_taches', '--une-fois', stdout=sortie)
         self.assertIn('délais', sortie.getvalue())
+
+
+class RapprochementTestCase(DossierTestCase):
+
+    def test_aucun_ecart_apres_un_paiement_normal(self):
+        from transaction.rapprochement import anomalies
+        self.payer()
+        self.assertEqual(anomalies(), [])
+
+    def test_dossier_consigne_sans_paiement(self):
+        from transaction.rapprochement import anomalies
+        Transaction.objects.update(statut='en_sequestre')
+        self.assertEqual([e['type'] for e in anomalies()], ['paye_sans_paiement'])
+
+    def test_paiement_recu_non_applique(self):
+        from transaction.models import ReferencePaiement
+        from transaction.rapprochement import anomalies
+        self.payer()
+        Transaction.objects.update(statut='en_attente')
+        self.assertIn('paiement_non_applique', [e['type'] for e in anomalies()])
+        self.assertTrue(ReferencePaiement.objects.filter(statut='reussi').exists())

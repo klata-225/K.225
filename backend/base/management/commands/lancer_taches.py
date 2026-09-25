@@ -6,7 +6,8 @@ Processus de fond de KLATA : remplace le cron, sans Redis ni Celery.
 
 - chaque minute : relance des SMS en échec (file d'envoi) ;
 - toutes les 15 minutes : délais des dossiers (voir verifier_delais_depot) ;
-- une fois par jour : purge des données personnelles des dossiers terminés (purger_donnees).
+- une fois par jour : purge des données personnelles des dossiers terminés (purger_donnees)
+  et rapprochement des paiements (rapprocher_paiements).
 """
 import logging
 import time
@@ -19,6 +20,7 @@ from django.db import close_old_connections
 from django.utils import timezone
 
 from base.management.commands.purger_donnees import purger
+from transaction.rapprochement import rapprocher
 
 from notification.services import traiter_file_sms
 from transaction.services import traiter_delais_depot, traiter_pieces_oubliees, traiter_reponses_acces
@@ -66,6 +68,7 @@ class Command(BaseCommand):
                     purge = purger(timezone.now() - timedelta(days=settings.DUREE_CONSERVATION_JOURS))
                     derniere_purge = debut
                     logger.info("Purge des données personnelles : %s", purge)
+                    rapprocher()
             except Exception:
                 # Une erreur ne doit pas arrêter le processus : elle est journalisée et le passage suivant réessaie
                 logger.exception("Erreur pendant les tâches de fond.")

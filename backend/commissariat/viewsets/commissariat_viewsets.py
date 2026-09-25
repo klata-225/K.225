@@ -1,17 +1,19 @@
+import logging
+
 from django.utils import timezone
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework import mixins, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from base.exceptions import erreur
 from base.throttles import LecturePubliqueThrottle
-from rest_framework.views import APIView
-
-from commissariat import services
 from base.utils import distance_km
-from commissariat.models import Alerte, Commissariat, Depot
+from commissariat import services
+from commissariat.journal import journaliser
+from commissariat.models import Alerte, Commissariat, Depot, Inventaire
 from commissariat.permissions import EstAgent, agent_de
 from commissariat.serializers import (
     AgentSerializer,
@@ -20,11 +22,13 @@ from commissariat.serializers import (
     DepotCreationSerializer,
     DepotSerializer,
     DossierGuichetSerializer,
+    InventaireSerializer,
     ReclamationGuichetSerializer,
     SignatureDechargeSerializer,
     ValidationRestitutionSerializer,
 )
 
+logger = logging.getLogger('klata.guichet')
 
 
 class CommissariatViewSet(viewsets.ReadOnlyModelViewSet):
@@ -255,3 +259,38 @@ class AlerteViewSet(mixins.CreateModelMixin,
         alerte.statut = 'localise'
         alerte.save(update_fields=['statut', 'updated_at'])
         return Response(self.get_serializer(alerte).data)
+
+
+class InventaireView(APIView):
+    """
+    GET : derniers inventaires du poste. POST : l'agent coche les pièces présentes
+    au coffre ; les pièces « en garde » au registre mais absentes sont signalées.
+    """
+    permission_classes = [EstAgent]
+
+    def get(self, request):
+        agent = agent_de(request.user)
+        return Response([
+            {'id': i.pk, 'date': i.created_at, 'agent': i.agent.nom, 'pieces_attendues': i.pieces_attendues,
+             'manquants': i.manquants, 'conforme': i.conforme}
+            for i in Inventaire.objects.filter(commissariat=agent.commissariat).select_related('agent')[:12]
+        ])
+
+    @swagger_auto_schema(request_body=InventaireSerializer)
+    def post(self, request):
+        serializer = InventaireSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        agent = agent_de(request.user)
+        en_garde = set(Depot.objects.filter(commissariat=agent.commissariat, statut='en_garde').values_list('pk', flat=True))
+        manquants = sorted(en_garde - set(serializer.validated_data['presents']))
+        inventaire = Inventaire.objects.create(
+            commissariat=agent.commissariat, agent=agent, pieces_attendues=len(en_garde), manquants=manquants,
+            commentaire=serializer.validated_data.get('commentaire', ''),
+        )
+        journaliser('inventaire', agent=agent, pieces_attendues=len(en_garde), manquants=manquants)
+        if manquants:
+            logger.error("Inventaire %s du poste %s : %s pièce(s) manquante(s) : %s",
+                         inventaire.pk, agent.commissariat.code, len(manquants), manquants)
+        return Response({'id': inventaire.pk, 'pieces_attendues': len(en_garde), 'manquants': manquants,
+                         'conforme': not manquants}, status=status.HTTP_201_CREATED)
+

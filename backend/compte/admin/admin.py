@@ -14,6 +14,7 @@ class CompteAdmin(UserAdmin):
         'type_compte',
         'is_verified',
         'identite_verifiee',
+        'risque',
         'is_staff',
         'date_joined'
     ]
@@ -22,6 +23,12 @@ class CompteAdmin(UserAdmin):
     search_fields = ['telephone', 'first_name', 'last_name']
     ordering = ['-date_joined']
     readonly_fields = ['date_joined', 'last_login', 'identite_verifiee_le']
+
+    @admin.display(description="Risque")
+    def risque(self, compte):
+        from transaction.risque import evaluer
+        score, raisons = evaluer(compte)
+        return f"{score} — {'; '.join(raisons)}" if raisons else score
 
     @admin.action(description="Valider la pièce d'identité (après comparaison des photos)")
     def valider_identite(self, request, queryset):

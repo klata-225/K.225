@@ -43,6 +43,7 @@ class DeclarationPerteSerializer(serializers.ModelSerializer):
             'piece_identite_recto',
             'piece_identite_verso',
             'statut',
+            'reference_suivi',
             'active',
             'created_at',
             'updated_at',

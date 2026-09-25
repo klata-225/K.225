@@ -5,6 +5,7 @@ from commissariat.serializers.commissariat_serializers import (
     DepotCreationSerializer,
     DepotSerializer,
     DossierGuichetSerializer,
+    InventaireSerializer,
     ReclamationGuichetSerializer,
     SignatureDechargeSerializer,
     ValidationRestitutionSerializer,

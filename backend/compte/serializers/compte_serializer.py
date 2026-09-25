@@ -23,6 +23,8 @@ class CompteSerializer(serializers.ModelSerializer):
             'piece_identite_verso',
             'is_verified',
             'identite_verifiee',
+            'is_staff',
+            'is_staff',
             'date_joined',
         ]
         read_only_fields = [

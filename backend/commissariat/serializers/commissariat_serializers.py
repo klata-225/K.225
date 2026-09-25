@@ -188,6 +188,13 @@ class AlerteSerializer(serializers.ModelSerializer):
         model = Alerte
         fields = [
             'id', 'code', 'type_document', 'nom_proprietaire', 'date_perte', 'lieu_perte',
-            'motif', 'gravite', 'statut', 'recompense', 'agent', 'created_at',
+            'motif', 'gravite', 'statut', 'est_vol', 'recompense', 'agent', 'created_at',
         ]
         read_only_fields = ['id', 'code', 'recompense', 'agent', 'created_at']
+
+
+class InventaireSerializer(serializers.Serializer):
+    """Pièces réellement présentes au coffre (identifiants des dépôts du registre)."""
+    presents = serializers.ListField(child=serializers.IntegerField(), allow_empty=True)
+    commentaire = serializers.CharField(required=False, allow_blank=True, max_length=1000)
+

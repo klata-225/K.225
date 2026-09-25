@@ -18,7 +18,8 @@ from django.core.cache import cache
 from django.db import transaction as db_transaction
 from django.utils import timezone
 
-from commissariat.models import Depot
+from commissariat.journal import journaliser
+from commissariat.models import Alerte, Depot
 from notification.services import notifier
 from transaction import services as services_dossier
 from transaction.models.transaction import Transaction
@@ -121,6 +122,17 @@ def deposer(agent, code_depot, etat_piece, numero_piece_deposant, photo=None):
             numero_piece_deposant=numero_piece_deposant.strip(),
             photo_depot=photo,
         )
+        journaliser('depot', agent=agent, depot=depot, etat=etat_piece, photo=bool(photo))
+
+        # Pièce signalée volée à la police : elle reste au poste, dossier en litige
+        decouverte = dossier.declaration_decouverte
+        if decouverte and _signalee_volee(decouverte):
+            depot.statut = 'litige'
+            depot.save(update_fields=['statut', 'updated_at'])
+            journaliser('depot_signale_vol', agent=agent, depot=depot)
+            logger.warning("Dépôt %s : pièce signalée volée, dossier %s en litige.", depot.pk, dossier.pk)
+            return depot
+
         notifier(dossier.perdant, 'RDV', "Votre pièce est au commissariat",
                  f"Votre pièce vous attend au {agent.commissariat.libelle} ({agent.commissariat.adresse}). "
                  f"Présentez-vous avec une pièce d'identité et votre code de retrait {dossier.code_retrait}.")
@@ -131,6 +143,15 @@ def deposer(agent, code_depot, etat_piece, numero_piece_deposant, photo=None):
 
 
 # --- Restitution -----------------------------------------------------------------
+
+def _signalee_volee(decouverte):
+    """Une alerte « pièce volée » active porte le même nom (normalisé) que la pièce déposée."""
+    from base.utils import normaliser_nom
+    for alerte in Alerte.objects.filter(active=True, est_vol=True).exclude(statut='localise'):
+        if normaliser_nom(alerte.nom_proprietaire) == decouverte.nom_normalise:
+            return True
+    return False
+
 
 def _depot_au_guichet(agent, depot_id):
     depot = Depot.objects.select_for_update().select_related('dossier').filter(pk=depot_id).first()
@@ -153,7 +174,9 @@ def ouvrir_restitution(agent, code_retrait):
         _code_inconnu(agent, code)
         raise ErreurMetier("Aucune pièce en garde ne correspond à ce code.")
     with db_transaction.atomic():
-        return _depot_au_guichet(agent, depot.pk)
+        depot = _depot_au_guichet(agent, depot.pk)
+        journaliser('consultation_restitution', agent=agent, depot=depot)
+        return depot
 
 
 def valider_restitution(agent, depot_id, numero_piece_proprietaire):
@@ -172,6 +195,7 @@ def valider_restitution(agent, depot_id, numero_piece_proprietaire):
             'agent_restitution', 'numero_piece_proprietaire', 'jeton_decharge',
             'jeton_expire_le', 'decharge_signee_le', 'updated_at',
         ])
+        journaliser('identite_verifiee', agent=agent, depot=depot)
     return depot
 
 
@@ -190,6 +214,7 @@ def signer_decharge(proprietaire, jeton):
             raise ErreurMetier("Seul le propriétaire de la pièce peut signer cette décharge.")
         depot.decharge_signee_le = timezone.now()
         depot.save(update_fields=['decharge_signee_le', 'updated_at'])
+        journaliser('decharge_signee', depot=depot, compte=proprietaire)
     return depot
 
 
@@ -205,6 +230,7 @@ def confirmer_restitution(agent, depot_id):
         depot.jeton_decharge = ''
         depot.save(update_fields=['statut', 'date_restitution', 'agent_restitution', 'jeton_decharge', 'updated_at'])
         services_dossier.liberer(depot.dossier_id)
+        journaliser('restitution', agent=agent, depot=depot)
         notifier(depot.dossier.perdant, 'LIBERATION', "Pièce récupérée",
                  f"Vous avez récupéré votre pièce au {depot.commissariat.libelle}. Merci d'avoir utilisé KLATA.")
     return depot

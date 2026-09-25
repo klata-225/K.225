@@ -153,3 +153,34 @@ class DeclarationPerteViewSet(DeclarationMixin, viewsets.ModelViewSet):
                     'lieu_decouverte': decouverte.lieu_decouverte,
                 })
         return Response(resultats, status=status.HTTP_200_OK)
+
+    @action(detail=False, methods=['post'], permission_classes=[permissions.AllowAny],
+            authentication_classes=[], throttle_scope='recherche')
+    def suivi(self, request):
+        """
+        Suivi sans compte : numéro de suivi (PER-XXXXXX) et téléphone laissé à la
+        déclaration. Ne renvoie que l'état de la déclaration, jamais son contenu.
+        """
+        from base.utils import normaliser_telephone
+
+        reference = str(request.data.get('reference', '')).strip().upper()
+        telephone = normaliser_telephone(str(request.data.get('telephone', '')))
+        if telephone and not telephone.startswith('+'):
+            chiffres = ''.join(c for c in telephone if c.isdigit())
+            telephone = f'+225{chiffres}' if len(chiffres) == 10 else telephone
+        perte = DeclarationPerte.objects.filter(reference_suivi=reference, active=True).select_related(
+            'type_document'
+        ).first() if reference else None
+        if perte is None or perte.telephone_contact != telephone:
+            return Response({'erreur': "Aucune déclaration ne correspond à ce numéro de suivi et ce téléphone."},
+                            status=status.HTTP_404_NOT_FOUND)
+        return Response({
+            'reference': perte.reference_suivi,
+            'type_document': perte.type_document.slug,
+            'statut': perte.statut,
+            'statut_libelle': perte.get_statut_display(),
+            'date_perte': perte.date_perte,
+            'declaree_le': perte.created_at,
+            'compte_cree': perte.perdant_id is not None,
+        })
+

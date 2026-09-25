@@ -4,6 +4,7 @@ from commissariat.viewsets.commissariat_viewsets import (
     CommissariatViewSet,
     DepotViewSet,
     DossierGuichetView,
+    InventaireView,
     ReclamationViewSet,
     SignatureDechargeView,
 )

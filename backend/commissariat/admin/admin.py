@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from commissariat.models import Agent, Alerte, Commissariat, Depot
+from commissariat.models import Agent, Alerte, Commissariat, Depot, Inventaire, JournalGuichet
 
 
 @admin.register(Commissariat)
@@ -47,3 +47,36 @@ class AlerteAdmin(admin.ModelAdmin):
     list_display = ['code', 'type_document', 'nom_proprietaire', 'gravite', 'statut', 'agent', 'created_at']
     list_filter = ['gravite', 'statut']
     search_fields = ['nom_proprietaire', 'type_document']
+
+
+@admin.register(JournalGuichet)
+class JournalGuichetAdmin(admin.ModelAdmin):
+    """Journal d'audit : consultation seulement (vérifier l'intégrité : manage.py verifier_journal)."""
+    list_display = ['created_at', 'action', 'commissariat_id', 'agent_id', 'dossier_id', 'depot_id']
+    list_filter = ['action']
+    search_fields = ['dossier_id', 'depot_id']
+    readonly_fields = [f.name for f in JournalGuichet._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Inventaire)
+class InventaireAdmin(admin.ModelAdmin):
+    list_display = ['commissariat', 'created_at', 'agent', 'pieces_attendues', 'conforme']
+    list_filter = ['commissariat']
+    readonly_fields = ['commissariat', 'agent', 'pieces_attendues', 'manquants', 'commentaire', 'created_at']
+
+    @admin.display(boolean=True, description="Conforme")
+    def conforme(self, inventaire):
+        return inventaire.conforme
+
+    def has_add_permission(self, request):
+        return False
+

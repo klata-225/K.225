@@ -1,0 +1,118 @@
+"""
+Lot 4 : journal d'audit du guichet, pièce signalée volée, inventaire du coffre,
+suivi public d'une déclaration, supervision et score de risque.
+"""
+from io import StringIO
+
+from django.core.management import call_command
+from django.core.management.base import CommandError
+
+from commissariat.journal import verifier_chaine
+from commissariat.models import Alerte, Depot, Inventaire, JournalGuichet
+from document.models import DeclarationPerte
+from tests.feature.test_correctifs_audit import BASE, deposer
+from tests.support.factories import creer_compte, creer_decouverte
+from tests.support.scenarios import DossierTestCase, creer_agent
+from transaction.risque import evaluer
+
+
+class JournalGuichetTestCase(DossierTestCase):
+
+    def test_actes_journalises_et_chaine_intacte(self):
+        self.payer()
+        client_agent = self.client_pour(creer_agent().compte)
+        deposer(client_agent, self.transaction.code_depot)
+        self.transaction.refresh_from_db()
+        client_agent.post(f'{BASE}reclamations/', {'code_retrait': self.transaction.code_retrait}, format='json')
+        actions = list(JournalGuichet.objects.order_by('id').values_list('action', flat=True))
+        self.assertEqual(actions, ['depot', 'consultation_restitution'])
+        self.assertEqual(verifier_chaine(), (2, None))
+
+    def test_modification_detectee(self):
+        self.payer()
+        deposer(self.client_pour(creer_agent().compte), self.transaction.code_depot)
+        JournalGuichet.objects.update(details={'etat': 'tres_abime'})
+        with self.assertRaises(CommandError):
+            call_command('verifier_journal', stdout=StringIO())
+
+
+class PieceVoleeTestCase(DossierTestCase):
+
+    def test_depot_d_une_piece_signalee_volee_en_litige(self):
+        self.payer()
+        agent = creer_agent()
+        Alerte.objects.create(type_document='CNI', nom_proprietaire='Kouassi Aya Marie', date_perte='2026-09-01',
+                              motif='Vol à l’arraché', gravite='HAUTE', agent=agent, est_vol=True)
+        reponse = deposer(self.client_pour(agent.compte), self.transaction.code_depot)
+        self.assertEqual(reponse.status_code, 201, reponse.content)
+        self.assertEqual(Depot.objects.get().statut, 'litige')
+        self.assertTrue(JournalGuichet.objects.filter(action='depot_signale_vol').exists())
+
+
+class InventaireTestCase(DossierTestCase):
+
+    def test_piece_manquante_signalee(self):
+        self.payer()
+        agent = creer_agent()
+        client_agent = self.client_pour(agent.compte)
+        deposer(client_agent, self.transaction.code_depot)
+        reponse = client_agent.post(f'{BASE}inventaires/', {'presents': []}, format='json')
+        self.assertEqual(reponse.status_code, 201, reponse.content)
+        self.assertEqual(reponse.json()['manquants'], [Depot.objects.get().pk])
+        reponse = client_agent.post(f'{BASE}inventaires/', {'presents': [Depot.objects.get().pk]}, format='json')
+        self.assertTrue(reponse.json()['conforme'])
+        self.assertEqual(Inventaire.objects.count(), 2)
+        self.assertEqual(len(client_agent.get(f'{BASE}inventaires/').json()), 2)
+
+    def test_reserve_aux_agents(self):
+        self.assertEqual(self.client_perdant.post(f'{BASE}inventaires/', {'presents': []}, format='json').status_code, 403)
+
+
+class SuiviPublicTestCase(DossierTestCase):
+    URL = '/api/v1/document/pertes/suivi/'
+
+    def test_suivi_avec_numero_et_telephone(self):
+        perte = DeclarationPerte.objects.get()
+        self.assertRegex(perte.reference_suivi, r'^PER-[A-Z2-9]{6}$')
+        reponse = self.client.post(self.URL, {'reference': perte.reference_suivi.lower(),
+                                              'telephone': perte.telephone_contact}, format='json')
+        self.assertEqual(reponse.status_code, 200, reponse.content)
+        self.assertEqual(reponse.json()['statut'], perte.statut)
+        self.assertNotIn('nom_proprietaire', reponse.json())
+
+    def test_mauvais_telephone_refuse(self):
+        perte = DeclarationPerte.objects.get()
+        reponse = self.client.post(self.URL, {'reference': perte.reference_suivi, 'telephone': '+2250100000000'},
+                                   format='json')
+        self.assertEqual(reponse.status_code, 404)
+
+
+class SupervisionTestCase(DossierTestCase):
+    URL = '/api/v1/supervision/'
+
+    def test_reservee_a_l_equipe(self):
+        self.assertEqual(self.client_perdant.get(self.URL).status_code, 403)
+
+    def test_indicateurs_et_postes(self):
+        self.payer()
+        deposer(self.client_pour(creer_agent().compte), self.transaction.code_depot)
+        donnees = self.client_pour(creer_compte(is_staff=True)).get(self.URL).json()
+        self.assertEqual(donnees['indicateurs']['dossiers_payes'], 1)
+        self.assertEqual(donnees['indicateurs']['sommes_en_sequestre'], 5000)
+        poste = next(p for p in donnees['postes'] if p['en_garde'])
+        self.assertEqual(poste['en_garde'], 1)
+        self.assertEqual(donnees['a_traiter']['ecarts_paiement'], 0)
+
+
+class RisqueTestCase(DossierTestCase):
+
+    def test_nombreuses_trouvailles_signalees(self):
+        compte = creer_compte()
+        for i in range(5):
+            creer_decouverte(compte, numero_document=f'CI-R{i}')
+        score, raisons = evaluer(compte)
+        self.assertGreaterEqual(score, 30)
+        self.assertIn('5 pièces déclarées trouvées en 30 jours', raisons)
+
+    def test_compte_ordinaire(self):
+        self.assertEqual(evaluer(self.perdant), (0, []))

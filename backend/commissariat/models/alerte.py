@@ -33,6 +33,8 @@ class Alerte(StandardModel):
     gravite = models.CharField(max_length=10, choices=GRAVITE_CHOICES, verbose_name="Gravité")
     statut = models.CharField(max_length=10, choices=STATUT_CHOICES, default='active', verbose_name="Statut")
     agent = models.ForeignKey(Agent, on_delete=models.PROTECT, related_name='alertes', verbose_name="Créée par")
+    # Pièce déclarée volée à la police : si elle est déposée au guichet, le dossier passe en litige
+    est_vol = models.BooleanField(default=False, verbose_name="Déclarée volée")
 
     @property
     def code(self):

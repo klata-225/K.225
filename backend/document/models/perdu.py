@@ -14,6 +14,16 @@ from base.utils import (
 from document.models.type_document import TypeDocument
 
 
+def nouvelle_reference_suivi():
+    """« PER-7K3Q9X » : lettres et chiffres sans ambiguïté (ni 0/O ni 1/I)."""
+    import secrets
+    alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+    while True:
+        reference = 'PER-' + ''.join(secrets.choice(alphabet) for _ in range(6))
+        if not DeclarationPerte.objects.filter(reference_suivi=reference).exists():
+            return reference
+
+
 class DeclarationPerte(StandardModel):
 
     class Meta:
@@ -111,6 +121,9 @@ class DeclarationPerte(StandardModel):
 
     # Valeurs normalisées pour le rapprochement (calculées à l'enregistrement)
     numero_normalise = models.CharField(max_length=100, blank=True, editable=False, db_index=True)
+    # Numéro de suivi donné au déclarant : suivre sa déclaration sans compte (avec son téléphone)
+    reference_suivi = models.CharField(max_length=12, unique=True, null=True, blank=True, editable=False,
+                                       verbose_name="Numéro de suivi")
     nom_normalise = models.CharField(max_length=200, blank=True, editable=False, db_index=True)
 
     # Découvertes déjà signalées au propriétaire (une seule alerte par pièce)
@@ -122,6 +135,8 @@ class DeclarationPerte(StandardModel):
     )
 
     def save(self, *args, **kwargs):
+        if not self.reference_suivi:
+            self.reference_suivi = nouvelle_reference_suivi()
         self.numero_normalise = empreinte_numero(self.numero_document)
         self.nom_normalise = normaliser_nom(self.nom_proprietaire)
         if kwargs.get('update_fields') is not None:

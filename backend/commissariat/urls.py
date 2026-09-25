@@ -7,6 +7,7 @@ from commissariat.viewsets import (
     CommissariatViewSet,
     DepotViewSet,
     DossierGuichetView,
+    InventaireView,
     ReclamationViewSet,
     SignatureDechargeView,
 )
@@ -22,4 +23,5 @@ urlpatterns = [
     path('moi/', AgentConnecteView.as_view(), name='agent-moi'),
     path('dossiers/<str:code>/', DossierGuichetView.as_view(), name='dossier-guichet'),
     path('decharges/signer/', SignatureDechargeView.as_view(), name='decharge-signer'),
+    path('inventaires/', InventaireView.as_view(), name='inventaires'),
 ]

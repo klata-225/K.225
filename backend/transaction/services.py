@@ -686,6 +686,8 @@ def transferer_depot(depot_id):
         notifier(sequestre.inventeur, 'LIBERATION', "Récompense libérée",
                  f"La pièce que vous avez déposée n'a pas été retirée et a été transmise à l'administration. "
                  f"Votre récompense de {sequestre.montant_inventeur} FCFA est disponible.")
+        from commissariat.journal import journaliser
+        journaliser('transfert', depot=depot)
         logger.warning("Dépôt %s transféré à l'administration après %s jours.", depot.pk, settings.DEPOT_DUREE_MAX_JOURS)
     return depot
 
