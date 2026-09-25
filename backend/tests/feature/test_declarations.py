@@ -1,6 +1,8 @@
 from rest_framework.test import APIClient
 
 from document.models import DeclarationDecouverte, DeclarationPerte
+from compte.models import Compte
+from compte.otp import demander_code
 from tests.base_testcase import BaseTestCase
 from tests.support.factories import creer_compte, creer_decouverte, creer_perte
 
@@ -108,16 +110,29 @@ class DeclarationSansCompteTestCase(BaseTestCase):
 
     def test_rattachement_a_la_verification_du_numero(self):
         APIClient().post(URL_PERTES, self.donnees(), format='json')
-        compte = creer_compte(telephone='+2250712345678')
-        compte.otp_envoye_le = None
-        code = compte.generer_otp()
+        self.assertFalse(DeclarationPerte.objects.get().numero_verifie)
+        code = demander_code('+2250712345678')
         reponse = APIClient().post('/api/compte/otp/verifier/', {
             'telephone': '+2250712345678', 'otp_code': code,
         }, format='json')
         self.assertEqual(reponse.status_code, 200)
         self.assertEqual(reponse.json()['declarations_rattachees'], 1)
-        self.assertEqual(DeclarationPerte.objects.get().perdant, compte)
+        perte = DeclarationPerte.objects.get()
+        compte = Compte.objects.get(telephone='+2250712345678')
+        self.assertEqual(perte.perdant, compte)
+        self.assertTrue(perte.numero_verifie)
         self.assertEqual(self.client_pour(compte).get(URL_PERTES).json()['count'], 1)
+
+    def test_piece_d_identite_refusee_sans_compte(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from io import BytesIO
+        from PIL import Image
+        tampon = BytesIO()
+        Image.new('RGB', (10, 10)).save(tampon, 'PNG')
+        image = SimpleUploadedFile('cni.png', tampon.getvalue(), content_type='image/png')
+        reponse = APIClient().post(URL_PERTES, {**self.donnees(), 'piece_identite_recto': image}, format='multipart')
+        self.assertEqual(reponse.status_code, 400)
+        self.assertIn('piece_identite_recto', reponse.json())
 
     def test_connecte_prend_son_numero_par_defaut(self):
         compte = creer_compte()
@@ -147,7 +162,7 @@ class DeclarationDecouverteTestCase(BaseTestCase):
         self.assertFalse(reponse.json()['frais_payes'])
 
     def test_frais_payes_non_modifiable(self):
-        decouverte = creer_decouverte(self.inventeur)
+        decouverte = creer_decouverte(self.inventeur, frais_payes=False)
         self.client.patch(f'{URL_DECOUVERTES}{decouverte.pk}/', {'frais_payes': True}, format='json')
         decouverte.refresh_from_db()
         self.assertFalse(decouverte.frais_payes)
@@ -166,8 +181,20 @@ class RecherchePubliqueTestCase(BaseTestCase):
     def rechercher(self, **donnees):
         return self.client.post(URL_RECHERCHE, {'type_document': 'cni', **donnees}, format='json')
 
-    def test_par_numero(self):
-        reponse = self.rechercher(numero_document='ci 998877')
+    def test_numero_seul_refuse(self):
+        """Le numéro seul ne suffit plus à savoir que la pièce de quelqu'un a été trouvée."""
+        self.assertEqual(self.rechercher(numero_document='ci 998877').status_code, 400)
+
+    def test_mauvais_numero_ne_revele_rien(self):
+        reponse = self.rechercher(nom_proprietaire='Kouassi Aya Marie', numero_document='CI-000000')
+        self.assertFalse(reponse.json()['correspondance'])
+
+    def test_pieces_non_publiees_invisibles(self):
+        DeclarationDecouverte.objects.update(frais_payes=False)
+        self.assertFalse(self.rechercher(nom_proprietaire='Kouassi Aya Marie').json()['correspondance'])
+
+    def test_par_nom_et_numero(self):
+        reponse = self.rechercher(nom_proprietaire='Kouassi Aya Marie', numero_document='ci 998877')
         self.assertEqual(reponse.status_code, 200)
         self.assertTrue(reponse.json()['correspondance'])
         resultat = reponse.json()['resultats'][0]
@@ -185,4 +212,4 @@ class RecherchePubliqueTestCase(BaseTestCase):
 
     def test_decouverte_deja_attribuee_non_visible(self):
         DeclarationDecouverte.objects.update(statut='matche')
-        self.assertFalse(self.rechercher(numero_document='CI998877').json()['correspondance'])
+        self.assertFalse(self.rechercher(nom_proprietaire='Kouassi Aya Marie').json()['correspondance'])

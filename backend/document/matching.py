@@ -14,6 +14,7 @@ Un nom partiel ('KONE' contre 'KONE AMADOU') ne suffit jamais.
 """
 import logging
 
+from django.conf import settings
 from django.db.models import Q
 
 from document.models.perdu import DeclarationPerte
@@ -49,13 +50,21 @@ def _correspond(a_numero, a_nom, b):
     return calculer_score(a_numero, a_nom, b.numero_normalise, b.nom_normalise) > 0
 
 
+def decouvertes_publiees():
+    """Pièces trouvées réclamables : disponibles et, si exigé, frais d'annonce payés."""
+    queryset = DeclarationDecouverte.objects.filter(statut='en_attente', active=True)
+    if settings.FRAIS_DECLARATION_OBLIGATOIRES:
+        queryset = queryset.filter(frais_payes=True)
+    return queryset
+
+
 def decouvertes_correspondantes(perte):
     """Pièces trouvées, encore disponibles, qui correspondent à cette perte."""
     if not (perte.numero_normalise or perte.nom_normalise):
         return []
     candidats = (
-        DeclarationDecouverte.objects
-        .filter(type_document=perte.type_document, statut='en_attente', active=True)
+        decouvertes_publiees()
+        .filter(type_document=perte.type_document)
         .filter(_filtre_candidats(perte.numero_normalise, perte.nom_normalise))
         .order_by('created_at')
     )
@@ -70,7 +79,7 @@ def pertes_correspondantes(decouverte):
         return []
     candidats = (
         DeclarationPerte.objects
-        .filter(type_document=decouverte.type_document, statut='en_recherche', active=True)
+        .filter(type_document=decouverte.type_document, statut='en_recherche', active=True, numero_verifie=True)
         .filter(_filtre_candidats(decouverte.numero_normalise, decouverte.nom_normalise))
         .exclude(perdant_id=decouverte.inventeur_id)
         .order_by('created_at')
@@ -103,14 +112,16 @@ def signaler(perte, decouverte):
 
 
 def rapprocher_perte(perte_id):
-    perte = DeclarationPerte.objects.filter(pk=perte_id, statut='en_recherche', active=True).first()
+    perte = DeclarationPerte.objects.filter(
+        pk=perte_id, statut='en_recherche', active=True, numero_verifie=True,
+    ).first()
     if perte is None:
         return 0
     return sum(signaler(perte, d) for d in decouvertes_correspondantes(perte))
 
 
 def rapprocher_decouverte(decouverte_id):
-    decouverte = DeclarationDecouverte.objects.filter(pk=decouverte_id, statut='en_attente', active=True).first()
+    decouverte = decouvertes_publiees().filter(pk=decouverte_id).first()
     if decouverte is None:
         return 0
     return sum(signaler(p, decouverte) for p in pertes_correspondantes(decouverte))

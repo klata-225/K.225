@@ -26,6 +26,8 @@ def creer_perte(perdant, type_document=None, **champs):
         'numero_document': 'CI-998877',
         'date_perte': date(2026, 9, 1),
         'lieu_perte': 'Plateau',
+        # Déclaration faite par un compte : numéro vérifié
+        'numero_verifie': perdant is not None,
     }
     valeurs.update(champs)
     return DeclarationPerte.objects.create(
@@ -39,6 +41,8 @@ def creer_decouverte(inventeur, type_document=None, **champs):
         'numero_document': 'CI-998877',
         'date_decouverte': date(2026, 9, 2),
         'lieu_decouverte': 'Cocody',
+        # Frais d'annonce payés : la pièce est publiée
+        'frais_payes': True,
     }
     valeurs.update(champs)
     return DeclarationDecouverte.objects.create(

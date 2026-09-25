@@ -4,7 +4,8 @@ from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from compte.models import Compte
+from compte.models import CodeOTP, Compte
+from compte.otp import ErreurOTP, demander_code
 from tests.base_testcase import BaseTestCase
 from tests.support.factories import creer_compte
 
@@ -18,24 +19,26 @@ class OTPTestCase(BaseTestCase):
     def setUp(self):
         self.client = APIClient()
 
-    def envoyer(self, telephone=TEL, type_compte='PERDANT'):
-        return self.client.post(URL_ENVOYER, {'telephone': telephone, 'type_compte': type_compte}, format='json')
+    def envoyer(self, telephone=TEL, type_compte='PERDANT', ip='10.0.0.1', **entetes):
+        return self.client.post(URL_ENVOYER, {'telephone': telephone, 'type_compte': type_compte},
+                                format='json', REMOTE_ADDR=ip, **entetes)
 
-    def dernier_code(self, telephone=TEL):
-        """Régénère un code connu (le vrai n'est jamais stocké en clair)."""
-        compte = Compte.objects.get(telephone=telephone)
-        compte.otp_envoye_le = None
-        compte.save(update_fields=['otp_envoye_le'])
-        return compte.generer_otp()
+    def verifier(self, code, telephone=TEL):
+        return self.client.post(URL_VERIFIER, {'telephone': telephone, 'otp_code': code}, format='json')
 
-    def test_envoi_cree_le_compte_sans_exposer_le_code(self):
+    def nouveau_code(self, telephone=TEL):
+        """Code connu : le vrai n'est jamais stocké en clair."""
+        CodeOTP.objects.filter(telephone=telephone).update(created_at=timezone.now() - timedelta(minutes=5))
+        return demander_code(telephone, 'PERDANT')
+
+    def test_envoi_sans_creer_de_compte(self):
         reponse = self.envoyer('+225 07 00 00 00 01')
         self.assertEqual(reponse.status_code, 200)
         self.assertNotIn('otp', reponse.json())
-        compte = Compte.objects.get(telephone=TEL)
-        self.assertEqual(compte.type_compte, 'PERDANT')
-        self.assertTrue(compte.otp_hash)
-        self.assertEqual(len(compte.otp_hash), 64)
+        # Le compte n'est créé qu'à la vérification : pas de comptes fantômes
+        self.assertFalse(Compte.objects.filter(telephone=TEL).exists())
+        code = CodeOTP.objects.get(telephone=TEL)
+        self.assertEqual(len(code.code_hash), 64)
 
     @override_settings(EXPOSE_OTP=True)
     def test_code_expose_uniquement_si_configure(self):
@@ -53,37 +56,69 @@ class OTPTestCase(BaseTestCase):
         self.envoyer()
         self.assertEqual(self.envoyer().status_code, 429)
 
-    def test_verification_reussie(self):
-        self.envoyer()
-        code = self.dernier_code()
-        reponse = self.client.post(URL_VERIFIER, {'telephone': TEL, 'otp_code': code}, format='json')
+    def test_verification_cree_le_compte(self):
+        code = self.nouveau_code()
+        reponse = self.verifier(code)
         self.assertEqual(reponse.status_code, 200)
         self.assertIn('access', reponse.json())
         compte = Compte.objects.get(telephone=TEL)
         self.assertTrue(compte.is_verified)
-        self.assertEqual(compte.otp_hash, '')
+        self.assertEqual(compte.type_compte, 'PERDANT')
         # Le code ne peut servir qu'une fois
-        reponse = self.client.post(URL_VERIFIER, {'telephone': TEL, 'otp_code': code}, format='json')
-        self.assertEqual(reponse.status_code, 400)
+        self.assertEqual(self.verifier(code).status_code, 400)
 
     def test_code_expire(self):
-        self.envoyer()
-        code = self.dernier_code()
-        Compte.objects.filter(telephone=TEL).update(otp_expires=timezone.now() - timedelta(seconds=1))
-        reponse = self.client.post(URL_VERIFIER, {'telephone': TEL, 'otp_code': code}, format='json')
-        self.assertEqual(reponse.status_code, 400)
+        code = self.nouveau_code()
+        CodeOTP.objects.filter(telephone=TEL).update(expire_le=timezone.now() - timedelta(seconds=1))
+        self.assertEqual(self.verifier(code).status_code, 400)
 
     def test_blocage_apres_trop_d_essais(self):
-        self.envoyer()
-        code = self.dernier_code()
+        code = self.nouveau_code()
         faux = '000000' if code != '000000' else '111111'
         for _ in range(5):
-            self.client.post(URL_VERIFIER, {'telephone': TEL, 'otp_code': faux}, format='json')
-        reponse = self.client.post(URL_VERIFIER, {'telephone': TEL, 'otp_code': code}, format='json')
-        self.assertEqual(reponse.status_code, 400)
+            self.verifier(faux)
+        self.assertEqual(self.verifier(code).status_code, 400)
+
+    @override_settings(OTP_ECHECS_MAX_24H=6)
+    def test_blocage_cumule_par_numero(self):
+        """Redemander des codes ne permet pas d'essayer indéfiniment."""
+        for _ in range(2):
+            code = self.nouveau_code()
+            faux = '000000' if code != '000000' else '111111'
+            self.verifier(faux)
+            self.verifier(faux)
+        code = self.nouveau_code()
+        faux = '000000' if code != '000000' else '111111'
+        self.verifier(faux)
+        self.verifier(faux)
+        # 6 échecs sur 24 h : même le bon code est refusé, et plus aucun code n'est envoyé
+        self.assertEqual(self.verifier(code).status_code, 400)
+        with self.assertRaises(ErreurOTP):
+            self.nouveau_code()
+
+    @override_settings(OTP_ENVOIS_MAX_24H=3)
+    def test_plafond_de_codes_par_numero(self):
+        for _ in range(3):
+            self.nouveau_code()
+        with self.assertRaises(ErreurOTP):
+            self.nouveau_code()
+
+    def test_en_tete_x_forwarded_for_ignore(self):
+        """Sans proxy de confiance, l'identité limitée est l'adresse réelle, pas l'en-tête du client."""
+        from rest_framework.request import Request
+        from rest_framework.test import APIRequestFactory
+        from rest_framework.throttling import ScopedRateThrottle
+        requete = Request(APIRequestFactory().post(URL_ENVOYER, REMOTE_ADDR='10.0.0.1',
+                                                   HTTP_X_FORWARDED_FOR='1.2.3.4'))
+        self.assertEqual(ScopedRateThrottle().get_ident(requete), '10.0.0.1')
+
+    def test_compte_desactive(self):
+        creer_compte(telephone=TEL, is_active=False)
+        self.assertEqual(self.envoyer().status_code, 200)
+        self.assertFalse(CodeOTP.objects.filter(telephone=TEL).exists())
 
     def test_pas_d_enumeration_des_numeros(self):
-        reponse = self.client.post(URL_VERIFIER, {'telephone': '+2250799999999', 'otp_code': '123456'}, format='json')
+        reponse = self.verifier('123456', telephone='+2250799999999')
         self.assertEqual(reponse.status_code, 400)
         self.assertEqual(reponse.json(), {'erreur': 'Code OTP invalide ou expiré.'})
 

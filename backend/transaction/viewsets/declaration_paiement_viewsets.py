@@ -1,11 +1,11 @@
 from decimal import Decimal
 
 from django.conf import settings
-from django.db import transaction as db_transaction
 from rest_framework import mixins, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from transaction import services
 from transaction.genius_pay import ErreurPaiement, initier_paiement, nouvelle_reference
 from transaction.models.paiement_declaration import PaiementDeclaration
 from transaction.serializers.paiement_declaration_sz import PaiementDeclarationSerializer
@@ -41,25 +41,27 @@ class PaiementDeclarationViewSet(mixins.CreateModelMixin,
         """
         Initie le paiement via Genius Pay et retourne le lien de paiement.
         """
-        with db_transaction.atomic():
-            paiement = self.get_queryset().select_for_update().get(pk=self.get_object().pk)
-            if paiement.statut == 'paye':
-                return Response(
-                    {'erreur': 'Ce paiement a déjà été effectué'},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
+        paiement = self.get_object()
+        if paiement.statut == 'paye':
+            return Response({'erreur': 'Ce paiement a déjà été effectué'}, status=status.HTTP_400_BAD_REQUEST)
+
+        existant = services.lien_paiement_existant(paiement)
+        if existant is not None and paiement.statut == 'en_attente':
+            lien = existant.lien_paiement
+        else:
+            # L'appel au prestataire se fait hors transaction : la ligne n'est
+            # verrouillée que le temps d'enregistrer la référence.
             reference = nouvelle_reference('DEC')
             try:
                 lien = initier_paiement(
                     reference, paiement.montant, request.user.telephone,
                     f"Frais d'annonce KLATA - paiement {paiement.pk}",
                 )
+                paiement = services.preparer_paiement_declaration(paiement, reference, lien)
             except ErreurPaiement as exc:
                 return Response({'erreur': str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-            paiement.statut = 'en_attente'
-            paiement.reference_genius = reference
-            paiement.lien_paiement = lien
-            paiement.save(update_fields=['statut', 'reference_genius', 'lien_paiement', 'updated_at'])
+            except services.ErreurMetier as exc:
+                return Response({'erreur': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
         return Response({
             'lien_paiement': lien,

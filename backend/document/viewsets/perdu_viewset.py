@@ -4,9 +4,8 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from base.utils import normaliser_nom, normaliser_numero
-from document.matching import calculer_score
+from document.matching import calculer_score, decouvertes_publiees
 from document.models.perdu import DeclarationPerte
-from document.models.trouver import DeclarationDecouverte
 from document.serializers.perdu_serializer import DeclarationPerteSerializer
 from document.serializers.trouver_serializer import RechercheSerializer
 from document.viewsets.mixins import DeclarationMixin
@@ -23,6 +22,7 @@ class DeclarationPerteViewSet(DeclarationMixin, viewsets.ModelViewSet):
     serializer_class = DeclarationPerteSerializer
     permission_classes = [permissions.IsAuthenticated]
     statut_modifiable = 'en_recherche'
+    champ_dossier = 'declaration_perte'
     throttle_scope = None  # défini sur les actions publiques
 
     def get_permissions(self):
@@ -54,9 +54,9 @@ class DeclarationPerteViewSet(DeclarationMixin, viewsets.ModelViewSet):
         utilisateur = self.request.user
         if utilisateur.is_authenticated:
             telephone = serializer.validated_data.get('telephone_contact') or utilisateur.telephone
-            serializer.save(perdant=utilisateur, telephone_contact=telephone)
+            serializer.save(perdant=utilisateur, telephone_contact=telephone, numero_verifie=True)
         else:
-            serializer.save(perdant=None)
+            serializer.save(perdant=None, numero_verifie=False)
 
     @swagger_auto_schema(request_body=RechercheSerializer)
     @action(detail=False, methods=['post'],
@@ -76,15 +76,11 @@ class DeclarationPerteViewSet(DeclarationMixin, viewsets.ModelViewSet):
         numero = normaliser_numero(serializer.validated_data.get('numero_document'))
         nom = normaliser_nom(serializer.validated_data.get('nom_proprietaire'))
 
-        candidats = DeclarationDecouverte.objects.filter(
-            type_document=type_document,
-            statut='en_attente',
-            active=True,
-        )
+        # Le nom complet est toujours exigé : le numéro seul ne suffit pas à
+        # savoir que la pièce de quelqu'un a été trouvée.
+        candidats = decouvertes_publiees().filter(type_document=type_document, nom_normalise=nom)
         if numero:
-            candidats = candidats.filter(numero_normalise=numero)
-        else:
-            candidats = candidats.filter(nom_normalise=nom)
+            candidats = candidats.filter(numero_normalise__in=(numero, ''))
 
         resultats = [
             {
@@ -95,6 +91,7 @@ class DeclarationPerteViewSet(DeclarationMixin, viewsets.ModelViewSet):
             }
             for c in candidats.order_by('-created_at')[:20]
             if calculer_score(numero, nom, c.numero_normalise, c.nom_normalise)
+            or (not c.numero_normalise and c.nom_normalise == nom)
         ]
         if resultats:
             return Response({

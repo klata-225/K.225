@@ -106,6 +106,13 @@ class Transaction(StandardModel):
         null=True,
         verbose_name="Date de réponse à la demande d'accès"
     )
+    # Après l'accord, le propriétaire a un délai pour payer ; sinon la pièce
+    # est remise à disposition (commande verifier_delais_depot).
+    date_limite_paiement = models.DateTimeField(
+        blank=True,
+        null=True,
+        verbose_name="Date limite de paiement"
+    )
     statut = models.CharField(
         max_length=20,
         choices=STATUT_CHOICES,

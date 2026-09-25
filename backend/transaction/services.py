@@ -1,9 +1,10 @@
 """
-Règles métier du séquestre et des frais d'annonce.
+Règles métier du dossier de restitution, du séquestre et des frais d'annonce.
 
-Toutes les opérations verrouillent la ligne concernée (select_for_update)
+Toutes les opérations verrouillent les lignes concernées (select_for_update)
 à l'intérieur d'une transaction de base de données.
 """
+import logging
 from datetime import datetime, time, timedelta
 
 from django.conf import settings
@@ -16,10 +17,59 @@ from document.models.perdu import DeclarationPerte
 from document.models.trouver import DeclarationDecouverte
 from notification.services import notifier
 from transaction.models.paiement_declaration import PaiementDeclaration
+from transaction.models.reference_paiement import ReferencePaiement
 from transaction.models.transaction import Transaction
+
+logger = logging.getLogger('klata.paiement')
+
+# Un paiement est « en cours » si son lien a moins d'une heure : on ne remet pas
+# la pièce à disposition pendant ce temps.
+DUREE_PAIEMENT_EN_COURS = timedelta(hours=1)
+
 
 class ErreurMetier(Exception):
     """Opération refusée pour une raison métier (renvoyée en 400)."""
+
+
+# --- Déclarations réservées par un dossier -------------------------------------------
+
+def dossiers_actifs_sur(**filtre):
+    """Dossiers qui bloquent une déclaration : demande en cours ou accès accordé."""
+    return Transaction.objects.filter(active=True, statut_acces__in=('demande', 'accorde'), **filtre).exclude(
+        statut__in=('libere', 'rembourse')
+    )
+
+
+def _liberer_perte(perte_id, sauf_dossier=None):
+    """La perte repart en recherche, sauf si un autre dossier actif l'utilise."""
+    if perte_id is None:
+        return
+    autres = dossiers_actifs_sur(declaration_perte_id=perte_id)
+    if sauf_dossier is not None:
+        autres = autres.exclude(pk=sauf_dossier)
+    if not autres.exists():
+        DeclarationPerte.objects.filter(pk=perte_id, active=True).update(statut='en_recherche')
+
+
+def _remettre_a_disposition(dossier, motif):
+    """
+    Le dossier s'arrête avant paiement (désistement, délai dépassé) :
+    la pièce redevient réclamable et la perte repart en recherche.
+    """
+    dossier.active = False
+    dossier.save(update_fields=['active', 'updated_at'])
+    if dossier.statut_acces == 'accorde' and dossier.declaration_decouverte_id:
+        DeclarationDecouverte.objects.filter(
+            pk=dossier.declaration_decouverte_id, statut='matche'
+        ).update(statut='en_attente')
+    _liberer_perte(dossier.declaration_perte_id, sauf_dossier=dossier.pk)
+    logger.info("Dossier %s arrêté avant paiement : %s", dossier.pk, motif)
+
+
+def _paiement_en_cours(dossier):
+    return dossier.references_paiement.filter(
+        statut='en_attente', created_at__gte=timezone.now() - DUREE_PAIEMENT_EN_COURS
+    ).exists()
 
 
 # --- Demande d'accès -------------------------------------------------------------
@@ -34,25 +84,31 @@ def reclamer(demandeur, decouverte, perte=None, infos=None):
         decouverte = DeclarationDecouverte.objects.select_for_update().get(pk=decouverte.pk)
         if not decouverte.active or decouverte.statut != 'en_attente':
             raise ErreurMetier("Cette pièce n'est plus disponible.")
+        if settings.FRAIS_DECLARATION_OBLIGATOIRES and not decouverte.frais_payes:
+            raise ErreurMetier("Cette pièce n'est plus disponible.")
         if decouverte.inventeur_id == demandeur.pk:
             raise ErreurMetier("Vous ne pouvez pas réclamer une pièce que vous avez trouvée.")
-        if Transaction.objects.filter(
-            perdant=demandeur, declaration_decouverte=decouverte, active=True,
-            statut_acces__in=('demande', 'accorde'),
-        ).exists():
+        # Une seule demande par pièce et par personne, même annulée ou refusée
+        if Transaction.objects.filter(perdant=demandeur, declaration_decouverte=decouverte).exists():
             raise ErreurMetier("Vous avez déjà réclamé cette pièce.")
-        en_attente = Transaction.objects.filter(perdant=demandeur, statut_acces='demande', active=True).count()
-        if en_attente >= settings.RECLAMATIONS_EN_ATTENTE_MAX:
+        mes_demandes = Transaction.objects.filter(perdant=demandeur)
+        if mes_demandes.filter(statut_acces='demande', active=True).count() >= settings.RECLAMATIONS_EN_ATTENTE_MAX:
             raise ErreurMetier("Trop de demandes en attente. Patientez les réponses avant d'en envoyer d'autres.")
+        if mes_demandes.filter(created_at__gte=timezone.now() - timedelta(hours=24)).count() >= settings.RECLAMATIONS_PAR_JOUR_MAX:
+            raise ErreurMetier("Vous avez fait trop de demandes aujourd'hui. Réessayez demain.")
 
         if perte is not None:
+            perte = DeclarationPerte.objects.select_for_update().get(pk=perte.pk)
             if (perte.perdant_id != demandeur.pk or not perte.active
                     or perte.statut != 'en_recherche' or perte.type_document_id != decouverte.type_document_id):
                 raise ErreurMetier("Cette déclaration de perte ne peut pas être utilisée pour cette pièce.")
+            if dossiers_actifs_sur(declaration_perte=perte).exists():
+                raise ErreurMetier("Cette déclaration de perte est déjà utilisée dans une autre demande.")
         elif infos:
             perte = DeclarationPerte.objects.create(
                 perdant=demandeur,
                 telephone_contact=demandeur.telephone,
+                numero_verifie=True,
                 type_document=decouverte.type_document,
                 **infos,
             )
@@ -74,16 +130,17 @@ def reclamer(demandeur, decouverte, perte=None, infos=None):
             ),
             statut_acces='demande',
         )
-        notifier(decouverte.inventeur, 'ACCES', "Quelqu'un réclame votre pièce",
-                 f"{perte.nom_proprietaire} pense que la pièce ({type_doc}) que vous avez trouvée est la sienne. "
-                 f"Comparez ses informations et ouvrez-lui l'accès si elles correspondent.")
+        # Texte fixe : aucun contenu saisi par le demandeur ne part par SMS.
+        notifier(decouverte.inventeur, 'ACCES', "Demande d'accès",
+                 f"Une personne pense que la pièce ({type_doc}) que vous avez trouvée est la sienne. "
+                 f"Comparez ses informations dans votre espace KLATA.")
     return dossier
 
 
 def repondre_acces(dossier_id, inventeur, accorder):
     """
-    L'inventeur accorde ou refuse l'accès. Accorder réserve la pièce :
-    les autres demandes sur cette même pièce sont refusées.
+    L'inventeur accorde ou refuse l'accès. Accorder réserve la pièce et la
+    perte : les autres demandes sur cette même pièce sont refusées.
     """
     with db_transaction.atomic():
         dossier = Transaction.objects.select_for_update().get(pk=dossier_id)
@@ -102,6 +159,9 @@ def repondre_acces(dossier_id, inventeur, accorder):
                      "Votre déclaration de perte reste active.")
             return dossier
 
+        perte = DeclarationPerte.objects.select_for_update().filter(pk=dossier.declaration_perte_id).first()
+        if perte is None or not perte.active or perte.statut != 'en_recherche':
+            raise ErreurMetier("La déclaration de perte de ce dossier n'est plus disponible.")
         reservee = DeclarationDecouverte.objects.filter(
             pk=dossier.declaration_decouverte_id, statut='en_attente', active=True
         ).update(statut='matche')
@@ -110,12 +170,13 @@ def repondre_acces(dossier_id, inventeur, accorder):
 
         dossier.statut_acces = 'accorde'
         dossier.date_reponse_acces = maintenant
-        dossier.save(update_fields=['statut_acces', 'date_reponse_acces', 'updated_at'])
-        if dossier.declaration_perte_id:
-            DeclarationPerte.objects.filter(pk=dossier.declaration_perte_id).update(statut='match_trouve')
+        dossier.date_limite_paiement = maintenant + timedelta(hours=settings.DELAI_PAIEMENT_HEURES)
+        dossier.save(update_fields=['statut_acces', 'date_reponse_acces', 'date_limite_paiement', 'updated_at'])
+        perte.statut = 'match_trouve'
+        perte.save(update_fields=['statut', 'updated_at'])
         notifier(dossier.perdant, 'ACCES', "Accès accordé",
                  f"Vous pouvez voir la pièce et payer la récompense de {dossier.montant_recompense} FCFA "
-                 f"pour organiser sa restitution.")
+                 f"avant le {timezone.localtime(dossier.date_limite_paiement):%d/%m/%Y à %H:%M}.")
 
         autres = Transaction.objects.select_for_update().filter(
             declaration_decouverte_id=dossier.declaration_decouverte_id, statut_acces='demande', active=True,
@@ -130,51 +191,124 @@ def repondre_acces(dossier_id, inventeur, accorder):
 
 
 def annuler_demande(dossier_id, demandeur):
+    """
+    Le propriétaire se retire : demande sans réponse, ou accès accordé mais pas
+    encore payé (la pièce redevient alors réclamable).
+    """
     with db_transaction.atomic():
         dossier = Transaction.objects.select_for_update().get(pk=dossier_id)
         if dossier.perdant_id != demandeur.pk:
             raise ErreurMetier("Seule la personne qui a fait la demande peut l'annuler.")
-        if dossier.statut_acces != 'demande' or not dossier.active:
-            raise ErreurMetier("Seule une demande en attente de réponse peut être annulée.")
-        dossier.active = False
-        dossier.save(update_fields=['active', 'updated_at'])
+        if not dossier.active or dossier.statut_acces not in ('demande', 'accorde') \
+                or dossier.statut not in ('en_attente', 'echoue'):
+            raise ErreurMetier("Ce dossier ne peut plus être annulé.")
+        if _paiement_en_cours(dossier):
+            raise ErreurMetier("Un paiement est en cours pour ce dossier : patientez sa confirmation.")
+        a_prevenir = dossier.inventeur if dossier.statut_acces == 'accorde' else None
+        _remettre_a_disposition(dossier, "désistement du propriétaire")
+        if a_prevenir:
+            notifier(a_prevenir, 'ACCES', "Demande retirée",
+                     "Le demandeur s'est retiré : votre pièce est de nouveau disponible pour son propriétaire.")
     return dossier
 
 
-# --- Webhook -----------------------------------------------------------------
+# --- Paiements (récompense et frais d'annonce) ------------------------------------
+
+def lien_paiement_existant(objet):
+    """Lien récent encore en attente, à réutiliser plutôt que d'en créer un autre."""
+    seuil = timezone.now() - timedelta(minutes=settings.LIEN_PAIEMENT_VALIDITE_MINUTES)
+    return objet.references_paiement.filter(statut='en_attente', created_at__gte=seuil).first()
+
+
+def preparer_paiement_sequestre(sequestre, reference, lien):
+    with db_transaction.atomic():
+        sequestre = Transaction.objects.select_for_update().get(pk=sequestre.pk)
+        if sequestre.statut_acces != 'accorde' or not sequestre.active:
+            raise ErreurMetier("La personne qui a trouvé la pièce doit d'abord vous ouvrir l'accès.")
+        if sequestre.statut not in ('en_attente', 'echoue'):
+            raise ErreurMetier("Cette transaction a déjà été payée.")
+        ReferencePaiement.objects.create(
+            reference=reference, dossier=sequestre, montant=sequestre.montant_recompense, lien_paiement=lien,
+        )
+        sequestre.statut = 'en_attente'
+        sequestre.reference_genius = reference
+        sequestre.lien_paiement = lien
+        sequestre.save(update_fields=['statut', 'reference_genius', 'lien_paiement', 'updated_at'])
+    return sequestre
+
+
+def preparer_paiement_declaration(paiement, reference, lien):
+    with db_transaction.atomic():
+        paiement = PaiementDeclaration.objects.select_for_update().get(pk=paiement.pk)
+        if paiement.statut == 'paye':
+            raise ErreurMetier("Ce paiement a déjà été effectué.")
+        ReferencePaiement.objects.create(
+            reference=reference, paiement_declaration=paiement, montant=paiement.montant, lien_paiement=lien,
+        )
+        paiement.statut = 'en_attente'
+        paiement.reference_genius = reference
+        paiement.lien_paiement = lien
+        paiement.save(update_fields=['statut', 'reference_genius', 'lien_paiement', 'updated_at'])
+    return paiement
+
 
 def traiter_notification_paiement(reference, succes, montant):
     """
-    Applique une notification de paiement. Idempotent : une notification
-    déjà traitée (ou arrivée en retard) ne modifie plus rien.
+    Applique une notification de paiement reçue de Genius Pay.
+    - Toute référence créée pour l'objet est reconnue (pas seulement la dernière).
+    - Idempotent : une référence déjà traitée ne change plus rien.
+    - Un succès est pris en compte même après un échec ; un succès sur un objet
+      déjà payé est marqué « doublon » pour remboursement.
     Renvoie (trouve, message).
     """
     with db_transaction.atomic():
-        paiement = PaiementDeclaration.objects.select_for_update().filter(reference_genius=reference).first()
-        if paiement is not None:
-            return True, _traiter_paiement_declaration(paiement, succes, montant)
-
-        sequestre = Transaction.objects.select_for_update().filter(reference_genius=reference).first()
-        if sequestre is not None:
-            return True, _traiter_paiement_sequestre(sequestre, succes, montant)
-
-    return False, 'Référence introuvable'
-
-
-def _traiter_paiement_declaration(paiement, succes, montant):
-    if paiement.statut != 'en_attente':
-        return 'Notification déjà traitée'
-    if succes:
-        if montant != paiement.montant:
+        ref = ReferencePaiement.objects.select_for_update().filter(reference=reference).first()
+        if ref is None:
+            return False, 'Référence introuvable'
+        # Un succès reste accepté après un échec sur la même référence (argent reçu)
+        if ref.statut not in ('en_attente', 'echoue') or (ref.statut == 'echoue' and not succes):
+            return True, 'Notification déjà traitée'
+        if succes and montant != ref.montant:
             raise ErreurMetier("Le montant payé ne correspond pas au montant attendu.")
-        paiement.statut = 'paye'
-        paiement.date_paiement = timezone.now()
-        paiement.save(update_fields=['statut', 'date_paiement', 'updated_at'])
-        paiement.declarations.update(frais_payes=True)
-        return 'Paiement déclaration confirmé'
-    paiement.statut = 'echoue'
-    paiement.save(update_fields=['statut', 'updated_at'])
-    return 'Paiement déclaration échoué'
+        ref.traitee_le = timezone.now()
+        if ref.dossier_id:
+            message = _traiter_paiement_sequestre(ref, succes)
+        else:
+            message = _traiter_paiement_declaration(ref, succes)
+        ref.save(update_fields=['statut', 'traitee_le'])
+    return True, message
+
+
+def _marquer_doublon(ref, cible):
+    ref.statut = 'doublon'
+    logger.error("Paiement reçu en double (référence %s, %s) : à rembourser.", ref.reference, cible)
+    return 'Paiement en double enregistré pour remboursement'
+
+
+def _traiter_paiement_declaration(ref, succes):
+    paiement = PaiementDeclaration.objects.select_for_update().get(pk=ref.paiement_declaration_id)
+    if not succes:
+        ref.statut = 'echoue'
+        if paiement.statut == 'en_attente' and paiement.reference_genius == ref.reference:
+            paiement.statut = 'echoue'
+            paiement.save(update_fields=['statut', 'updated_at'])
+        return 'Paiement déclaration échoué'
+
+    declarations = list(paiement.declarations.all())
+    if paiement.statut == 'paye' or (declarations and all(d.frais_payes for d in declarations)):
+        return _marquer_doublon(ref, f"frais d'annonce {paiement.pk}")
+    ref.statut = 'reussi'
+    paiement.statut = 'paye'
+    paiement.date_paiement = timezone.now()
+    paiement.reference_genius = ref.reference
+    paiement.save(update_fields=['statut', 'date_paiement', 'reference_genius', 'updated_at'])
+    a_publier = [d.pk for d in declarations if not d.frais_payes]
+    DeclarationDecouverte.objects.filter(pk__in=a_publier).update(frais_payes=True)
+    # Les pièces publiées déclenchent les alertes de correspondance
+    from document.signals import lancer_rapprochement_decouverte
+    for pk in a_publier:
+        db_transaction.on_commit(lambda pk=pk: lancer_rapprochement_decouverte(pk))
+    return 'Paiement déclaration confirmé'
 
 
 def _code_unique(prefixe, champ):
@@ -185,76 +319,68 @@ def _code_unique(prefixe, champ):
             return code
 
 
+def est_jour_ouvre(jour):
+    from localisation.models import JourFerie
+    return jour.weekday() < 5 and not JourFerie.objects.filter(date=jour).exists()
+
+
 def echeance_depot(depuis):
     """
     Date limite de dépôt : DELAI_DEPOT_HEURES heures ouvrées après le paiement,
-    sans compter le samedi ni le dimanche (les postes sont fermés le week-end
-    par défaut). Paiement le vendredi à 14 h -> échéance le mardi à 14 h.
+    sans compter le week-end ni les jours fériés (postes fermés par défaut).
+    Paiement le vendredi à 14 h -> échéance le mardi à 14 h. Un paiement fait
+    un jour non ouvré fait démarrer le délai au jour ouvré suivant, à minuit.
     """
     echeance = timezone.localtime(depuis)
     restant = timedelta(hours=settings.DELAI_DEPOT_HEURES)
     while restant > timedelta(0):
-        if echeance.weekday() >= 5:
-            # Reprise le lundi à la même heure que le paiement si l'on démarre un week-end
-            jours = 7 - echeance.weekday()
-            echeance = (echeance + timedelta(days=jours)).replace(hour=0, minute=0, second=0, microsecond=0)
+        minuit_suivant = (echeance + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        if not est_jour_ouvre(echeance.date()):
+            echeance = minuit_suivant
             continue
-        fin_du_jour = (echeance + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
-        pas = min(restant, fin_du_jour - echeance)
+        pas = min(restant, minuit_suivant - echeance)
         echeance += pas
         restant -= pas
     return echeance
 
 
-def _traiter_paiement_sequestre(sequestre, succes, montant):
-    if sequestre.statut != 'en_attente':
-        return 'Notification déjà traitée'
+def _traiter_paiement_sequestre(ref, succes):
+    sequestre = Transaction.objects.select_for_update().get(pk=ref.dossier_id)
     if not succes:
-        sequestre.statut = 'echoue'
-        sequestre.save(update_fields=['statut', 'updated_at'])
-        notifier(sequestre.perdant, 'PAIEMENT', "Paiement échoué",
-                 "Le paiement de la récompense a échoué. Vous pouvez réessayer depuis votre espace.")
+        ref.statut = 'echoue'
+        if sequestre.statut == 'en_attente' and sequestre.reference_genius == ref.reference:
+            sequestre.statut = 'echoue'
+            sequestre.save(update_fields=['statut', 'updated_at'])
+            notifier(sequestre.perdant, 'PAIEMENT', "Paiement échoué",
+                     "Le paiement de la récompense a échoué. Vous pouvez réessayer depuis votre espace.")
         return 'Paiement séquestre échoué'
 
-    if montant != sequestre.montant_recompense:
-        raise ErreurMetier("Le montant payé ne correspond pas au montant attendu.")
+    if sequestre.statut not in ('en_attente', 'echoue') or not sequestre.active:
+        return _marquer_doublon(ref, f"dossier {sequestre.pk} ({sequestre.statut})")
+
+    ref.statut = 'reussi'
     maintenant = timezone.now()
     sequestre.statut = 'en_sequestre'
+    sequestre.reference_genius = ref.reference
     sequestre.date_paiement = maintenant
     sequestre.date_limite_depot = echeance_depot(maintenant)
     sequestre.code_depot = _code_unique('DEP', 'code_depot')
     sequestre.code_retrait = _code_unique('RET', 'code_retrait')
     sequestre.save(update_fields=[
-        'statut', 'date_paiement', 'date_limite_depot', 'code_depot', 'code_retrait', 'updated_at',
+        'statut', 'reference_genius', 'date_paiement', 'date_limite_depot', 'code_depot', 'code_retrait',
+        'updated_at',
     ])
     if sequestre.declaration_perte_id:
         DeclarationPerte.objects.filter(pk=sequestre.declaration_perte_id).update(statut='en_verification')
 
+    limite = f"{timezone.localtime(sequestre.date_limite_depot):%d/%m/%Y à %H:%M}"
     notifier(sequestre.perdant, 'SEQUESTRE', "Récompense en séquestre",
-             "Votre paiement est sécurisé. La personne qui a trouvé votre pièce doit la déposer dans un "
-             "commissariat avant le " + f"{timezone.localtime(sequestre.date_limite_depot):%d/%m/%Y à %H:%M}" +
-             " ; vous serez prévenu avec votre code de retrait.")
+             f"Votre paiement est sécurisé. La personne qui a trouvé votre pièce doit la déposer dans un "
+             f"commissariat avant le {limite} ; vous serez prévenu avec votre code de retrait.")
     notifier(sequestre.inventeur, 'SEQUESTRE', "Récompense en séquestre",
-             f"Le propriétaire a payé la récompense. Déposez la pièce dans un commissariat avant le "
-             f"{timezone.localtime(sequestre.date_limite_depot):%d/%m/%Y à %H:%M} avec votre code de dépôt "
-             f"{sequestre.code_depot}.")
+             f"Le propriétaire a payé la récompense. Déposez la pièce dans un commissariat avant le {limite} "
+             f"avec votre code de dépôt {sequestre.code_depot}.")
     return 'Transaction séquestre confirmée'
-
-
-# --- Paiement de la récompense -------------------------------------------------
-
-def preparer_paiement_sequestre(sequestre, reference, lien):
-    with db_transaction.atomic():
-        sequestre = Transaction.objects.select_for_update().get(pk=sequestre.pk)
-        if sequestre.statut_acces != 'accorde':
-            raise ErreurMetier("La personne qui a trouvé la pièce doit d'abord vous ouvrir l'accès.")
-        if sequestre.statut not in ('en_attente', 'echoue'):
-            raise ErreurMetier("Cette transaction a déjà été payée.")
-        sequestre.statut = 'en_attente'
-        sequestre.reference_genius = reference
-        sequestre.lien_paiement = lien
-        sequestre.save(update_fields=['statut', 'reference_genius', 'lien_paiement', 'updated_at'])
-    return sequestre
 
 
 # --- Rendez-vous de dépôt au commissariat ------------------------------------------
@@ -285,6 +411,8 @@ def planifier_depot(dossier_id, inventeur, commissariat, jour, heure):
         week_end = jour.weekday() >= 5
         if week_end and not commissariat.ouvert_weekend:
             raise ErreurMetier("Ce commissariat est fermé le week-end.")
+        if not week_end and not est_jour_ouvre(jour):
+            raise ErreurMetier("Ce jour est férié : choisissez un autre jour.")
         if heure not in (CRENEAUX_WEEKEND if week_end else CRENEAUX):
             raise ErreurMetier("Ce créneau n'est pas proposé.")
 
@@ -304,16 +432,33 @@ def planifier_depot(dossier_id, inventeur, commissariat, jour, heure):
     return dossier
 
 
-# --- Délai de dépôt ----------------------------------------------------------------
+# --- Délais (commande verifier_delais_depot) -----------------------------------------
 
 def traiter_delais_depot(maintenant=None):
     """
-    À lancer régulièrement (commande verifier_delais_depot) :
-    - rappel à la personne qui a trouvé la pièce avant l'échéance ;
-    - remboursement du propriétaire si la pièce n'est pas déposée à temps.
-    Renvoie (nombre de rappels, nombre de remboursements).
+    À lancer régulièrement :
+    - dossier accordé mais pas payé dans le délai : la pièce est remise à disposition ;
+    - rappel à la personne qui a trouvé la pièce avant l'échéance de dépôt ;
+    - remboursement du propriétaire si la pièce n'est pas déposée à temps ;
+    - rappel au propriétaire dont la pièce attend au commissariat.
+    Renvoie (nombre de rappels de dépôt, nombre de remboursements).
     """
     maintenant = maintenant or timezone.now()
+
+    for dossier in Transaction.objects.filter(
+        active=True, statut_acces='accorde', statut__in=('en_attente', 'echoue'),
+        date_limite_paiement__lte=maintenant,
+    ):
+        with db_transaction.atomic():
+            dossier = Transaction.objects.select_for_update().get(pk=dossier.pk)
+            if not dossier.active or dossier.statut not in ('en_attente', 'echoue') or _paiement_en_cours(dossier):
+                continue
+            _remettre_a_disposition(dossier, "délai de paiement dépassé")
+            notifier(dossier.perdant, 'PAIEMENT', "Dossier expiré",
+                     "La récompense n'a pas été payée dans le délai : la pièce est de nouveau disponible.")
+            notifier(dossier.inventeur, 'ACCES', "Dossier expiré",
+                     "Le propriétaire n'a pas payé dans le délai : votre pièce est de nouveau disponible.")
+
     en_attente_de_depot = Transaction.objects.filter(
         statut='en_sequestre', active=True, depot__isnull=True, date_limite_depot__isnull=False,
     )
@@ -323,10 +468,12 @@ def traiter_delais_depot(maintenant=None):
     for dossier in en_attente_de_depot.filter(
         rappel_depot_envoye=False, date_limite_depot__gt=maintenant, date_limite_depot__lte=seuil_rappel,
     ):
+        # Mise à jour conditionnelle : deux exécutions simultanées n'envoient qu'un rappel
+        if not Transaction.objects.filter(pk=dossier.pk, rappel_depot_envoye=False).update(rappel_depot_envoye=True):
+            continue
         notifier(dossier.inventeur, 'RDV', "Rappel : dépôt de la pièce",
                  f"Déposez la pièce avant le {timezone.localtime(dossier.date_limite_depot):%d/%m/%Y à %H:%M} "
                  f"avec votre code {dossier.code_depot}, sinon le propriétaire sera remboursé.")
-        Transaction.objects.filter(pk=dossier.pk).update(rappel_depot_envoye=True)
         rappels += 1
 
     remboursements = 0
@@ -338,6 +485,18 @@ def traiter_delais_depot(maintenant=None):
         notifier(dossier.inventeur, 'PAIEMENT', "Dossier annulé",
                  "La pièce n'a pas été déposée dans le délai : le dossier est annulé et le propriétaire remboursé.")
         remboursements += 1
+
+    from commissariat.models import Depot
+    for depot in Depot.objects.filter(
+        statut='en_garde', rappel_retrait_envoye=False,
+        date_depot__lte=maintenant - timedelta(days=settings.RAPPEL_RETRAIT_JOURS),
+    ).select_related('dossier__perdant', 'commissariat'):
+        if not Depot.objects.filter(pk=depot.pk, rappel_retrait_envoye=False).update(rappel_retrait_envoye=True):
+            continue
+        notifier(depot.dossier.perdant, 'RDV', "Votre pièce vous attend",
+                 f"Votre pièce vous attend au {depot.commissariat.libelle}. Présentez-vous avec une pièce "
+                 f"d'identité et votre code de retrait.")
+        logger.warning("Pièce en garde depuis plus de %s jours : dépôt %s.", settings.RAPPEL_RETRAIT_JOURS, depot.pk)
     return rappels, remboursements
 
 
@@ -365,10 +524,12 @@ def liberer(sequestre_id):
     return sequestre
 
 
-def rembourser(sequestre_id, motif=None):
+def rembourser(sequestre_id, motif=None, forcer=False):
     """
-    Rembourse le perdant (pièce non déposée à temps, litige...). La perte
-    repart en recherche ; la découverte est clôturée pour examen.
+    Rembourse le perdant tant que la pièce n'a pas été déposée au commissariat
+    (délai dépassé, litige). Une fois la pièce déposée, elle doit être rendue :
+    le remboursement est refusé, sauf décision de l'administration (`forcer`,
+    par exemple pour un dépôt frauduleux), qui place le dépôt en litige.
     """
     with db_transaction.atomic():
         sequestre = Transaction.objects.select_for_update().get(pk=sequestre_id)
@@ -377,10 +538,15 @@ def rembourser(sequestre_id, motif=None):
         depot = sequestre.depot_actuel
         if depot is not None and depot.statut == 'restituee':
             raise ErreurMetier("La pièce a déjà été restituée : la récompense ne peut plus être remboursée.")
+        if depot is not None and not forcer:
+            raise ErreurMetier("La pièce est déposée au commissariat : elle doit être restituée, pas remboursée.")
+        if depot is not None:
+            depot.statut = 'litige'
+            depot.save(update_fields=['statut', 'updated_at'])
+            logger.warning("Remboursement forcé du dossier %s : dépôt %s placé en litige.", sequestre.pk, depot.pk)
         sequestre.statut = 'rembourse'
         sequestre.save(update_fields=['statut', 'updated_at'])
-        if sequestre.declaration_perte_id:
-            DeclarationPerte.objects.filter(pk=sequestre.declaration_perte_id).update(statut='en_recherche')
+        _liberer_perte(sequestre.declaration_perte_id, sauf_dossier=sequestre.pk)
         if sequestre.declaration_decouverte_id:
             DeclarationDecouverte.objects.filter(pk=sequestre.declaration_decouverte_id).update(statut='cloture')
         raison = f" : {motif}" if motif else ""

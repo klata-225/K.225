@@ -70,11 +70,27 @@ class AlerteCorrespondanceTestCase(BaseTestCase):
             creer_perte(self.perdant)
         self.assertEqual(self.alertes(), 0)
 
-    def test_sans_compte_alerte_par_sms(self):
+    def test_sans_compte_pas_d_alerte_avant_verification(self):
+        """Une déclaration sans compte n'envoie aucun SMS tant que le numéro n'est pas vérifié."""
         with self.executer_on_commit():
             creer_decouverte(self.inventeur)
         with mock.patch('notification.services.envoyer_sms') as sms:
             with self.executer_on_commit():
                 creer_perte(None, telephone_contact='+2250799999999')
+        sms.assert_not_called()
+
+        # Numéro vérifié : la déclaration rejoint le compte et l'alerte part
+        from document.rattachement import rattacher_declarations
+        compte = creer_compte(telephone='+2250799999999')
+        with mock.patch('notification.services.envoyer_sms') as sms:
+            with self.executer_on_commit():
+                self.assertEqual(rattacher_declarations(compte), 1)
+        self.assertEqual(self.alertes(compte), 1)
         sms.assert_called_once()
-        self.assertEqual(sms.call_args.args[0], '+2250799999999')
+
+    def test_piece_non_publiee_ne_declenche_rien(self):
+        with self.executer_on_commit():
+            creer_decouverte(self.inventeur, frais_payes=False)
+        with self.executer_on_commit():
+            creer_perte(self.perdant)
+        self.assertEqual(self.alertes(), 0)

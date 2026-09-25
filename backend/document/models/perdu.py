@@ -51,6 +51,9 @@ class DeclarationPerte(StandardModel):
         validators=[valider_telephone_ci],
         verbose_name='Téléphone de contact',
     )
+    # Une déclaration faite sans compte n'est utilisée (rapprochement, alertes
+    # SMS) qu'une fois ce numéro confirmé par un code SMS.
+    numero_verifie = models.BooleanField(default=False, verbose_name='Numéro vérifié')
     type_document = models.ForeignKey(
         TypeDocument,
         on_delete=models.PROTECT,

@@ -11,11 +11,12 @@ class DeclarationsInventeurField(serializers.PrimaryKeyRelatedField):
         request = self.context.get('request')
         if request is None or not request.user.is_authenticated:
             return DeclarationDecouverte.objects.none()
+        # Exclut les pièces déjà payées ou couvertes par un paiement en cours
         return DeclarationDecouverte.objects.filter(
             inventeur=request.user,
             active=True,
             frais_payes=False,
-        )
+        ).exclude(paiement__statut__in=('en_attente', 'paye'))
 
 
 class PaiementDeclarationSerializer(serializers.ModelSerializer):

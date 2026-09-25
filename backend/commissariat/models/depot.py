@@ -19,6 +19,7 @@ class Depot(StandardModel):
     STATUT_CHOICES = [
         ('en_garde', 'En garde au poste'),
         ('restituee', 'Restituée au propriétaire'),
+        ('litige', "En litige (remboursement forcé par l'administration)"),
     ]
     ETAT_CHOICES = [
         ('bon', 'Bon état'),
@@ -62,6 +63,7 @@ class Depot(StandardModel):
     jeton_expire_le = models.DateTimeField(null=True, blank=True, verbose_name="Expiration du jeton")
     decharge_signee_le = models.DateTimeField(null=True, blank=True, verbose_name="Décharge signée le")
     date_restitution = models.DateTimeField(null=True, blank=True, verbose_name="Date de restitution")
+    rappel_retrait_envoye = models.BooleanField(default=False, verbose_name="Rappel de retrait envoyé")
 
     def __str__(self):
         return f"Dépôt {self.dossier.code_depot} — {self.commissariat} — {self.get_statut_display()}"

@@ -107,6 +107,15 @@ class TransactionViewSet(viewsets.ReadOnlyModelViewSet):
         if sequestre.statut not in ('en_attente', 'echoue'):
             return erreur('Transaction déjà traitée')
 
+        # Double clic ou retour sur la page : le lien récent est réutilisé
+        existant = services.lien_paiement_existant(sequestre)
+        if existant is not None and sequestre.statut == 'en_attente':
+            return Response({
+                'lien_paiement': existant.lien_paiement,
+                'montant': sequestre.montant_recompense,
+                'message': 'Procédez au paiement de la récompense'
+            }, status=status.HTTP_200_OK)
+
         reference = nouvelle_reference('SEQ')
         try:
             lien = initier_paiement(
@@ -153,11 +162,14 @@ class TransactionViewSet(viewsets.ReadOnlyModelViewSet):
             permission_classes=[permissions.IsAdminUser])
     def rembourser(self, request, pk=None):
         """
-        L'administration rembourse le perdant (document jamais remis, litige).
+        L'administration rembourse le perdant (pièce jamais déposée, litige).
+        Si la pièce est déjà déposée, `forcer=true` est exigé (dépôt frauduleux) :
+        le dépôt passe alors en litige.
         """
         sequestre = self.get_object()
+        forcer = str(request.data.get('forcer', '')).lower() in ('1', 'true', 'oui')
         try:
-            sequestre = services.rembourser(sequestre.pk)
+            sequestre = services.rembourser(sequestre.pk, motif=request.data.get('motif') or None, forcer=forcer)
         except services.ErreurMetier as exc:
             return erreur(str(exc))
         return Response({

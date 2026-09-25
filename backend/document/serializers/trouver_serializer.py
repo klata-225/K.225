@@ -58,21 +58,16 @@ class DeclarationDecouverteSerializer(serializers.ModelSerializer):
 
 class RechercheSerializer(serializers.Serializer):
     """
-    Recherche publique : il faut le type et soit le numéro complet,
-    soit le nom complet tel qu'écrit sur le document.
+    Recherche publique : il faut le type et le nom complet tel qu'écrit sur le
+    document ; le numéro, facultatif, affine la recherche.
     """
     type_document = TypeDocumentField()
     numero_document = serializers.CharField(required=False, allow_blank=True, max_length=100)
     nom_proprietaire = serializers.CharField(required=False, allow_blank=True, max_length=200)
 
     def validate(self, data):
-        numero = (data.get('numero_document') or '').strip()
         nom = (data.get('nom_proprietaire') or '').strip()
-        if not numero and not nom:
-            raise serializers.ValidationError(
-                "Veuillez renseigner le type de document et au moins le nom ou le numéro."
-            )
-        if nom and len(nom.split()) < 2 and not numero:
+        if len(nom.split()) < 2:
             raise serializers.ValidationError(
                 "Indiquez le nom et au moins un prénom tels qu'écrits sur le document."
             )

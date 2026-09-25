@@ -11,13 +11,17 @@ class DeclarationMixin:
     - suppression « douce » (active=False) au lieu d'un effacement.
     """
     statut_modifiable = None
+    champ_dossier = None  # champ du dossier qui pointe vers la déclaration
     parser_classes = [JSONParser, MultiPartParser, FormParser]
     http_method_names = ['get', 'post', 'patch', 'delete', 'head', 'options']
 
     def _verifier_modifiable(self, declaration):
-        if declaration.statut != self.statut_modifiable:
+        from transaction.services import dossiers_actifs_sur
+        if declaration.statut != self.statut_modifiable or dossiers_actifs_sur(**{
+            self.champ_dossier: declaration,
+        }).exists():
             raise ValidationError(
-                {'erreur': "Cette déclaration ne peut plus être modifiée : une correspondance est en cours."}
+                {'erreur': "Cette déclaration ne peut plus être modifiée : une demande est en cours."}
             )
 
     def perform_update(self, serializer):

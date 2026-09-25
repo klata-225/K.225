@@ -8,18 +8,19 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from base.sms import ErreurEnvoiSMS, envoyer_sms
 from compte.models.compte import Compte
-from document.models.perdu import DeclarationPerte
+from compte.otp import ErreurOTP, demander_code, verifier_code
 from compte.serializers.otp_serializer import (
     EnvoiOTPSerializer,
     VerificationOTPSerializer
 )
+from document.rattachement import rattacher_declarations
 
 MESSAGE_ECHEC_VERIFICATION = 'Code OTP invalide ou expiré.'
 
 
 class OTPViewSet(viewsets.ViewSet):
     """
-    Gère l'envoi et la vérification de l'OTP.
+    Connexion par SMS. Le compte n'est créé qu'à la vérification du code.
     """
     permission_classes = [permissions.AllowAny]
     authentication_classes = []
@@ -29,32 +30,22 @@ class OTPViewSet(viewsets.ViewSet):
     @action(detail=False, methods=['post'])
     def envoyer(self, request):
         """
-        Reçoit telephone + type_compte.
-        Génère et envoie l'OTP par SMS.
+        Reçoit telephone (+ type_compte facultatif) et envoie un code par SMS.
         """
         serializer = EnvoiOTPSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
         telephone = serializer.validated_data['telephone']
-        type_compte = serializer.validated_data.get('type_compte', '')
+        message = {'message': f'Code OTP envoyé au {telephone}'}
 
-        with transaction.atomic():
-            compte, created = Compte.objects.select_for_update().get_or_create(
-                telephone=telephone,
-                defaults={'username': telephone, 'type_compte': type_compte},
-            )
-            if not compte.is_active:
-                # Réponse identique pour ne pas révéler l'état du compte.
-                return Response({'message': f'Code OTP envoyé au {telephone}'}, status=status.HTTP_200_OK)
-            if not created and type_compte and not compte.type_compte:
-                compte.type_compte = type_compte
-                compte.save(update_fields=['type_compte'])
-            if not compte.peut_renvoyer_otp():
-                return Response(
-                    {'erreur': 'Veuillez patienter avant de redemander un code.'},
-                    status=status.HTTP_429_TOO_MANY_REQUESTS,
-                )
-            otp = compte.generer_otp()
+        # Compte désactivé : même réponse, pour ne pas révéler l'état du compte.
+        if Compte.objects.filter(telephone=telephone, is_active=False).exists():
+            return Response(message, status=status.HTTP_200_OK)
+
+        try:
+            otp = demander_code(telephone, serializer.validated_data.get('type_compte', ''))
+        except ErreurOTP as exc:
+            return Response({'erreur': str(exc)}, status=exc.statut_http)
 
         try:
             envoyer_sms(telephone, f"Votre code KLATA : {otp}. Il expire dans {settings.OTP_VALIDITE_MINUTES} minutes.")
@@ -64,36 +55,37 @@ class OTPViewSet(viewsets.ViewSet):
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 
-        response_data = {'message': f'Code OTP envoyé au {telephone}'}
         # Développement uniquement : EXPOSE_OTP est forcé à False si DEBUG est désactivé.
         if settings.EXPOSE_OTP:
-            response_data['otp'] = otp
-        return Response(response_data, status=status.HTTP_200_OK)
+            message['otp'] = otp
+        return Response(message, status=status.HTTP_200_OK)
 
     @swagger_auto_schema(request_body=VerificationOTPSerializer)
     @action(detail=False, methods=['post'])
     def verifier(self, request):
         """
-        Reçoit telephone + otp_code.
-        Vérifie le code et retourne les jetons JWT.
+        Reçoit telephone + otp_code. Crée le compte au premier code vérifié,
+        rattache les déclarations faites sans compte et renvoie les jetons JWT.
         """
         serializer = VerificationOTPSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
         telephone = serializer.validated_data['telephone']
-        otp_code = serializer.validated_data['otp_code']
-
         with transaction.atomic():
-            compte = Compte.objects.select_for_update().filter(telephone=telephone, is_active=True).first()
-            # Même réponse que le compte existe ou non (pas d'énumération des numéros).
-            if compte is None or not compte.verifier_otp(otp_code):
+            if Compte.objects.filter(telephone=telephone, is_active=False).exists():
+                return Response({'erreur': MESSAGE_ECHEC_VERIFICATION}, status=status.HTTP_400_BAD_REQUEST)
+            code = verifier_code(telephone, serializer.validated_data['otp_code'])
+            if code is None:
                 return Response({'erreur': MESSAGE_ECHEC_VERIFICATION}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Les déclarations de perte faites sans compte avec ce numéro
-        # rejoignent le compte, maintenant que le numéro est vérifié.
-        rattachees = DeclarationPerte.objects.filter(
-            perdant__isnull=True, telephone_contact=compte.telephone
-        ).update(perdant=compte)
+            compte, _ = Compte.objects.get_or_create(
+                telephone=telephone,
+                defaults={'username': telephone, 'type_compte': code.type_compte},
+            )
+            if not compte.is_verified:
+                compte.is_verified = True
+                compte.save(update_fields=['is_verified'])
+            rattachees = rattacher_declarations(compte)
 
         refresh = RefreshToken.for_user(compte)
         return Response({

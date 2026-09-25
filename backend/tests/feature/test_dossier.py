@@ -131,12 +131,28 @@ class DemandeAccesTestCase(BaseTestCase):
         dossier = self.reclamer(**self.infos()).json()
         self.assertEqual(self.client_proprietaire.post(f"{URL}{dossier['id']}/annuler/").status_code, 204)
         self.assertEqual(self.client_proprietaire.get(URL).json()['count'], 0)
-        # Une nouvelle demande reste possible
-        self.assertEqual(self.reclamer(**self.infos()).status_code, 201)
+        # Pas de nouvelle demande sur la même pièce (évite les SMS en boucle)
+        self.assertEqual(self.reclamer(**self.infos()).status_code, 400)
 
-    def test_pas_d_annulation_apres_reponse(self):
+    def test_pas_de_nouvelle_demande_apres_refus(self):
+        dossier = self.reclamer(**self.infos()).json()
+        self.client_inventeur.post(f"{URL}{dossier['id']}/refuser_acces/")
+        self.assertEqual(self.reclamer(**self.infos()).status_code, 400)
+
+    def test_desistement_apres_accord_libere_la_piece(self):
         dossier = self.reclamer(**self.infos()).json()
         self.client_inventeur.post(f"{URL}{dossier['id']}/accorder_acces/")
+        self.assertEqual(self.client_proprietaire.post(f"{URL}{dossier['id']}/annuler/").status_code, 204)
+        self.decouverte.refresh_from_db()
+        self.assertEqual(self.decouverte.statut, 'en_attente')
+        self.assertEqual(DeclarationPerte.objects.get().statut, 'en_recherche')
+        # La pièce est de nouveau réclamable par quelqu'un d'autre
+        self.assertEqual(self.reclamer(self.client_pour(creer_compte()), **self.infos()).status_code, 201)
+
+    def test_pas_d_annulation_pendant_un_paiement(self):
+        dossier = self.reclamer(**self.infos()).json()
+        self.client_inventeur.post(f"{URL}{dossier['id']}/accorder_acces/")
+        self.client_proprietaire.post(f"{URL}{dossier['id']}/initier_sequestre/")
         self.assertEqual(self.client_proprietaire.post(f"{URL}{dossier['id']}/annuler/").status_code, 400)
 
     def test_piece_indisponible(self):

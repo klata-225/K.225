@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from localisation.models import Commune, Ville
+from localisation.models import Commune, JourFerie, Ville
 
 
 class CommuneInline(admin.TabularInline):
@@ -17,3 +17,14 @@ class VilleAdmin(admin.ModelAdmin):
     search_fields = ['nom', 'region', 'district']
     readonly_fields = ['slug', 'osm_id']
     inlines = [CommuneInline]
+
+
+@admin.register(JourFerie)
+class JourFerieAdmin(admin.ModelAdmin):
+    """
+    Les fêtes musulmanes (Aïd el-Fitr, Tabaski, Maouloud, lendemain de la Nuit
+    du Destin) sont à ajouter ici dès leur annonce officielle.
+    """
+    list_display = ['date', 'libelle']
+    list_filter = ['date']
+    search_fields = ['libelle']

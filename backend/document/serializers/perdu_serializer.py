@@ -28,6 +28,7 @@ class DeclarationPerteSerializer(serializers.ModelSerializer):
             'id',
             'perdant',
             'telephone_contact',
+            'numero_verifie',
             'type_document',
             'type_document_detail',
             'type_declaration',
@@ -49,6 +50,7 @@ class DeclarationPerteSerializer(serializers.ModelSerializer):
         read_only_fields = [
             'id',
             'perdant',  # assigné depuis le jeton ou au rattachement du compte
+            'numero_verifie',
             'statut',   # géré par le système
             'active',
             'created_at',
@@ -79,8 +81,13 @@ class DeclarationPerteSerializer(serializers.ModelSerializer):
     def validate(self, data):
         request = self.context.get('request')
         connecte = request is not None and request.user.is_authenticated
-        if self.instance is None and not connecte and not data.get('telephone_contact'):
-            raise serializers.ValidationError(
-                {'telephone_contact': "Indiquez le numéro où vous prévenir."}
-            )
+        if self.instance is None and not connecte:
+            if not data.get('telephone_contact'):
+                raise serializers.ValidationError(
+                    {'telephone_contact': "Indiquez le numéro où vous prévenir."}
+                )
+            if data.get('piece_identite_recto') or data.get('piece_identite_verso'):
+                raise serializers.ValidationError(
+                    {'piece_identite_recto': "Connectez-vous pour joindre une pièce d'identité."}
+                )
         return data

@@ -11,6 +11,7 @@ PyJWT==2.13.0
 python-dotenv==1.2.2
 pytz==2026.2
 PyYAML==6.0.3
+redis==8.1.0
 sqlparse==0.5.5
 tzdata==2026.2
 uritemplate==4.2.0

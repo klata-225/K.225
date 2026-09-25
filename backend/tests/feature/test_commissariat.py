@@ -170,8 +170,14 @@ class GuichetTestCase(DossierTestCase):
         self.assertEqual(reponse.status_code, 200)
         dossier = reponse.json()
         self.assertEqual(dossier['document']['type_document'], "Carte Nationale d'Identité")
-        self.assertEqual(dossier['proprietaire']['nom'], 'KOUASSI AYA MARIE')
+        # Au dépôt, l'identité du propriétaire n'est pas utile : elle n'est pas montrée
+        self.assertIsNone(dossier['proprietaire'])
         self.assertNotIn('code_retrait', dossier)
+
+    def test_consultation_par_code_retrait_montre_le_proprietaire(self):
+        self.deposer()
+        dossier = self.client_agent.get(f'{BASE}dossiers/{self.transaction.code_retrait}/').json()
+        self.assertEqual(dossier['proprietaire']['nom'], 'KOUASSI AYA MARIE')
 
     def test_code_inconnu(self):
         self.assertEqual(self.client_agent.get(f'{BASE}dossiers/DEP-000000/').status_code, 404)

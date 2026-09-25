@@ -88,6 +88,11 @@ class DossierGuichetSerializer(serializers.Serializer):
     """
 
     def to_representation(self, dossier):
+        """
+        `pour_restitution` (contexte) : l'identité du propriétaire n'est montrée
+        qu'à la restitution (code RET), jamais au dépôt (code DEP).
+        """
+        pour_restitution = self.context.get('pour_restitution', False)
         decouverte = dossier.declaration_decouverte
         perte = dossier.declaration_perte
         depot = dossier.depot_actuel
@@ -110,7 +115,7 @@ class DossierGuichetSerializer(serializers.Serializer):
                 'date_perte': perte.date_perte if perte else None,
                 'lieu_perte': perte.lieu_perte if perte else '',
                 'telephone': dossier.perdant.telephone if dossier.perdant else '',
-            },
+            } if pour_restitution else None,
             'deposant': {
                 'nom': _nom_compte(dossier.inventeur),
                 'telephone': dossier.inventeur.telephone if dossier.inventeur else '',

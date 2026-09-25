@@ -16,7 +16,7 @@ class PaiementDeclarationTestCase(BaseTestCase):
     def setUp(self):
         self.inventeur = creer_compte('INVENTEUR')
         self.client = self.client_pour(self.inventeur)
-        self.decouverte = creer_decouverte(self.inventeur)
+        self.decouverte = creer_decouverte(self.inventeur, frais_payes=False)
 
     def test_parcours_de_paiement(self):
         reponse = self.client.post(URL_PAIEMENTS, {'declarations': [self.decouverte.pk], 'montant': 1}, format='json')
@@ -33,8 +33,19 @@ class PaiementDeclarationTestCase(BaseTestCase):
         self.decouverte.refresh_from_db()
         self.assertTrue(self.decouverte.frais_payes)
 
+    def test_pas_deux_paiements_pour_la_meme_piece(self):
+        self.client.post(URL_PAIEMENTS, {'declarations': [self.decouverte.pk]}, format='json')
+        reponse = self.client.post(URL_PAIEMENTS, {'declarations': [self.decouverte.pk]}, format='json')
+        self.assertEqual(reponse.status_code, 400)
+
+    def test_double_clic_meme_lien(self):
+        paiement_id = self.client.post(URL_PAIEMENTS, {'declarations': [self.decouverte.pk]}, format='json').json()['id']
+        premier = self.client.post(f'{URL_PAIEMENTS}{paiement_id}/initier_paiement/').json()['lien_paiement']
+        second = self.client.post(f'{URL_PAIEMENTS}{paiement_id}/initier_paiement/').json()['lien_paiement']
+        self.assertEqual(premier, second)
+
     def test_declaration_d_un_autre_refusee(self):
-        autre = creer_decouverte(creer_compte('INVENTEUR'))
+        autre = creer_decouverte(creer_compte('INVENTEUR'), frais_payes=False)
         reponse = self.client.post(URL_PAIEMENTS, {'declarations': [autre.pk]}, format='json')
         self.assertEqual(reponse.status_code, 400)
 

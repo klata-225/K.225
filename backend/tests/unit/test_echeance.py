@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from django.test import SimpleTestCase, override_settings
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from transaction.services import echeance_depot
@@ -11,7 +11,7 @@ def moment(annee, mois, jour, heure=14):
 
 
 @override_settings(DELAI_DEPOT_HEURES=48)
-class EcheanceDepotTestCase(SimpleTestCase):
+class EcheanceDepotTestCase(TestCase):
     """48 heures ouvrées, sans le samedi ni le dimanche (septembre 2026 : le 21 est un lundi)."""
 
     def test_en_semaine(self):

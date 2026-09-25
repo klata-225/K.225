@@ -2,6 +2,7 @@ from django.utils import timezone
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework import mixins, permissions, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -82,10 +83,14 @@ class DossierGuichetView(APIView):
     permission_classes = [EstAgent]
 
     def get(self, request, code):
-        dossier = services.trouver_dossier(code)
+        try:
+            dossier = services.trouver_dossier(code, agent_de(request.user))
+        except services.GuichetBloque as exc:
+            return erreur(str(exc), status.HTTP_429_TOO_MANY_REQUESTS)
         if dossier is None:
             return erreur("Aucun dossier ne correspond à ce code.", status.HTTP_404_NOT_FOUND)
-        return Response(DossierGuichetSerializer(dossier).data)
+        pour_restitution = services.normaliser_code(code).startswith('RET-')
+        return Response(DossierGuichetSerializer(dossier, context={'pour_restitution': pour_restitution}).data)
 
 
 class DepotViewSet(mixins.CreateModelMixin,
@@ -119,6 +124,8 @@ class DepotViewSet(mixins.CreateModelMixin,
             depot = services.deposer(
                 agent_de(request.user), donnees['code_dossier'], donnees['etat'], donnees['numero_piece_deposant'],
             )
+        except services.GuichetBloque as exc:
+            return erreur(str(exc), status.HTTP_429_TOO_MANY_REQUESTS)
         except services.ErreurMetier as exc:
             return erreur(str(exc))
         return Response(DepotSerializer(depot).data, status=status.HTTP_201_CREATED)
@@ -137,13 +144,15 @@ class ReclamationViewSet(viewsets.ViewSet):
         serializer.is_valid(raise_exception=True)
         try:
             depot = services.ouvrir_restitution(agent_de(request.user), serializer.validated_data['code_retrait'])
+        except services.GuichetBloque as exc:
+            return erreur(str(exc), status.HTTP_429_TOO_MANY_REQUESTS)
         except services.ErreurMetier as exc:
             return erreur(str(exc))
         return Response({
             'id': depot.pk,
             'statut': depot.statut,
             'commissariat': {'nom': depot.commissariat.libelle, 'adresse': depot.commissariat.adresse},
-            'dossier': DossierGuichetSerializer(depot.dossier).data,
+            'dossier': DossierGuichetSerializer(depot.dossier, context={'pour_restitution': True}).data,
         }, status=status.HTTP_201_CREATED)
 
     @swagger_auto_schema(request_body=ValidationRestitutionSerializer)
@@ -156,6 +165,8 @@ class ReclamationViewSet(viewsets.ViewSet):
             depot = services.valider_restitution(
                 agent_de(request.user), pk, serializer.validated_data['numero_piece_proprietaire'],
             )
+        except services.GuichetBloque as exc:
+            return erreur(str(exc), status.HTTP_429_TOO_MANY_REQUESTS)
         except services.ErreurMetier as exc:
             return erreur(str(exc))
         return Response({
@@ -180,6 +191,8 @@ class ReclamationViewSet(viewsets.ViewSet):
         """Décharge signée : la pièce est remise et la récompense libérée."""
         try:
             depot = services.confirmer_restitution(agent_de(request.user), pk)
+        except services.GuichetBloque as exc:
+            return erreur(str(exc), status.HTTP_429_TOO_MANY_REQUESTS)
         except services.ErreurMetier as exc:
             return erreur(str(exc))
         return Response({'date_restitution': depot.date_restitution}, status=status.HTTP_200_OK)
@@ -195,6 +208,8 @@ class SignatureDechargeView(APIView):
         serializer.is_valid(raise_exception=True)
         try:
             depot = services.signer_decharge(request.user, serializer.validated_data['jeton'])
+        except services.GuichetBloque as exc:
+            return erreur(str(exc), status.HTTP_429_TOO_MANY_REQUESTS)
         except services.ErreurMetier as exc:
             return erreur(str(exc))
         return Response({
@@ -217,6 +232,14 @@ class AlerteViewSet(mixins.CreateModelMixin,
     def get_queryset(self):
         return Alerte.objects.filter(active=True).select_related('agent')
 
+    def _verifier_poste(self, alerte):
+        if alerte.agent.commissariat_id != agent_de(self.request.user).commissariat_id:
+            raise PermissionDenied("Seul le poste qui a créé cette alerte peut la modifier.")
+
+    def perform_update(self, serializer):
+        self._verifier_poste(serializer.instance)
+        serializer.save()
+
     def perform_create(self, serializer):
         serializer.save(
             agent=agent_de(self.request.user),
@@ -226,6 +249,7 @@ class AlerteViewSet(mixins.CreateModelMixin,
     @action(detail=True, methods=['post'])
     def localiser(self, request, pk=None):
         alerte = self.get_object()
+        self._verifier_poste(alerte)
         alerte.statut = 'localise'
         alerte.save(update_fields=['statut', 'updated_at'])
         return Response(self.get_serializer(alerte).data)

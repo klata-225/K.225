@@ -9,13 +9,16 @@ from django.db.models import Q
 
 def remplir_telephones_vides(apps, schema_editor):
     """
-    Le téléphone devient obligatoire : les comptes existants sans téléphone
-    reçoivent leur username (lui aussi unique) pour ne perdre aucun compte.
+    Le téléphone devient obligatoire et unique. Les comptes existants sans
+    téléphone reçoivent un marqueur court et unique (20 caractères au plus,
+    compatible MySQL) et sont désactivés : ils ne peuvent pas recevoir de SMS
+    et doivent être revus dans l'administration.
     """
     Compte = apps.get_model('compte', 'Compte')
     for compte in Compte.objects.filter(Q(telephone__isnull=True) | Q(telephone='')):
-        compte.telephone = compte.username
-        compte.save(update_fields=['telephone'])
+        compte.telephone = f"X{compte.pk:019d}"
+        compte.is_active = False
+        compte.save(update_fields=['telephone', 'is_active'])
 
 
 class Migration(migrations.Migration):

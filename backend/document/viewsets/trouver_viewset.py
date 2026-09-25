@@ -13,6 +13,7 @@ class DeclarationDecouverteViewSet(DeclarationMixin, viewsets.ModelViewSet):
     serializer_class = DeclarationDecouverteSerializer
     permission_classes = [permissions.IsAuthenticated]
     statut_modifiable = 'en_attente'
+    champ_dossier = 'declaration_decouverte'
 
     def get_queryset(self):
         """

@@ -129,6 +129,15 @@ else:
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 
+# Cache (limites de débit, compteurs) : Redis en production pour que tous les
+# processus du serveur partagent les mêmes compteurs.
+REDIS_URL = os.environ.get('REDIS_URL', '')
+if REDIS_URL:
+    CACHES = {'default': {'BACKEND': 'django.core.cache.backends.redis.RedisCache', 'LOCATION': REDIS_URL}}
+else:
+    CACHES = {'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}}
+
+
 # Password validation
 
 AUTH_PASSWORD_VALIDATORS = [
@@ -198,6 +207,9 @@ REST_FRAMEWORK = {
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 20,
     'EXCEPTION_HANDLER': 'base.exceptions.klata_exception_handler',
+    # Nombre de proxys de confiance devant l'application (nginx = 1). À 0,
+    # l'en-tête X-Forwarded-For envoyé par le client est ignoré.
+    'NUM_PROXIES': int(os.environ.get('NUM_PROXIES', '0')),
 }
 
 if TESTING:
@@ -229,6 +241,11 @@ OTP_LONGUEUR = 6
 OTP_VALIDITE_MINUTES = int(os.environ.get('OTP_VALIDITE_MINUTES', '5'))
 OTP_TENTATIVES_MAX = int(os.environ.get('OTP_TENTATIVES_MAX', '5'))
 OTP_DELAI_RENVOI_SECONDES = int(os.environ.get('OTP_DELAI_RENVOI_SECONDES', '60'))
+# Par numéro, sur 24 h : codes envoyés, puis essais faux avant blocage
+OTP_ENVOIS_MAX_24H = int(os.environ.get('OTP_ENVOIS_MAX_24H', '5'))
+OTP_ECHECS_MAX_24H = int(os.environ.get('OTP_ECHECS_MAX_24H', '15'))
+# Plafond global de codes envoyés par heure (budget SMS)
+SMS_OTP_MAX_PAR_HEURE = int(os.environ.get('SMS_OTP_MAX_PAR_HEURE', '500'))
 # Renvoie le code dans la réponse HTTP : uniquement pour le développement,
 # ignoré si DEBUG est désactivé.
 EXPOSE_OTP = env_bool('EXPOSE_OTP', False) and DEBUG
@@ -253,8 +270,20 @@ RECLAMATIONS_EN_ATTENTE_MAX = int(os.environ.get('RECLAMATIONS_EN_ATTENTE_MAX', 
 # Délai pour déposer la pièce après le paiement, et rappel avant l'échéance
 DELAI_DEPOT_HEURES = int(os.environ.get('DELAI_DEPOT_HEURES', '48'))
 RAPPEL_DEPOT_HEURES = int(os.environ.get('RAPPEL_DEPOT_HEURES', '12'))
+# Délai pour payer après l'accord de la personne qui a trouvé la pièce
+DELAI_PAIEMENT_HEURES = int(os.environ.get('DELAI_PAIEMENT_HEURES', '72'))
+# Rappel au propriétaire dont la pièce attend au commissariat depuis N jours
+RAPPEL_RETRAIT_JOURS = int(os.environ.get('RAPPEL_RETRAIT_JOURS', '7'))
+# Un lien de paiement récent est réutilisé au lieu d'en créer un autre (double clic)
+LIEN_PAIEMENT_VALIDITE_MINUTES = int(os.environ.get('LIEN_PAIEMENT_VALIDITE_MINUTES', '30'))
+# Réclamations (y compris annulées) qu'une personne peut faire sur 24 h
+RECLAMATIONS_PAR_JOUR_MAX = int(os.environ.get('RECLAMATIONS_PAR_JOUR_MAX', '5'))
+# Une pièce trouvée n'est publiée qu'une fois ses frais d'annonce payés
+FRAIS_DECLARATION_OBLIGATOIRES = env_bool('FRAIS_DECLARATION_OBLIGATOIRES', True)
 # Durée de validité du QR code de décharge présenté au guichet
 DECHARGE_VALIDITE_MINUTES = int(os.environ.get('DECHARGE_VALIDITE_MINUTES', '10'))
+# Codes inconnus qu'un agent peut saisir par heure avant d'être bloqué
+GUICHET_ECHECS_MAX_HEURE = int(os.environ.get('GUICHET_ECHECS_MAX_HEURE', '20'))
 
 
 # Sécurité en production
@@ -264,12 +293,16 @@ if not DEBUG and not TESTING:
     SECURE_SSL_REDIRECT = env_bool('SECURE_SSL_REDIRECT', True)
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
-    SECURE_HSTS_SECONDS = int(os.environ.get('SECURE_HSTS_SECONDS', '3600'))
+    SECURE_HSTS_SECONDS = int(os.environ.get('SECURE_HSTS_SECONDS', '31536000'))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = env_bool('SECURE_HSTS_PRELOAD', False)
     SECURE_CONTENT_TYPE_NOSNIFF = True
     if GENIUS_PAY_MODE == 'simulation':
         raise ImproperlyConfigured("GENIUS_PAY_MODE=simulation est interdit en production.")
     if not GENIUS_PAY_WEBHOOK_TOKEN:
         raise ImproperlyConfigured("GENIUS_PAY_WEBHOOK_TOKEN doit être défini en production.")
+    if not REDIS_URL:
+        raise ImproperlyConfigured("REDIS_URL doit être défini en production (limites de débit partagées).")
 
 
 LOGGING = {
