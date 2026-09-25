@@ -8,7 +8,7 @@ from rest_framework.response import Response
 from transaction import services
 from transaction.genius_pay import ErreurPaiement, initier_paiement, nouvelle_reference
 from transaction.models.paiement_declaration import PaiementDeclaration
-from transaction.serializers.paiement_declaration_sz import PaiementDeclarationSerializer
+from transaction.serializers.paiement_declaration_serializer import PaiementDeclarationSerializer
 
 
 class PaiementDeclarationViewSet(mixins.CreateModelMixin,

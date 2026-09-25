@@ -1,3 +1,3 @@
-from document.serializers.type_document_sz_ import TypeDocumentSerializer
+from document.serializers.type_document_serializer import TypeDocumentSerializer
 from document.serializers.trouver_serializer import DeclarationDecouverteSerializer, RechercheSerializer
 from document.serializers.perdu_serializer import DeclarationPerteSerializer

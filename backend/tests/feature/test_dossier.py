@@ -6,7 +6,7 @@ from tests.base_testcase import BaseTestCase
 from tests.support.factories import creer_compte, creer_decouverte, creer_perte
 from transaction.models.transaction import Transaction
 
-URL = '/api/transaction/transactions/'
+URL = '/api/v1/transaction/transactions/'
 
 
 class DemandeAccesTestCase(BaseTestCase):
@@ -61,7 +61,7 @@ class DemandeAccesTestCase(BaseTestCase):
     def test_infos_obligatoires(self):
         reponse = self.reclamer()
         self.assertEqual(reponse.status_code, 400)
-        self.assertIn('nom_proprietaire', reponse.json())
+        self.assertIn('nom_proprietaire', reponse.json()['champs'])
 
     def test_nom_complet_exige(self):
         self.assertEqual(self.reclamer(**self.infos(nom_proprietaire='Kouassi')).status_code, 400)

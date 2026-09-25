@@ -145,7 +145,7 @@ class TransactionSerializer(serializers.ModelSerializer):
         utilisateur = self._utilisateur()
         if utilisateur is None or obj.statut != 'libere':
             return False
-        return obj.temoignages.filter(auteur=utilisateur).exists()
+        return any(t.auteur_id == utilisateur.pk for t in obj.temoignages.all())
 
     def get_depot(self, obj):
         depot = obj.depot_actuel

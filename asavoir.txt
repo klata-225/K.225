@@ -1,233 +1,34 @@
 ================================================================================
-KLATA — À SAVOIR (points essentiels du projet)
+KLATA — À SAVOIR (mis à jour le 25/09/2026)
 ================================================================================
 
---------------------------------------------------------------------------------
-1. ÉTAT GLOBAL
---------------------------------------------------------------------------------
-- Backend : Django 6.0.7 + DRF 3.17.1 (dossier backend/)
-- Frontend : Vite + React 19 (dossier frontend/)
-- Le frontend est la SOURCE DE VÉRITÉ MÉTIER : il couvre tout le cycle de vie
-  (déclaration -> matching -> demande -> paiement -> dépôt commissariat ->
-  restitution -> témoignage).
-- Le backend n'est qu'une ÉBAUCHE du flux matching + séquestre.
+Tout est détaillé dans README.md. Ce fichier ne garde que l'essentiel.
 
---------------------------------------------------------------------------------
-2. ÉTAT DU BACKEND (mis à jour le 2026-09-24)
---------------------------------------------------------------------------------
-- Le backend démarre : manage.py check OK, migrations à jour, 78 tests OK.
-- Démarrage, API, règles métier et correspondance des champs : voir README.md.
-- Corrigé : imports 'backend.', forms.CharField, max_length de type_declaration,
-  désynchronisation modèles/serializers/migrations, django-cors-headers manquant,
-  requirements.txt en UTF-16, DEBUG et SECRET_KEY en dur.
-- Sécurité corrigée : séquestre modifiable par l'API, webhook ouvert, OTP
-  renvoyé dans la réponse, suppression de profil/transactions, paiement de
-  déclarations d'autrui, rapprochement par nom partiel, doubles transactions.
-- Base de données : SQLite par défaut, MySQL via DB_ENGINE=mysql (.env).
+1. ÉTAT
+- Backend Django 6 + DRF, branche backend/stabilisation : démarre, migrations
+  à jour, 202 tests. API sous /api/v1/, documentation sur /api/v1/docs/.
+- Frontend React (dossier frontend/) : maquette complète, pas encore connectée
+  à l'API.
+- Développement en local. Paiement, SMS, e-mail et OCR seront branchés avant
+  la production : voir docs/A_FAIRE_AVANT_PRODUCTION.md.
 
---------------------------------------------------------------------------------
-3. LIMITES RESTANTES
---------------------------------------------------------------------------------
-- Genius Pay 'live' non implémenté (clés + documentation nécessaires).
-- Africa's Talking implémenté mais non testé avec de vrais identifiants.
-- Notifications Push (Firebase) non branchées.
-- Apps à créer : commissariat, demande, témoignages, alertes, retraits,
-  tarif dégressif (voir section 7).
-- Fichiers téléversés : stockage privé à prévoir en production.
+2. CIRCUIT D'UN DOSSIER
+  déclaration (perte ou découverte, frais d'annonce 100 FCFA)
+  -> réclamation « c'est ma pièce » -> accord de celui qui a trouvé
+  -> paiement de la récompense en séquestre (72 h après accord ; pack
+     15 000 FCFA dès 3 pièces trouvées par la même personne)
+  -> dépôt au commissariat (48 h ouvrées, code DEP)
+  -> restitution au guichet (code RET + décharge signée par le propriétaire)
+  -> récompense libérée -> portefeuille -> retrait Mobile Money (manuel)
+  -> témoignage.
 
---------------------------------------------------------------------------------
-7. TOUS LES CHAMPS FRONTEND (référence : frontend/src/types.ts + composants)
---------------------------------------------------------------------------------
-INVENTAIRE EXHAUSTIF, organisé par écran/composant. Le backend doit fournir
-ces champs pour correspondre au frontend.
+3. DONNÉES DE RÉFÉRENCE
+- 172 villes de Côte d'Ivoire (seule Abidjan ouverte en V1), 13 communes
+  d'Abidjan, 44 commissariats réels (5 positions à vérifier), jours fériés
+  2026-2030 (fêtes musulmanes à saisir chaque année dans l'admin).
 
-7.1 UTILISATEUR / COMPTE  (types.ts: User, OTPAuthModal.tsx)
-    - phone (string)              -> backend: telephone
-    - role ('INVENTEUR'|'PERDANT')-> backend: type_compte
-    - fullName (string)           -> first_name + last_name
-    - city (string)               -> ville
-    - address (string)            -> adresse
-    - avatarUrl (string)          -> photo_profil (supprimé du modèle)
-    - isVerified (bool)           -> is_verified
-    - adminType ('litiges'|'commissariat'|'general')  [agent]
-    INSCRIPTION (OTPAuthModal) :
-    - firstName, lastName, city, address
-    - rectoPhoto, versoPhoto      -> piece_identite_recto/verso
-
-7.2 DÉCLARATION DE PERTE  (types.ts: DeclarationPerte, DeclarationForm.tsx)
-    - id, userId
-    - documentTypeId              -> type_document
-    - ownerName                   -> nom_proprietaire
-    - ownerBirthDate              -> date_naissance (retiré du modèle)
-    - ownerBirthPlace             -> lieu_naissance (retiré du modèle)
-    - documentNumber              -> numero_document
-    - lostDate                    -> date_perte
-    - lostPlace                   -> lieu_perte
-    - description                 -> description_perte
-    - status ('En recherche'|'Correspondance trouvée'|'En vérification'
-              |'Double confirmation'|'Clôturé')  -> statut
-    - createdAt
-    CHAMPS PAR TYPE DE DOC (extraField1) :
-    - CNI : birthDate, birthPlace
-    - Passeport : extraField1 = nationalité/pays émetteur
-    - Permis : extraField1 = catégorie (A/B/C/D/E) -> categorie_permis
-    - Carte bancaire : extraField1 = banque émettrice
-    PHOTOS : filePreviewRecto, filePreviewVerso -> piece_identite_recto/verso
-
-7.3 DÉCLARATION DE DÉCOUVERTE  (types.ts: DeclarationDecouverte,
-    DeclarationForm.tsx, InventorDashboard.tsx)
-    - id, userId
-    - documentTypeId              -> type_document
-    - ownerName                   -> nom_sur_document (retiré du modèle)
-    - documentNumber              -> numero_document (retiré du modèle)
-    - foundDate                   -> date_decouverte
-    - foundPlace                  -> lieu_decouverte
-    - photoUrl                    -> photo_document (retiré du modèle)
-    - isFeePaid (100 FCFA)        -> PaiementDeclaration
-    - status ('En attente'|'Matché'|'Clôturé')  -> statut
-    - createdAt
-    CHAMPS PAR TYPE (InventorDashboard) :
-    - passportNationality, licenseCategories, bankName, bankLastFour
-    PHOTOS : photoUrlRecto, photoUrlVerso
-
-7.4 DEMANDE DE CORRESPONDANCE  (types.ts: Demande)
-    MODÈLE INEXISTANT DANS LE BACKEND - À CRÉER
-    - id, foundDecId, docName, ownerName
-    - lostPlace, lostDate, loserPhone
-    - ownerBirthDate, ownerBirthPlace
-    - status ('pending'|'accepted'|'declined')
-    - isPaid, isConfirmedByLoser, isConfirmedByInventeur
-    - commissariatName, commissariatAddress
-    - depositCode, retrievalCode, inventeurCode, perdantCode
-    - isDeposited, isReleased, releasedAt
-    - inventeurPaidAmount, klataFeeAmount
-    - depositedAtDate, depositedAtTime, depositedAtDay
-    - depositDeadlineDate, depositDeadlineDay
-    - receiptImage
-    - isCancelled, cancelledAt
-    - isReviewedByInventeur, isReviewedByLoser
-    - inventeurTestimonial, loserTestimonial
-    - inventeurRating, loserRating
-    - isApprovedByCommissioner, commissionerVisaTime, commissionerNotes
-    - validatedByAgentName, agentSignatureText
-    - releasedAtDate, releasedAtTime
-    - policeQrToken, isCommissariatValidated
-
-7.5 TRANSACTION / SÉQUESTRE  (types.ts: MatchingTransaction,
-    TransactionHistory.tsx)
-    - id, lossDeclarationId, foundDeclarationId
-    - amountEscrowed             -> montant_recompense
-    - klataCommission            -> commission_klata
-    - inventorReward             -> montant_inventeur
-    - paymentStatus ('Non payé'|'En séquestre'|'Libéré'|'Remboursé') -> statut
-    - restitutionCode (6 chiffres)  [MANQUANT]
-    - isConfirmedByPerdant          [MANQUANT]
-    - isConfirmedByInventeur        [MANQUANT]
-    - createdAt
-    - matchScore (pourcentage)      [MANQUANT]
-    - id_matching
-
-7.6 COMMISSARIAT / DÉPÔT  (DepotForm.tsx, ReclamationForm.tsx,
-    AgentValidationPanel.tsx, CommissariatLogin.tsx)
-    APP À CRÉER
-    DÉPÔT (DepotForm) :
-    - document_id (type), commissariat_id, description
-    - docName (intitulé/N°), ownerName, foundPlace, declarationLink
-    - RETOUR : code_depot, id, statut, date_creation
-    RÉCLAMATION (ReclamationForm) :
-    - code_depot
-    - RETOUR : commissariat {nom, adresse, telephone, horaires},
-               document, statut
-    VALIDATION (AgentValidationPanel) :
-    - code_depot
-    - RETOUR : qr_code_token, qr_code_image_url
-    - POST /reclamations/{id}/valider/ et /confirmer-scan/
-    LOGIN AGENT (CommissariatLogin) :
-    - matricule, name, grade, station, pin
-    - GRADES : Commissaire Principal, Commissaire de Police, Officier de
-      Police, Lieutenant, Sergent-Chef, Sergent
-    COMMISSARIATS PARTENAIRES (InventorDashboard) :
-    - id, name, address, city, commune
-
-7.7 ALERTES URGENTES  (AgentDashboard.tsx)
-    MODÈLE À CRÉER
-    - id (ex: URG-773), documentType, ownerName
-    - lostDate, lostPlace, urgencyReason
-    - rewardAmount, status, severity ('CRITIQUE'|'HAUTE'|'MOYENNE')
-    FORMULAIRE D'AJOUT :
-    - newAlertDoc, newAlertOwner, newAlertReason, newAlertPlace,
-      newAlertSeverity
-    POSTES DE POLICE (PoliceStation) :
-    - id, nom, commune, adresse, telephone
-    - horairesSemaine, horairesWeekEnd, statusOuverture, zoneSecteur
-
-7.8 TÉMOIGNAGES  (types.ts: Testimonial, TestimonialForm.tsx)
-    MODÈLE À CRÉER
-    - id, name, role ('PROPRIÉTAIRE'|'INVENTEUR')
-    - documentName, content, rating (1-5), date, avatarUrl
-    FORMULAIRE : rating, text
-
-7.9 RECHERCHE PUBLIQUE  (TrackingView.tsx, Hero.tsx)
-    - searchQuery (nom écrit sur la pièce)
-    - RETOUR : {id, type ('perte'|'decouverte'), name, docType, place,
-                status, date}
-    - Le backend a une action 'rechercher' sur DeclarationPerteViewSet mais
-      elle filtre sur nom_sur_document (inexistant) et ne cherche que les
-      découvertes.
-
-7.10 PAIEMENT  (LoserDashboard.tsx, InventorDashboard.tsx)
-    - selectedOperator ('wave'|'orange'|'mtn'|'card')
-    - paymentPhone (numéro de facturation Mobile Money)
-    - billingPhone, billingOperator, billingName
-    - Le backend ne gère que Genius Pay (simulé), pas les opérateurs MM.
-
-7.11 DÉPÔT PHYSIQUE (formulaire InventorDashboard, lignes ~2700-2840)
-    - selectedCommId, commissariatName, commissariatAddress
-    - policeCode (code remis par la police)
-    - date, time (date/heure de dépôt)
-    - RETOUR : depositCode, retrievalCode, inventeurCode, perdantCode,
-               isDeposited, depositedAtDate/Time/Day,
-               depositDeadlineDate/Day, receiptImage
-
-7.12 SCAN QR / DÉCHARGE  (PoliceQrScannerModal, InventorDashboard)
-    - policeQrToken, manualToken
-    - RETOUR : isCommissariatValidated, isReleased, releasedAt,
-               inventeurPaidAmount, klataFeeAmount
-    - Récompense inventeur = 90%, commission Klata = 10%
-
-7.13 AUTRES COMPOSANTS (sans champs de saisie métier)
-    - Hero : recherche par nom + correspondance directe (onDirectClaim)
-    - HowItWorks : activeRole (PERDANT/INVENTEUR)
-    - FAQ : openIndex, selectedCategory
-    - Navbar : mobileMenuOpen, navigation
-    - PricingGrid : isMultipleDocs (tarif dégressif)
-    - TermsOfServiceModal : activeTab (cgu/privacy/antifraud), searchQuery
-    - TermsConsentBanner : isVisible
-    - SecureImageWatermark : filigrane image
-
---------------------------------------------------------------------------------
-8. TARIFICATION (frontend/src/data.ts)
---------------------------------------------------------------------------------
-- Document unique : CNI 5000/500/4500, Passeport 10000/1000/9000,
-  Permis 7000/700/6300, Carte 10000/1000/9000 (récompense/commission/part).
-- Plusieurs documents : tarifs réduits (ex. CNI 3000/300/2700).
-- Frais d'annonce inventeur : 100 FCFA forfaitaire (couvre un groupe).
-- Le backend n'a PAS la logique de tarif dégressif.
-
---------------------------------------------------------------------------------
-9. PROCHAINES ÉTAPES (PRIORITÉ)
---------------------------------------------------------------------------------
-1. [FAIT] Rendre le backend lançable.
-2. [FAIT] Réconcilier modèles <-> migrations <-> code.
-3. [FAIT] Aligner Compte, DeclarationPerte, DeclarationDecouverte, Transaction.
-4. Connecter le frontend au backend (client API, OTP réel, JWT).
-5. Créer les apps manquantes : commissariat, demande, témoignage, alerte.
-6. Brancher Genius Pay 'live' et les notifications Push.
-
---------------------------------------------------------------------------------
-10. ENVIRONNEMENT
---------------------------------------------------------------------------------
-- Copier backend/.env.example en backend/.env (SECRET_KEY obligatoire en prod).
-- DEBUG, ALLOWED_HOSTS, CORS, base de données, SMS et paiement : variables d'env.
-- Python 3.12 ou plus récent (Django 6).
-- Frontend : port 3000 (CORS configuré pour localhost:3000).
+4. COMMANDES UTILES (depuis backend/)
+  python manage.py migrate
+  python manage.py runserver
+  python manage.py test
+  python manage.py verifier_delais_depot   (à planifier toutes les 15 min)

@@ -13,7 +13,7 @@ class SequestreTestCase(DossierTestCase):
     def test_api_en_lecture_seule(self):
         self.assertEqual(self.client_perdant.patch(self.url, {'statut': 'en_sequestre'}, format='json').status_code, 405)
         self.assertEqual(self.client_perdant.delete(self.url).status_code, 405)
-        self.assertEqual(self.client_perdant.post('/api/transaction/transactions/', {}, format='json').status_code, 405)
+        self.assertEqual(self.client_perdant.post('/api/v1/transaction/transactions/', {}, format='json').status_code, 405)
         self.transaction.refresh_from_db()
         self.assertEqual(self.transaction.statut, 'en_attente')
 

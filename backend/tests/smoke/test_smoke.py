@@ -7,13 +7,13 @@ class SanteTestCase(TestCase):
     """Vérifications rapides : l'API répond et protège ses routes."""
 
     def test_route_publique(self):
-        self.assertEqual(APIClient().get('/api/document/types/').status_code, 200)
+        self.assertEqual(APIClient().get('/api/v1/document/types/').status_code, 200)
 
     def test_routes_protegees(self):
         client = APIClient()
-        for url in ['/api/document/pertes/', '/api/document/decouvertes/',
-                    '/api/transaction/transactions/', '/api/transaction/paiements/',
-                    '/api/notification/', '/api/compte/profil/']:
+        for url in ['/api/v1/document/pertes/', '/api/v1/document/decouvertes/',
+                    '/api/v1/transaction/transactions/', '/api/v1/transaction/paiements/',
+                    '/api/v1/notification/', '/api/v1/compte/profil/']:
             self.assertEqual(client.get(url).status_code, 401, url)
 
 
@@ -32,3 +32,24 @@ class DocumentationTestCase(TestCase):
 
         schema = OpenAPISchemaGenerator(openapi.Info(title='KLATA', default_version='v1')).get_schema(public=True)
         self.assertIn('/commissariat/depots/', schema['paths'])
+
+
+class FormatErreurTestCase(TestCase):
+    """Toutes les erreurs ont la forme {"erreur": "..."} (+ "champs" pour les saisies), en français."""
+
+    def test_non_connecte(self):
+        self.assertEqual(APIClient().get('/api/v1/compte/profil/').json(), {'erreur': 'Connectez-vous pour continuer.'})
+
+    def test_introuvable(self):
+        self.assertEqual(APIClient().get('/api/v1/document/types/99999/').json(), {'erreur': 'Ressource introuvable.'})
+
+    def test_methode_interdite(self):
+        reponse = APIClient().delete('/api/v1/document/types/')
+        self.assertEqual(reponse.status_code, 405)
+        self.assertEqual(reponse.json(), {'erreur': 'Action non autorisée.'})
+
+    def test_saisie_invalide(self):
+        corps = APIClient().post('/api/v1/compte/otp/envoyer/', {'telephone': '07'}, format='json').json()
+        self.assertEqual(set(corps), {'erreur', 'champs'})
+        self.assertIn('telephone', corps['champs'])
+        self.assertEqual(corps['erreur'], corps['champs']['telephone'][0])

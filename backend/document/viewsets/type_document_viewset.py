@@ -1,7 +1,7 @@
 from rest_framework import permissions, viewsets
 
 from document.models.type_document import TypeDocument
-from document.serializers.type_document_sz_ import TypeDocumentSerializer
+from document.serializers.type_document_serializer import TypeDocumentSerializer
 
 
 class TypeDocumentViewSet(viewsets.ReadOnlyModelViewSet):

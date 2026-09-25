@@ -10,7 +10,7 @@ from tests.base_testcase import BaseTestCase
 from tests.support.factories import creer_compte, creer_decouverte, creer_perte
 from transaction.models.transaction import Transaction
 
-URL_WEBHOOK = '/api/transaction/webhook/genius_pay/'
+URL_WEBHOOK = '/api/v1/transaction/webhook/genius_pay/'
 JETON_WEBHOOK = 'jeton-de-test'
 
 
@@ -36,10 +36,10 @@ class DossierTestCase(BaseTestCase):
         perte = creer_perte(self.perdant)
         self.client_perdant = self.client_pour(self.perdant)
         self.client_inventeur = self.client_pour(self.inventeur)
-        dossier = self.client_perdant.post('/api/transaction/transactions/reclamer/', {
+        dossier = self.client_perdant.post('/api/v1/transaction/transactions/reclamer/', {
             'decouverte': decouverte.pk, 'declaration_perte': perte.pk,
         }, format='json').json()
-        self.url = f"/api/transaction/transactions/{dossier['id']}/"
+        self.url = f"/api/v1/transaction/transactions/{dossier['id']}/"
         self.assertEqual(self.client_inventeur.post(f'{self.url}accorder_acces/').status_code, 200)
         self.transaction = Transaction.objects.get()
 

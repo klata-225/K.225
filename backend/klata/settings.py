@@ -233,6 +233,8 @@ SWAGGER_SETTINGS = {
         'Bearer': {'type': 'apiKey', 'name': 'Authorization', 'in': 'header'},
     },
     'USE_SESSION_AUTH': False,
+    'DEFAULT_AUTO_SCHEMA_CLASS': 'base.swagger.KlataAutoSchema',
+    'DEFAULT_INFO': 'base.swagger.INFO',
 }
 
 

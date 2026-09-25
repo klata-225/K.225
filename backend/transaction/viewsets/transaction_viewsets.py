@@ -5,6 +5,8 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
+from base.exceptions import erreur
+
 from transaction import services
 from transaction.genius_pay import ErreurPaiement, initier_paiement, nouvelle_reference
 from transaction.models.transaction import Transaction
@@ -14,9 +16,6 @@ from transaction.serializers.transaction_serializer import (
     TransactionSerializer,
 )
 
-
-def erreur(message, code=status.HTTP_400_BAD_REQUEST):
-    return Response({'erreur': message}, status=code)
 
 
 class TransactionViewSet(viewsets.ReadOnlyModelViewSet):
@@ -37,8 +36,8 @@ class TransactionViewSet(viewsets.ReadOnlyModelViewSet):
             return Transaction.objects.none()
         queryset = Transaction.objects.filter(active=True).select_related(
             'declaration_perte__type_document', 'declaration_decouverte__type_document',
-            'rdv_commissariat', 'depot__commissariat',
-        )
+            'rdv_commissariat__commune', 'depot__commissariat__commune', 'lot',
+        ).prefetch_related('temoignages')
         if self.request.user.is_staff:
             return queryset
         return queryset.filter(Q(perdant=self.request.user) | Q(inventeur=self.request.user))

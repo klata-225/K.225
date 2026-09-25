@@ -9,8 +9,8 @@ from compte.otp import ErreurOTP, demander_code
 from tests.base_testcase import BaseTestCase
 from tests.support.factories import creer_compte
 
-URL_ENVOYER = '/api/compte/otp/envoyer/'
-URL_VERIFIER = '/api/compte/otp/verifier/'
+URL_ENVOYER = '/api/v1/compte/otp/envoyer/'
+URL_VERIFIER = '/api/v1/compte/otp/verifier/'
 TEL = '+2250700000001'
 
 
@@ -130,22 +130,22 @@ class ProfilTestCase(BaseTestCase):
         self.client = self.client_pour(self.compte)
 
     def test_lecture_et_mise_a_jour(self):
-        self.assertEqual(self.client.get('/api/compte/profil/').json()['telephone'], self.compte.telephone)
-        reponse = self.client.patch('/api/compte/profil/', {'first_name': 'Aya', 'ville': 'Abidjan'}, format='json')
+        self.assertEqual(self.client.get('/api/v1/compte/profil/').json()['telephone'], self.compte.telephone)
+        reponse = self.client.patch('/api/v1/compte/profil/', {'first_name': 'Aya', 'ville': 'Abidjan'}, format='json')
         self.assertEqual(reponse.status_code, 200)
         self.assertEqual(reponse.json()['nom_complet'], 'Aya')
 
     def test_champs_proteges(self):
-        self.client.patch('/api/compte/profil/', {'telephone': '+2250711111111', 'is_verified': True}, format='json')
+        self.client.patch('/api/v1/compte/profil/', {'telephone': '+2250711111111', 'is_verified': True}, format='json')
         self.compte.refresh_from_db()
         self.assertNotEqual(self.compte.telephone, '+2250711111111')
         self.assertFalse(self.compte.is_verified)
 
     def test_suppression_interdite(self):
-        self.assertEqual(self.client.delete('/api/compte/profil/').status_code, 405)
+        self.assertEqual(self.client.delete('/api/v1/compte/profil/').status_code, 405)
 
     def test_anonyme_refuse(self):
-        self.assertEqual(APIClient().get('/api/compte/profil/').status_code, 401)
+        self.assertEqual(APIClient().get('/api/v1/compte/profil/').status_code, 401)
 
     def test_createsuperuser_par_telephone(self):
         admin = Compte.objects.create_superuser(telephone='+2250122222222', password='MotDePasse!2026')
@@ -160,8 +160,8 @@ class JetonTestCase(BaseTestCase):
         compte = creer_compte()
         refresh = str(RefreshToken.for_user(compte))
         client = self.client_pour(compte)
-        reponse = client.post('/api/compte/token/refresh/', {'refresh': refresh}, format='json')
+        reponse = client.post('/api/v1/compte/token/refresh/', {'refresh': refresh}, format='json')
         self.assertEqual(reponse.status_code, 200)
         nouveau = reponse.json()['refresh']
-        self.assertEqual(client.post('/api/compte/deconnexion/', {'refresh': nouveau}, format='json').status_code, 200)
-        self.assertEqual(client.post('/api/compte/token/refresh/', {'refresh': nouveau}, format='json').status_code, 401)
+        self.assertEqual(client.post('/api/v1/compte/deconnexion/', {'refresh': nouveau}, format='json').status_code, 200)
+        self.assertEqual(client.post('/api/v1/compte/token/refresh/', {'refresh': nouveau}, format='json').status_code, 401)

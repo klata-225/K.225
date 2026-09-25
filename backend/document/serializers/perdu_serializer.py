@@ -3,7 +3,7 @@ from rest_framework import serializers
 
 from base.utils import normaliser_telephone, valider_telephone_ci
 from document.models.perdu import DeclarationPerte
-from document.serializers.type_document_sz_ import TypeDocumentField, TypeDocumentSerializer
+from document.serializers.type_document_serializer import TypeDocumentField, TypeDocumentSerializer
 
 
 def valider_date_passee(valeur):

@@ -1,7 +1,8 @@
 # KLATA — Plateforme de récupération de documents perdus
 
 > **État du backend** — démarrage, API, règles métier, correspondance avec le frontend et limites restantes.
-> Le backend a été stabilisé en septembre 2026 et suit le circuit du frontend (demande d'accès, déclaration sans compte, remise au commissariat). Les 15 points de l'audit de septembre 2026 sont corrigés : il démarre, ses migrations sont à jour et 181 tests passent.
+> Le backend a été stabilisé en septembre 2026 et suit le circuit du frontend (demande d'accès, déclaration sans compte, remise au commissariat). Les 15 points de l'audit de septembre 2026 sont corrigés, et le pack, le portefeuille et les témoignages sont en place : il démarre, ses migrations sont à jour et 202 tests passent.
+> Ce qui reste à brancher avant la production (paiement, SMS, e-mail, OCR, hébergement) : [docs/A_FAIRE_AVANT_PRODUCTION.md](docs/A_FAIRE_AVANT_PRODUCTION.md).
 > Prochaine étape : connecter le frontend (voir section 5 et l'annexe).
 
 ---
@@ -15,7 +16,7 @@
 | SMS | `console` (logs) en développement, Africa's Talking en production |
 | Paiement | Genius Pay : mode `simulation` uniquement (intégration `live` à faire) |
 | Base de données | SQLite par défaut, MySQL via `DB_ENGINE=mysql` |
-| Documentation API | Swagger sur `/api/docs/` (activé si `DEBUG=True`) |
+| Documentation API | Swagger sur `/api/v1/docs/` (activé si `DEBUG=True`) |
 | Frontend | Vite + React (dossier `frontend/`, pas encore connecté au backend) |
 
 **Concept métier** : un *inventeur* trouve un document perdu et le déclare. Un *perdant* déclare sa perte. Le système fait correspondre les deux (rapprochement), le perdant paie une récompense en séquestre, le document est remis, et l'inventeur reçoit sa part après libération.
@@ -33,11 +34,12 @@ copy .env.example .env            # puis adapter les valeurs
 python manage.py migrate          # crée aussi les 4 types de documents et leurs tarifs
 python manage.py createsuperuser  # identifiant = téléphone au format +225XXXXXXXXXX
 python manage.py runserver
-python manage.py test             # 181 tests
+python manage.py test             # 202 tests
 python manage.py verifier_delais_depot  # à planifier toutes les 15 min (rappels et remboursements)
 ```
 
-- Documentation interactive : http://127.0.0.1:8000/api/docs/
+- Documentation interactive : http://127.0.0.1:8000/api/v1/docs/
+- Spécification OpenAPI pour le frontend : `PYTHONUTF8=1 python manage.py generate_swagger -f json -o openapi.json` (`PYTHONUTF8=1` est nécessaire sous Windows pour un fichier en UTF-8).
 - En développement, les SMS (codes OTP, notifications) s'affichent dans la console du serveur.
   Pour recevoir le code dans la réponse de l'API, mettre `EXPOSE_OTP=True` (ignoré si `DEBUG=False`).
 - **MySQL** : `pip install mysqlclient`, puis `DB_ENGINE=mysql` et les variables `DB_*` dans `.env`.
@@ -48,7 +50,13 @@ python manage.py verifier_delais_depot  # à planifier toutes les 15 min (rappel
 
 ## 3. API
 
-Toutes les routes sont préfixées par `/api/`. Authentification : en-tête `Authorization: Bearer <access>`.
+Toutes les routes sont préfixées par `/api/v1/`. Authentification : en-tête `Authorization: Bearer <access>`.
+
+**Erreurs** : toujours au même format, en français :
+- `{"erreur": "message"}` ;
+- pour une saisie invalide, `{"erreur": "message du premier champ", "champs": {"champ": ["message"]}}`.
+
+Le frontend affiche `erreur`, et place `champs` sous les champs du formulaire.
 
 | Méthode | Route | Accès | Rôle |
 |---|---|---|---|
@@ -73,6 +81,12 @@ Toutes les routes sont préfixées par `/api/`. Authentification : en-tête `Aut
 | GET | `transaction/transactions/creneaux/` | connecté | Créneaux de dépôt (semaine, week-end) |
 | POST | `transaction/transactions/{id}/rembourser/` | admin | Rembourse le perdant tant que la pièce n'est pas déposée ; après dépôt, `forcer=true` (dépôt frauduleux) place le dépôt en litige |
 | POST | `transaction/webhook/genius_pay/` | Genius Pay | Notification de paiement (jeton obligatoire) |
+| GET, POST | `transaction/packs/` | perdant | Pack multi-documents : `dossiers` (au moins 3 pièces trouvées par la même personne) |
+| POST | `transaction/packs/{id}/payer/`, `dissoudre/` | perdant | Paiement unique du pack (15 000 FCFA) ; retour au tarif unitaire |
+| GET | `transaction/portefeuille/` | connecté | Solde : `disponible`, `a_venir`, `total_gagne`, `total_retire`, `retrait_minimum` |
+| GET, POST | `transaction/retraits/` | connecté | Demandes de retrait Mobile Money (`montant`, `operateur` : wave, orange ou mtn, `telephone`) |
+| GET | `temoignages/`, `temoignages/statistiques/` | public | Témoignages publiés (nom abrégé), note moyenne |
+| POST | `temoignages/` | parties | Avis sur un dossier terminé : `dossier`, `note` (1 à 5), `texte` |
 | GET | `notification/`, `notification/non_lues/` | connecté | Notifications de l'utilisateur |
 | POST | `notification/{id}/marquer_lu/`, `notification/tout_marquer_lu/` | connecté | Marquer comme lu |
 | GET | `commissariat/postes/` | public | Postes des villes où KLATA fonctionne. Filtres `?ville=`, `?commune=`, `?ouverts=1` ; `?proche=lat,lon` trie par distance (`distance_km`) |
@@ -89,7 +103,7 @@ Toutes les routes sont préfixées par `/api/`. Authentification : en-tête `Aut
 | GET, POST, PATCH | `commissariat/alertes/`, `alertes/{id}/localiser/` | agent | Alertes urgentes |
 
 `type_document` accepte l'id, l'identifiant frontend (`cni`, `passport`, `license`, `bank-card`) ou le code (`CNI`).
-Les listes sont paginées (`count`, `next`, `previous`, `results`, 20 éléments par page).
+Les listes sont paginées (`count`, `next`, `previous`, `results`, 20 éléments par page), sauf les données de référence (types, postes, villes), renvoyées en entier.
 
 ---
 
@@ -194,7 +208,9 @@ Données OpenStreetMap : © contributeurs OpenStreetMap, licence ODbL (mention �
 - **Genius Pay `live`** : non implémenté (clés et documentation officielle nécessaires). Le démarrage en production est bloqué tant que ce n'est pas fait.
 - **Africa's Talking** : implémenté mais non testé avec de vrais identifiants.
 - **Notifications Push (Firebase)** : non branchées ; les notifications sont enregistrées et envoyées par SMS.
-- **Fonctionnalités du frontend absentes du backend** : témoignages et notes, retraits Mobile Money (portefeuille), tarif dégressif pour plusieurs documents (voir l'annexe).
+- **Retraits Mobile Money** : les demandes sont traitées à la main dans l'admin (« Retraits » : marquer payé ou rejeter) en attendant l'API de versement.
+- **OCR** : reporté, voir `docs/A_FAIRE_AVANT_PRODUCTION.md`.
+- **Pack multi-documents** : chaque pièce a ses propres codes DEP et RET. Un code unique par pack serait plus simple au guichet.
 - **Commande planifiée** : `verifier_delais_depot` doit être lancée régulièrement (cron ou Planificateur de tâches Windows), sinon ni rappel ni remboursement automatique.
 - **Fichiers téléversés** : servis par Django en développement uniquement. En production, il faudra un stockage privé : les pièces d'identité ne doivent pas être publiques.
 
@@ -208,145 +224,21 @@ backend/
 ├── requirements.txt
 ├── .env.example
 ├── klata/            # Projet (settings, urls, wsgi, asgi)
-├── api/              # Point de montage des URLs (/api/)
+├── api/              # Point de montage des URLs (/api/v1/)
 ├── base/             # StandardModel, utilitaires, SMS, gestion d'erreurs
 ├── compte/           # Utilisateur (téléphone), OTP, JWT, profil
 ├── document/         # Types de documents, pertes, découvertes, rapprochement
-├── transaction/      # Frais d'annonce, séquestre, webhook et passerelle Genius Pay
+├── transaction/      # Dossiers, séquestre, pack, portefeuille, retraits, webhook Genius Pay
 ├── notification/     # Notifications (enregistrement + SMS)
 ├── commissariat/     # Postes, agents, registre des dépôts, restitution, alertes
-├── localisation/     # Villes de Côte d'Ivoire et communes d'Abidjan
+├── localisation/     # Villes de Côte d'Ivoire, communes d'Abidjan, jours fériés
+├── temoignage/       # Témoignages et notes
 └── tests/            # unit / feature / smoke / support
 ```
 
 ---
 
-## Annexe — Inventaire des champs du frontend
+## Annexe
 
-> Inventaire réalisé avant la stabilisation du backend. Les colonnes « Backend actuel » ci-dessous décrivent l'**ancien** état ; la correspondance à jour est dans la section 5.
-
-> **Objectif** : le frontend (`frontend/`) est la **source de vérité métier**. Le backend doit fournir exactement les champs que le frontend consomme. Voici l'inventaire complet des champs utilisés, par écran, pour guider la correction des modèles Django.
-
-### 7.1 Écart global frontend ↔ backend
-
-Le frontend est **beaucoup plus riche** que le backend actuel. Il gère des concepts que le backend n'a pas du tout :
-- **Commissariat** (dépôt physique, code de dépôt, restitution, QR code, agent) — **aucune app Django**.
-- **Demande de correspondance** (`Demande`) — le backend n'a pas ce modèle (il a `Transaction`).
-- **Témoignages** (`Testimonial`) — **aucun modèle**.
-- **Alertes urgentes** (agent) — **aucun modèle**.
-- **QR code / codes de restitution** — **aucun champ**.
-- **Paiement Mobile Money** (Wave, Orange, MTN) — le backend ne gère que Genius Pay.
-
-### 7.2 Champs par écran (source : `frontend/src/types.ts` + composants)
-
-#### A. Utilisateur / Compte (`User`, `OTPAuthModal.tsx`)
-| Champ frontend | Type | Backend actuel |
-|---|---|---|
-| `phone` | string | `telephone` ✅ (mais le frontend attend `phone`) |
-| `role` | `INVENTEUR`/`PERDANT` | `type_compte` ✅ |
-| `fullName` | string | `first_name` + `last_name` (à concaténer) |
-| `city` | string | `ville` ✅ |
-| `address` | string | `adresse` ✅ (dans le modèle, pas migré) |
-| `avatarUrl` | string | `photo_profil` ❌ (supprimé du modèle) |
-| `isVerified` | bool | `is_verified` ✅ |
-| **Inscription** : `firstName`, `lastName`, `city`, `address`, `rectoPhoto`, `versoPhoto` | | `piece_identite_recto`/`verso` ✅ (dans le modèle, pas migré) |
-
-#### B. Déclaration de perte (`DeclarationPerte`, `DeclarationForm.tsx`)
-| Champ frontend | Backend actuel |
-|---|---|
-| `ownerName` | `nom_proprietaire` ✅ |
-| `ownerBirthDate` | `date_naissance` ❌ (retiré du modèle) |
-| `ownerBirthPlace` | `lieu_naissance` ❌ (retiré du modèle) |
-| `documentNumber` | `numero_document` ✅ |
-| `lostDate` | `date_perte` ✅ |
-| `lostPlace` | `lieu_perte` ✅ |
-| `description` | `description_perte` ✅ |
-| `status` | `statut` ✅ |
-| **Champs par type de doc** : `extraField1` (nationalité passeport / catégorie permis / banque carte) | `categorie_permis` ✅ (partiel) — manque nationalité, banque, 4 derniers chiffres |
-| **Photos** : `filePreviewRecto`/`filePreviewVerso` | `piece_identite_recto`/`verso` ✅ |
-
-#### C. Déclaration de découverte (`DeclarationDecouverte`, `DeclarationForm.tsx`, `InventorDashboard.tsx`)
-| Champ frontend | Backend actuel |
-|---|---|
-| `ownerName` | `nom_sur_document` ❌ (retiré du modèle) |
-| `documentNumber` | `numero_document` ❌ (retiré du modèle) |
-| `foundDate` | `date_decouverte` ✅ |
-| `foundPlace` | `lieu_decouverte` ✅ |
-| `photoUrl` | `photo_document` ❌ (retiré du modèle) |
-| `isFeePaid` (100 FCFA) | `PaiementDeclaration` ✅ (modèle séparé) |
-| `status` | `statut` ✅ |
-| **Photos recto/verso** | `piece_identite_recto`/`verso` ✅ |
-| **Champs par type** : `nationality`, `categories`, `bankName`, `lastFourDigits` | manquants |
-
-#### D. Demande de correspondance (`Demande` — **modèle à créer**)
-Le frontend utilise un objet `Demande` très riche, **inexistant dans le backend** :
-- `foundDecId`, `docName`, `ownerName`, `lostPlace`, `lostDate`, `loserPhone`
-- `ownerBirthDate`, `ownerBirthPlace`
-- `status` (`pending`/`accepted`/`declined`)
-- `isPaid`, `isConfirmedByLoser`, `isConfirmedByInventeur`
-- `commissariatName`, `commissariatAddress`
-- `depositCode`, `retrievalCode`, `inventeurCode`, `perdantCode`
-- `isDeposited`, `isReleased`, `releasedAt`
-- `inventeurPaidAmount`, `klataFeeAmount`
-- `depositedAtDate`, `depositedAtTime`, `depositedAtDay`
-- `depositDeadlineDate`, `depositDeadlineDay`
-- `receiptImage`
-- `isCancelled`, `cancelledAt`
-- `isReviewedByInventeur`, `isReviewedByLoser`
-- `inventeurTestimonial`, `loserTestimonial`, `inventeurRating`, `loserRating`
-- `isApprovedByCommissioner`, `commissionerVisaTime`, `commissionerNotes`
-- `validatedByAgentName`, `agentSignatureText`
-- `releasedAtDate`, `releasedAtTime`
-- `policeQrToken`, `isCommissariatValidated`
-
-#### E. Transaction / séquestre (`MatchingTransaction`, `TransactionHistory.tsx`)
-| Champ frontend | Backend actuel |
-|---|---|
-| `amountEscrowed` | `montant_recompense` ✅ |
-| `klataCommission` | `commission_klata` ✅ |
-| `inventorReward` | `montant_inventeur` ✅ |
-| `paymentStatus` | `statut` ✅ |
-| `restitutionCode` (6 chiffres) | ❌ manquant |
-| `isConfirmedByPerdant` | ❌ manquant |
-| `isConfirmedByInventeur` | ❌ manquant |
-| `matchScore` | ❌ manquant |
-
-#### F. Commissariat / Dépôt (`DepotForm.tsx`, `ReclamationForm.tsx`, `AgentValidationPanel.tsx`, `CommissariatLogin.tsx`) — **app à créer**
-- **Dépôt** : `document_id`, `commissariat_id`, `description`, `docName`, `ownerName`, `foundPlace`, `declarationLink` → retourne `code_depot`
-- **Réclamation** : `code_depot` → retourne `commissariat` (nom, adresse, téléphone, horaires), `document`, `statut`
-- **Validation** : `code_depot` → `qr_code_token`, `qr_code_image_url`
-- **Agent login** : `matricule`, `name`, `grade`, `station`, `pin`
-
-#### G. Alertes urgentes (`AgentDashboard.tsx`) — **modèle à créer**
-- `newAlertDoc`, `newAlertOwner`, `newAlertReason`, `newAlertPlace`, `newAlertSeverity` (CRITIQUE/HAUTE/MOYENNE)
-
-#### H. Témoignages (`Testimonial`, `TestimonialForm.tsx`) — **modèle à créer**
-- `name`, `role` (PROPRIÉTAIRE/INVENTEUR), `documentName`, `content`, `rating`, `date`, `avatarUrl`
-
-#### I. Recherche publique (`TrackingView.tsx`, `Hero.tsx`)
-- Recherche par **nom** (`ownerName`) → retourne pertes + découvertes
-- Le backend a une action `rechercher` sur `DeclarationPerteViewSet` mais elle filtre sur `nom_sur_document` (inexistant) et ne cherche que les découvertes.
-
-### 7.3 Tarification (source : `data.ts`, `PricingGrid.tsx`)
-Le frontend applique une **tarification dégressive** que le backend ne gère pas :
-- **Document unique** : CNI 5000/500/4500, Passeport 10000/1000/9000, Permis 7000/700/6300, Carte 10000/1000/9000 (récompense/commission/part inventeur).
-- **Plusieurs documents** : tarifs réduits (CNI 3000/300/2700, etc.).
-- **Frais d'annonce inventeur** : 100 FCFA (forfaitaire, couvre un groupe).
-- Le backend a `montant_recompense`/`commission_klata`/`montant_inventeur` sur `TypeDocument`, mais **pas** la logique de tarif dégressif ni le calcul dynamique.
-
-### 7.4 Paiement (source : `LoserDashboard.tsx`, `InventorDashboard.tsx`)
-- **Mobile Money** : opérateur (`wave`/`orange`/`mtn`/`card`), numéro de facturation, nom.
-- **Séquestre** : le perdant paie la récompense ; l'inventeur reçoit sa part.
-- Le backend ne gère que Genius Pay (simulé) et n'a pas les opérateurs Mobile Money.
-
-### 7.5 Recommandation — modèles backend à créer/corriger
-1. ✅ *Fait* — **`Compte`** : restaurer `photo_profil` (ou renommer `avatarUrl`), garder `adresse` + `piece_identite_*`, ajouter `first_name`/`last_name` (déjà dans AbstractUser).
-2. ✅ *Fait* — **`DeclarationDecouverte`** : **restaurer** `numero_document`, `nom_sur_document`, `photo_document` (le frontend et les tests les utilisent).
-3. ✅ *Fait* — **`DeclarationPerte`** : `date_naissance` et `lieu_naissance` restaurés (`taille_approx` abandonné).
-4. **Créer `Demande`** (ou enrichir `Transaction`) avec tous les champs de la section 7.2.D.
-5. **Créer les apps `commissariat`** (dépôt, réclamation, restitution, QR code, agent) et **`temoignage`**.
-6. **Créer `AlerteUrgente`** pour le tableau de bord agent.
-7. ✅ *Fait* (`code_restitution`, `confirme_par_*`, `score_correspondance`) — **Ajouter les champs de restitution** à `Transaction` : `restitution_code`, `is_confirmed_by_perdant`, `is_confirmed_by_inventeur`, `match_score`.
-8. **Ajouter la tarification dégressive** (ou la calculer côté backend selon le nombre de documents).
-
-> **Conclusion (avant stabilisation)** : le backend était une **ébauche** du flux de matching + séquestre. Le frontend, lui, couvre **tout le cycle de vie** (déclaration → matching → demande → paiement → dépôt commissariat → restitution → témoignage). Pour que les deux correspondent, il faut **aligner les modèles Django sur les types du frontend** (`frontend/src/types.ts`), qui est la référence métier la plus complète.
+L'inventaire des champs du frontend réalisé avant la stabilisation du backend est conservé dans l'historique git
+(commit `6652bb0`). La correspondance à jour est dans la section 5.

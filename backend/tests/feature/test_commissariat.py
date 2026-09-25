@@ -13,7 +13,7 @@ from tests.support.factories import creer_compte
 from tests.support.scenarios import DossierTestCase, creer_agent
 from transaction.models.transaction import Transaction
 
-BASE = '/api/commissariat/'
+BASE = '/api/v1/commissariat/'
 
 
 def prochain_jour_ouvre():

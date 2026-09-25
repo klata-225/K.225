@@ -4,9 +4,10 @@ Cette architecture de tests est organisée pour séparer clairement les différe
 
 - `unit/` : Tests unitaires, isolés (modèles, signaux, algorithmes).
 - `feature/` : Tests de fonctionnalités et d'intégration (API, vues complètes).
-- `browser/` et `panther/` : Tests End-to-End via navigateur (Selenium, Playwright, etc.).
 - `smoke/` : Tests de santé rapides pour vérifier que l'API répond (Sanity checks).
-- `support/` : Utilitaires, Factories, et Fixtures partagés.
+- `support/` : fabriques de données (`factories.py`) et scénarios partagés (`scenarios.py`).
+
+Le fichier `feature/test_correctifs_audit.py` contient un test de non-régression par point de l'audit de septembre 2026.
 
 Pour exécuter tous les tests :
 ```bash

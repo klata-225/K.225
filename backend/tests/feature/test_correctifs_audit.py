@@ -16,8 +16,8 @@ from transaction import services
 from transaction.models import ReferencePaiement
 from transaction.models.transaction import Transaction
 
-BASE = '/api/commissariat/'
-URL = '/api/transaction/transactions/'
+BASE = '/api/v1/commissariat/'
+URL = '/api/v1/transaction/transactions/'
 
 
 def deposer(client, code):
@@ -158,7 +158,7 @@ class DeclarationPendantUneDemandeTestCase(DossierTestCase):
     """Bug 10 : une déclaration engagée dans un dossier ne se modifie ni ne se supprime."""
 
     def test_decouverte_verrouillee(self):
-        url = f'/api/document/decouvertes/{self.transaction.declaration_decouverte_id}/'
+        url = f'/api/v1/document/decouvertes/{self.transaction.declaration_decouverte_id}/'
         # Après accord, la pièce est réservée ; avant, une demande en cours suffit à la bloquer
         Transaction.objects.update(statut_acces='demande')
         DeclarationDecouverte.objects.update(statut='en_attente')
@@ -166,7 +166,7 @@ class DeclarationPendantUneDemandeTestCase(DossierTestCase):
         self.assertEqual(self.client_inventeur.delete(url).status_code, 400)
 
     def test_perte_verrouillee(self):
-        url = f'/api/document/pertes/{self.transaction.declaration_perte_id}/'
+        url = f'/api/v1/document/pertes/{self.transaction.declaration_perte_id}/'
         Transaction.objects.update(statut_acces='demande')
         DeclarationPerte.objects.update(statut='en_recherche')
         self.assertEqual(self.client_perdant.delete(url).status_code, 400)

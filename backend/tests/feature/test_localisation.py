@@ -4,7 +4,7 @@ from rest_framework.test import APIClient
 from commissariat.models import Commissariat
 from localisation.models import Ville
 
-URL = '/api/localisation/villes/'
+URL = '/api/v1/localisation/villes/'
 
 
 class VillesTestCase(TestCase):

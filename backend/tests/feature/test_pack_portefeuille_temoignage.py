@@ -10,7 +10,7 @@ from transaction import pack
 from transaction.models import Lot, ReferencePaiement, Retrait
 from transaction.models.transaction import Transaction
 
-URL = '/api/transaction/transactions/'
+URL = '/api/v1/transaction/transactions/'
 
 
 class RepartitionTestCase(BaseTestCase):
@@ -44,7 +44,7 @@ class PackTestCase(BaseTestCase):
         return dossier['id']
 
     def creer(self, ids=None):
-        return self.client_proprietaire.post('/api/transaction/packs/', {'dossiers': ids or self.dossiers},
+        return self.client_proprietaire.post('/api/v1/transaction/packs/', {'dossiers': ids or self.dossiers},
                                              format='json')
 
     def test_pack_et_paiement_unique(self):
@@ -57,7 +57,7 @@ class PackTestCase(BaseTestCase):
         # Une pièce du pack ne se paie pas seule
         self.assertEqual(self.client_proprietaire.post(f'{URL}{self.dossiers[0]}/initier_sequestre/').status_code, 400)
 
-        self.assertEqual(self.client_proprietaire.post(f"/api/transaction/packs/{lot['id']}/payer/").status_code, 200)
+        self.assertEqual(self.client_proprietaire.post(f"/api/v1/transaction/packs/{lot['id']}/payer/").status_code, 200)
         reference = ReferencePaiement.objects.get(lot_id=lot['id']).reference
         reponse = APIClient().post(URL_WEBHOOK, {'reference': reference, 'statut': 'SUCCESS', 'montant': '15000.00'},
                                    format='json', HTTP_X_GENIUS_WEBHOOK_TOKEN=JETON_WEBHOOK)
@@ -75,11 +75,11 @@ class PackTestCase(BaseTestCase):
 
     def test_dossiers_d_un_autre_refuses(self):
         self.assertEqual(self.client_pour(creer_compte()).post(
-            '/api/transaction/packs/', {'dossiers': self.dossiers}, format='json').status_code, 400)
+            '/api/v1/transaction/packs/', {'dossiers': self.dossiers}, format='json').status_code, 400)
 
     def test_dissolution_retablit_les_tarifs(self):
         lot_id = self.creer().json()['id']
-        self.assertEqual(self.client_proprietaire.post(f'/api/transaction/packs/{lot_id}/dissoudre/').status_code, 204)
+        self.assertEqual(self.client_proprietaire.post(f'/api/v1/transaction/packs/{lot_id}/dissoudre/').status_code, 204)
         for dossier in Transaction.objects.filter(pk__in=self.dossiers):
             self.assertEqual(dossier.montant_recompense, 5000)
             self.assertIsNone(dossier.lot_id)
@@ -98,19 +98,19 @@ class PortefeuilleTestCase(DossierTestCase):
         Transaction.objects.update(statut='libere')  # récompense de 4 500 FCFA libérée
 
     def test_solde_et_retrait(self):
-        solde = self.client_inventeur.get('/api/transaction/portefeuille/').json()
+        solde = self.client_inventeur.get('/api/v1/transaction/portefeuille/').json()
         self.assertEqual(Decimal(solde['disponible']), 4500)
-        reponse = self.client_inventeur.post('/api/transaction/retraits/', {
+        reponse = self.client_inventeur.post('/api/v1/transaction/retraits/', {
             'montant': '3000', 'operateur': 'wave', 'telephone': '+225 07 11 22 33 44',
         }, format='json')
         self.assertEqual(reponse.status_code, 201, reponse.content)
-        self.assertEqual(Decimal(self.client_inventeur.get('/api/transaction/portefeuille/').json()['disponible']), 1500)
+        self.assertEqual(Decimal(self.client_inventeur.get('/api/v1/transaction/portefeuille/').json()['disponible']), 1500)
 
     def test_solde_insuffisant_et_minimum(self):
         donnees = {'operateur': 'orange', 'telephone': '+2250711223344'}
-        self.assertEqual(self.client_inventeur.post('/api/transaction/retraits/', {**donnees, 'montant': '5000'},
+        self.assertEqual(self.client_inventeur.post('/api/v1/transaction/retraits/', {**donnees, 'montant': '5000'},
                                                     format='json').status_code, 400)
-        self.assertEqual(self.client_inventeur.post('/api/transaction/retraits/', {**donnees, 'montant': '100'},
+        self.assertEqual(self.client_inventeur.post('/api/v1/transaction/retraits/', {**donnees, 'montant': '100'},
                                                     format='json').status_code, 400)
 
     def test_rejet_rend_le_montant(self):
@@ -121,15 +121,15 @@ class PortefeuilleTestCase(DossierTestCase):
         self.assertEqual(Retrait.objects.get().statut, 'rejete')
 
     def test_retraits_prives(self):
-        self.client_inventeur.post('/api/transaction/retraits/', {
+        self.client_inventeur.post('/api/v1/transaction/retraits/', {
             'montant': '1000', 'operateur': 'wave', 'telephone': '+2250711223344'}, format='json')
-        self.assertEqual(self.client_perdant.get('/api/transaction/retraits/').json()['count'], 0)
+        self.assertEqual(self.client_perdant.get('/api/v1/transaction/retraits/').json()['count'], 0)
 
 
 class TemoignageTestCase(DossierTestCase):
 
     def publier(self, client, **donnees):
-        return client.post('/api/temoignages/', {'dossier': self.transaction.pk, 'note': 5,
+        return client.post('/api/v1/temoignages/', {'dossier': self.transaction.pk, 'note': 5,
                                                  'texte': 'Merci !', **donnees}, format='json')
 
     def test_avis_apres_restitution_seulement(self):
@@ -143,7 +143,7 @@ class TemoignageTestCase(DossierTestCase):
         # Un seul avis par personne et par dossier
         self.assertEqual(self.publier(self.client_perdant).status_code, 400)
         # Liste publique : nom abrégé
-        avis = APIClient().get('/api/temoignages/').json()['results'][0]
+        avis = APIClient().get('/api/v1/temoignages/').json()['results'][0]
         self.assertEqual(avis['nom'], 'Aya K.')
         self.assertNotIn('telephone', avis)
         self.assertTrue(self.client_perdant.get(self.url).json()['temoignage_laisse'])
@@ -160,4 +160,4 @@ class TemoignageTestCase(DossierTestCase):
         Transaction.objects.update(statut='libere')
         self.publier(self.client_perdant, note=4)
         self.publier(self.client_inventeur, note=5)
-        self.assertEqual(APIClient().get('/api/temoignages/statistiques/').json(), {'moyenne': 4.5, 'nombre': 2})
+        self.assertEqual(APIClient().get('/api/v1/temoignages/statistiques/').json(), {'moyenne': 4.5, 'nombre': 2})

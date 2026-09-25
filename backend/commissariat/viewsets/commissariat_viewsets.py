@@ -4,6 +4,8 @@ from rest_framework import mixins, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
+
+from base.exceptions import erreur
 from rest_framework.views import APIView
 
 from commissariat import services
@@ -22,9 +24,6 @@ from commissariat.serializers import (
     ValidationRestitutionSerializer,
 )
 
-
-def erreur(message, code=status.HTTP_400_BAD_REQUEST):
-    return Response({'erreur': message}, status=code)
 
 
 class CommissariatViewSet(viewsets.ReadOnlyModelViewSet):
@@ -110,7 +109,7 @@ class DepotViewSet(mixins.CreateModelMixin,
         agent = agent_de(self.request.user)
         queryset = Depot.objects.filter(commissariat=agent.commissariat).select_related(
             'dossier__declaration_perte', 'dossier__declaration_decouverte__type_document',
-            'dossier__inventeur', 'agent_depot', 'agent_restitution', 'commissariat',
+            'dossier__inventeur', 'agent_depot', 'agent_restitution', 'commissariat__commune',
         )
         statut = self.request.query_params.get('statut')
         return queryset.filter(statut=statut) if statut else queryset
@@ -230,7 +229,7 @@ class AlerteViewSet(mixins.CreateModelMixin,
     http_method_names = ['get', 'post', 'patch', 'head', 'options']
 
     def get_queryset(self):
-        return Alerte.objects.filter(active=True).select_related('agent')
+        return Alerte.objects.filter(active=True).select_related('agent__commissariat')
 
     def _verifier_poste(self, alerte):
         if alerte.agent.commissariat_id != agent_de(self.request.user).commissariat_id:

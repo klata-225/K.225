@@ -6,15 +6,15 @@ from compte.otp import demander_code
 from tests.base_testcase import BaseTestCase
 from tests.support.factories import creer_compte, creer_decouverte, creer_perte
 
-URL_PERTES = '/api/document/pertes/'
-URL_DECOUVERTES = '/api/document/decouvertes/'
-URL_RECHERCHE = '/api/document/pertes/rechercher/'
+URL_PERTES = '/api/v1/document/pertes/'
+URL_DECOUVERTES = '/api/v1/document/decouvertes/'
+URL_RECHERCHE = '/api/v1/document/pertes/rechercher/'
 
 
 class TypesDocumentTestCase(BaseTestCase):
 
     def test_liste_publique_avec_tarifs(self):
-        reponse = APIClient().get('/api/document/types/')
+        reponse = APIClient().get('/api/v1/document/types/')
         self.assertEqual(reponse.status_code, 200)
         cni = next(t for t in reponse.json() if t['slug'] == 'cni')
         self.assertEqual(cni['montant_inventeur'], '4500.00')
@@ -99,7 +99,7 @@ class DeclarationSansCompteTestCase(BaseTestCase):
     def test_numero_obligatoire_sans_compte(self):
         reponse = APIClient().post(URL_PERTES, self.donnees(telephone_contact=''), format='json')
         self.assertEqual(reponse.status_code, 400)
-        self.assertIn('telephone_contact', reponse.json())
+        self.assertIn('telephone_contact', reponse.json()['champs'])
 
     def test_numero_invalide(self):
         reponse = APIClient().post(URL_PERTES, self.donnees(telephone_contact='0712'), format='json')
@@ -112,7 +112,7 @@ class DeclarationSansCompteTestCase(BaseTestCase):
         APIClient().post(URL_PERTES, self.donnees(), format='json')
         self.assertFalse(DeclarationPerte.objects.get().numero_verifie)
         code = demander_code('+2250712345678')
-        reponse = APIClient().post('/api/compte/otp/verifier/', {
+        reponse = APIClient().post('/api/v1/compte/otp/verifier/', {
             'telephone': '+2250712345678', 'otp_code': code,
         }, format='json')
         self.assertEqual(reponse.status_code, 200)
@@ -132,7 +132,7 @@ class DeclarationSansCompteTestCase(BaseTestCase):
         image = SimpleUploadedFile('cni.png', tampon.getvalue(), content_type='image/png')
         reponse = APIClient().post(URL_PERTES, {**self.donnees(), 'piece_identite_recto': image}, format='multipart')
         self.assertEqual(reponse.status_code, 400)
-        self.assertIn('piece_identite_recto', reponse.json())
+        self.assertIn('piece_identite_recto', reponse.json()['champs'])
 
     def test_connecte_prend_son_numero_par_defaut(self):
         compte = creer_compte()

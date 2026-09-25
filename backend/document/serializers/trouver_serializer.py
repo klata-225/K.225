@@ -2,7 +2,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from document.models.trouver import DeclarationDecouverte
-from document.serializers.type_document_sz_ import TypeDocumentField, TypeDocumentSerializer
+from document.serializers.type_document_serializer import TypeDocumentField, TypeDocumentSerializer
 
 
 class DeclarationDecouverteSerializer(serializers.ModelSerializer):

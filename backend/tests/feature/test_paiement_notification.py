@@ -6,7 +6,7 @@ from tests.base_testcase import BaseTestCase
 from tests.support.factories import creer_compte, creer_decouverte
 from transaction.models import PaiementDeclaration
 
-URL_PAIEMENTS = '/api/transaction/paiements/'
+URL_PAIEMENTS = '/api/v1/transaction/paiements/'
 JETON = 'jeton-de-test'
 
 
@@ -26,7 +26,7 @@ class PaiementDeclarationTestCase(BaseTestCase):
 
         self.assertEqual(self.client.post(f'{URL_PAIEMENTS}{paiement_id}/initier_paiement/').status_code, 200)
         reference = PaiementDeclaration.objects.get().reference_genius
-        reponse = APIClient().post('/api/transaction/webhook/genius_pay/', {
+        reponse = APIClient().post('/api/v1/transaction/webhook/genius_pay/', {
             'reference': reference, 'statut': 'SUCCESS', 'montant': '100.00',
         }, format='json', HTTP_X_GENIUS_WEBHOOK_TOKEN=JETON)
         self.assertEqual(reponse.status_code, 200)
@@ -69,13 +69,13 @@ class NotificationTestCase(BaseTestCase):
         Notification.objects.create(destinataire=creer_compte(), titre='Autre', message='x', type_notif='MATCH')
 
     def test_liste_uniquement_les_siennes(self):
-        self.assertEqual(self.client.get('/api/notification/').json()['count'], 1)
+        self.assertEqual(self.client.get('/api/v1/notification/').json()['count'], 1)
 
     def test_creation_interdite(self):
-        self.assertEqual(self.client.post('/api/notification/', {'titre': 'x', 'message': 'y'}, format='json').status_code, 405)
+        self.assertEqual(self.client.post('/api/v1/notification/', {'titre': 'x', 'message': 'y'}, format='json').status_code, 405)
 
     def test_marquer_lu(self):
-        self.client.post(f'/api/notification/{self.notification.pk}/marquer_lu/')
+        self.client.post(f'/api/v1/notification/{self.notification.pk}/marquer_lu/')
         self.notification.refresh_from_db()
         self.assertTrue(self.notification.is_read)
-        self.assertEqual(self.client.get('/api/notification/non_lues/').json()['nombre'], 0)
+        self.assertEqual(self.client.get('/api/v1/notification/non_lues/').json()['nombre'], 0)
