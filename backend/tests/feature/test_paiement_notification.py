@@ -14,7 +14,7 @@ JETON = 'jeton-de-test'
 class PaiementDeclarationTestCase(BaseTestCase):
 
     def setUp(self):
-        self.inventeur = creer_compte('INVENTEUR')
+        self.inventeur = creer_compte()
         self.client = self.client_pour(self.inventeur)
         self.decouverte = creer_decouverte(self.inventeur, frais_payes=False)
 
@@ -45,7 +45,7 @@ class PaiementDeclarationTestCase(BaseTestCase):
         self.assertEqual(premier, second)
 
     def test_declaration_d_un_autre_refusee(self):
-        autre = creer_decouverte(creer_compte('INVENTEUR'), frais_payes=False)
+        autre = creer_decouverte(creer_compte(), frais_payes=False)
         reponse = self.client.post(URL_PAIEMENTS, {'declarations': [autre.pk]}, format='json')
         self.assertEqual(reponse.status_code, 400)
 

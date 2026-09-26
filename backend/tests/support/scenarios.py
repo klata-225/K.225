@@ -30,8 +30,8 @@ def creer_agent(code_poste='ABJ-01', matricule=None, **extra):
 class DossierTestCase(BaseTestCase):
 
     def setUp(self):
-        self.perdant = creer_compte('PERDANT')
-        self.inventeur = creer_compte('INVENTEUR')
+        self.perdant = creer_compte()
+        self.inventeur = creer_compte()
         decouverte = creer_decouverte(self.inventeur)
         perte = creer_perte(self.perdant)
         self.client_perdant = self.client_pour(self.perdant)

@@ -9,8 +9,8 @@ class TransactionModelTestCase(BaseTestCase):
 
     def setUp(self):
         self.transaction = Transaction.objects.create(
-            perdant=creer_compte('PERDANT'),
-            inventeur=creer_compte('INVENTEUR'),
+            perdant=creer_compte(),
+            inventeur=creer_compte(),
             montant_recompense=5000, commission_klata=500, montant_inventeur=4500,
         )
 

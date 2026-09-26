@@ -19,8 +19,8 @@ class OTPTestCase(BaseTestCase):
     def setUp(self):
         self.client = APIClient()
 
-    def envoyer(self, telephone=TEL, type_compte='PERDANT', ip='10.0.0.1', **entetes):
-        return self.client.post(URL_ENVOYER, {'telephone': telephone, 'type_compte': type_compte},
+    def envoyer(self, telephone=TEL, ip='10.0.0.1', **entetes):
+        return self.client.post(URL_ENVOYER, {'telephone': telephone},
                                 format='json', REMOTE_ADDR=ip, **entetes)
 
     def verifier(self, code, telephone=TEL):
@@ -29,7 +29,7 @@ class OTPTestCase(BaseTestCase):
     def nouveau_code(self, telephone=TEL):
         """Code connu : le vrai n'est jamais stocké en clair."""
         CodeOTP.objects.filter(telephone=telephone).update(created_at=timezone.now() - timedelta(minutes=5))
-        return demander_code(telephone, 'PERDANT')
+        return demander_code(telephone)
 
     def test_envoi_sans_creer_de_compte(self):
         reponse = self.envoyer('+225 07 00 00 00 01')
@@ -63,7 +63,6 @@ class OTPTestCase(BaseTestCase):
         self.assertIn('access', reponse.json())
         compte = Compte.objects.get(telephone=TEL)
         self.assertTrue(compte.is_verified)
-        self.assertEqual(compte.type_compte, 'PERDANT')
         # Le code ne peut servir qu'une fois
         self.assertEqual(self.verifier(code).status_code, 400)
 
@@ -126,7 +125,7 @@ class OTPTestCase(BaseTestCase):
 class ProfilTestCase(BaseTestCase):
 
     def setUp(self):
-        self.compte = creer_compte('PERDANT')
+        self.compte = creer_compte()
         self.client = self.client_pour(self.compte)
 
     def test_lecture_et_mise_a_jour(self):

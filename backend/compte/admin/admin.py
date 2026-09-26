@@ -11,14 +11,13 @@ class CompteAdmin(UserAdmin):
         'telephone',
         'first_name',
         'last_name',
-        'type_compte',
         'is_verified',
         'identite_verifiee',
         'risque',
         'is_staff',
         'date_joined'
     ]
-    list_filter = ['type_compte', 'is_verified', 'identite_verifiee', 'is_staff', 'is_active']
+    list_filter = ['is_verified', 'identite_verifiee', 'is_staff', 'is_active']
     actions = ['valider_identite']
     search_fields = ['telephone', 'first_name', 'last_name']
     ordering = ['-date_joined']
@@ -45,7 +44,6 @@ class CompteAdmin(UserAdmin):
         ('Identité', {'fields': ('first_name', 'last_name', 'email')}),
         ('Infos KLATA', {
             'fields': (
-                'type_compte',
                 'ville',
                 'adresse',
                 'piece_identite_recto',
@@ -62,7 +60,7 @@ class CompteAdmin(UserAdmin):
     add_fieldsets = (
         (None, {
             'classes': ('wide',),
-            'fields': ('telephone', 'type_compte', 'usable_password', 'password1', 'password2'),
+            'fields': ('telephone', 'usable_password', 'password1', 'password2'),
         }),
     )
 
@@ -73,7 +71,7 @@ class CodeOTPAdmin(admin.ModelAdmin):
     list_display = ['telephone', 'created_at', 'tentatives', 'utilise', 'expire_le']
     list_filter = ['utilise']
     search_fields = ['telephone']
-    readonly_fields = ['telephone', 'type_compte', 'code_hash', 'expire_le', 'tentatives', 'utilise', 'created_at']
+    readonly_fields = ['telephone', 'code_hash', 'expire_le', 'tentatives', 'utilise', 'created_at']
 
     def has_add_permission(self, request):
         return False

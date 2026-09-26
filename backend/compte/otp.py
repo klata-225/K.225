@@ -15,9 +15,9 @@ import logging
 from datetime import timedelta
 
 from django.conf import settings
-from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
+import django.db.transaction as transaction
 
 from base.utils import generer_code_numerique
 from compte.models.code_otp import CodeOTP
@@ -41,7 +41,7 @@ def _echecs_24h(telephone, maintenant):
     ).aggregate(total=Sum('tentatives'))['total'] or 0
 
 
-def demander_code(telephone, type_compte=''):
+def demander_code(telephone):
     """Crée un nouveau code pour ce numéro et le renvoie (à envoyer par SMS)."""
     maintenant = timezone.now()
     with transaction.atomic():
@@ -63,7 +63,6 @@ def demander_code(telephone, type_compte=''):
         code = generer_code_numerique(settings.OTP_LONGUEUR)
         CodeOTP.objects.create(
             telephone=telephone,
-            type_compte=type_compte or '',
             code_hash=empreinte(code),
             expire_le=maintenant + timedelta(minutes=settings.OTP_VALIDITE_MINUTES),
         )

@@ -48,11 +48,6 @@ class Compte(AbstractUser):
         verbose_name = "Compte"
         verbose_name_plural = "Comptes"
 
-    TYPE_CHOICES = [
-        ('INVENTEUR', 'Inventeur'),
-        ('PERDANT',   'Perdant'),
-    ]
-
     USERNAME_FIELD = 'telephone'
     REQUIRED_FIELDS = []
 
@@ -63,12 +58,6 @@ class Compte(AbstractUser):
         unique=True,
         validators=[valider_telephone_ci],
         verbose_name="Numéro de téléphone"
-    )
-    type_compte = models.CharField(
-        max_length=20,
-        choices=TYPE_CHOICES,
-        blank=True,
-        verbose_name="Type de compte"
     )
     ville = models.CharField(
         max_length=100,
@@ -118,7 +107,7 @@ class Compte(AbstractUser):
     )
 
     def __str__(self):
-        return f"{self.telephone} — {self.type_compte or 'sans type'}"
+        return self.telephone
 
     def save(self, *args, **kwargs):
         self.telephone = normaliser_telephone(self.telephone)

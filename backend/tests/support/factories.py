@@ -10,9 +10,9 @@ from document.models import DeclarationDecouverte, DeclarationPerte, TypeDocumen
 _numeros = itertools.count(1)
 
 
-def creer_compte(type_compte='PERDANT', **extra):
+def creer_compte(**extra):
     telephone = extra.pop('telephone', f"+22507{next(_numeros):08d}")
-    return Compte.objects.create_user(telephone=telephone, type_compte=type_compte, **extra)
+    return Compte.objects.create_user(telephone=telephone, **extra)
 
 
 def type_cni():

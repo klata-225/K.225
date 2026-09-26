@@ -23,7 +23,7 @@ class TypesDocumentTestCase(BaseTestCase):
 class DeclarationPerteTestCase(BaseTestCase):
 
     def setUp(self):
-        self.perdant = creer_compte('PERDANT')
+        self.perdant = creer_compte()
         self.client = self.client_pour(self.perdant)
 
     def donnees(self, **champs):
@@ -53,7 +53,7 @@ class DeclarationPerteTestCase(BaseTestCase):
         self.assertEqual(reponse.status_code, 400)
 
     def test_ne_voit_que_ses_declarations(self):
-        creer_perte(creer_compte('PERDANT'))
+        creer_perte(creer_compte())
         self.assertEqual(self.client.get(URL_PERTES).json()['count'], 0)
 
     def test_modification_bloquee_apres_match(self):
@@ -147,7 +147,7 @@ class DeclarationSansCompteTestCase(BaseTestCase):
 class DeclarationDecouverteTestCase(BaseTestCase):
 
     def setUp(self):
-        self.inventeur = creer_compte('INVENTEUR')
+        self.inventeur = creer_compte()
         self.client = self.client_pour(self.inventeur)
 
     def test_creation(self):
@@ -168,14 +168,14 @@ class DeclarationDecouverteTestCase(BaseTestCase):
         self.assertFalse(decouverte.frais_payes)
 
     def test_acces_a_la_declaration_d_un_autre(self):
-        autre = creer_decouverte(creer_compte('INVENTEUR'))
+        autre = creer_decouverte(creer_compte())
         self.assertEqual(self.client.get(f'{URL_DECOUVERTES}{autre.pk}/').status_code, 404)
 
 
 class RecherchePubliqueTestCase(BaseTestCase):
 
     def setUp(self):
-        creer_decouverte(creer_compte('INVENTEUR'))
+        creer_decouverte(creer_compte())
         self.client = APIClient()
 
     def rechercher(self, **donnees):

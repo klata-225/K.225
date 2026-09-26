@@ -70,3 +70,50 @@ Le développement se fait en local. Tout ce qui touche aux services externes (pa
 - [ ] **Pilote** : ouvrir 3 ou 4 commissariats avant les 44, avec formation des agents (connexion par SMS, dépôt avec photo, restitution par QR, inventaire mensuel) et un numéro d'assistance.
 - [ ] **Équipe KLATA** : créer les comptes « staff » (admin Django) pour la page Supervision et la validation des pièces d'identité avant versement.
 
+## 9. Recette du pilote — ce que veut dire « prêt »
+
+KLATA est prêt pour un pilote quand ces sept étapes passent **de bout en bout, avec de vraies
+personnes, sur un seul commissariat partenaire**. Tant qu'une seule bloque, le produit n'est pas prêt.
+
+- [ ] 1. Une personne déclare sa perte **sans compte**, avec son numéro.
+- [ ] 2. Une autre déclare la même pièce trouvée et paie ses 100 FCFA.
+- [ ] 3. La première la retrouve à l'écran en cherchant son nom, s'inscrit, et **retrouve sa déclaration rattachée automatiquement** à son compte.
+- [ ] 4. Celle qui a trouvé la pièce compare les informations et **ouvre l'accès** ; la propriétaire voit la photo (numéro masqué), reconnaît sa pièce, paie.
+- [ ] 5. Celle qui a trouvé annonce son rendez-vous et dépose la pièce ; l'officier ouvre le dossier **par son code**, vérifie les deux identités, enregistre.
+- [ ] 6. La propriétaire vient avec son code ; l'officier vérifie nom, prénoms et lieu de naissance, elle scanne le QR, elle repart avec sa pièce.
+- [ ] 7. Celle qui a rendu la pièce voit sa récompense créditée et la retire sur son Mobile Money.
+
+## 10. Questions produit à trancher
+
+Elles bloquent du code : tant qu'elles ne sont pas tranchées, le comportement reste approximatif.
+
+- [ ] **Pack multi-documents à 15 000 FCFA** : s'applique-t-il seulement quand les pièces viennent
+      d'une **même** personne (un portefeuille entier) ? Hypothèse retenue pour l'instant : oui. Quand
+      plusieurs personnes ont trouvé chacune une pièce, chacune touche la récompense de la sienne, au tarif unitaire.
+- [ ] **Demandes d'accès simultanées** sur une même pièce : combien en autoriser ?
+- [ ] **Durée de validité d'un accès accordé** avant qu'il n'expire.
+- [ ] **Pièce déposée que personne ne vient récupérer** : que devient-elle, et au bout de combien de temps ?
+
+## 11. Les règles du produit, pour mémoire
+
+Ce que le code doit respecter. Ces décisions sont prises ; elles ne se rediscutent pas à chaque écran.
+
+1. **Un seul compte par personne**, identifié par un numéro de téléphone vérifié par SMS. Pas de type
+   de compte : le rôle appartient au **dossier**, pas au compte. La même personne peut avoir une pièce
+   perdue et une pièce trouvée en cours.
+2. **Déclarer une perte ne demande aucune inscription.** Le numéro est obligatoire : c'est la clé de rattachement.
+3. **La correspondance s'affiche à l'écran**, pendant la recherche — pas par notification. C'est là qu'on
+   propose l'inscription.
+4. **À l'inscription, fusion sur le numéro.** Si le numéro a déjà un compte, la création est refusée :
+   « ce numéro a déjà un compte, connectez-vous ».
+5. **C'est la personne qui détient la pièce qui accorde l'accès**, après comparaison des informations —
+   ou qui refuse, et le propriétaire est prévenu.
+6. **Avant paiement, photo et informations partiellement masquées** (numéro caché). Tout se dévoile après paiement.
+7. **Le paiement vient en dernier**, après vérification visuelle. Puis rendez-vous de dépôt, dépôt au
+   commissariat, retrait par le propriétaire avec son code.
+8. **Notifications par SMS et dans l'application.**
+9. **Tarifs** : perte gratuite ; trouvaille 100 FCFA ; récompense 5 000 (CNI) / 7 000 (permis) /
+   10 000 (passeport, carte bancaire), 90 % à celui qui a rendu la pièce, 10 % KLATA ; pack
+   multi-documents 15 000 dès 3 pièces, 12 000 à celui qui les a rendues (80 %).
+
+> Ce document remplace l'ancienne `FEUILLE_DE_ROUTE.md`, supprimée pour éviter deux listes qui divergent.

@@ -16,15 +16,10 @@ class TelephoneField(serializers.CharField):
 
 class EnvoiOTPSerializer(serializers.Serializer):
     """
-    Reçoit le téléphone et le type de compte.
-    Déclenche l'envoi du SMS OTP.
+    Reçoit le téléphone. Déclenche l'envoi du SMS OTP.
+    Il n'y a pas de type de compte : le rôle appartient au dossier.
     """
     telephone = TelephoneField()
-    # Facultatif : le rôle appartient au dossier, pas au compte
-    type_compte = serializers.ChoiceField(
-        choices=['INVENTEUR', 'PERDANT'],
-        required=False,
-    )
 
 
 class VerificationOTPSerializer(serializers.Serializer):

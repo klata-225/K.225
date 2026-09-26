@@ -126,7 +126,7 @@ if DB_ENGINE in ('postgres', 'postgresql'):
 elif DB_ENGINE == 'mysql':
     DATABASES = {
         'default': {
-            'ENGINE': 'django.db.backends.mysql',
+            'ENGINE': 'django.db.backends.postgresql',
             'NAME': os.environ.get('DB_NAME', 'klata'),
             'USER': os.environ.get('DB_USER', 'root'),
             'PASSWORD': os.environ.get('DB_PASSWORD', ''),
@@ -146,7 +146,10 @@ elif DB_ENGINE == 'sqlite':
         }
     }
 else:
-    raise ImproperlyConfigured(f"DB_ENGINE inconnu : {DB_ENGINE!r} (attendu : sqlite ou mysql).")
+    raise ImproperlyConfigured(
+        f"DB_ENGINE inconnu : {DB_ENGINE!r}. Attendu : 'sqlite', 'postgresql' ou 'mysql' "
+        "(le mot court, pas le chemin Django)."
+    )
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 

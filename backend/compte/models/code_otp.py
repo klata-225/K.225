@@ -15,7 +15,6 @@ class CodeOTP(models.Model):
         indexes = [models.Index(fields=['telephone', 'created_at'])]
 
     telephone = models.CharField(max_length=20, verbose_name="Téléphone")
-    type_compte = models.CharField(max_length=20, blank=True, verbose_name="Type de compte demandé")
     # Seule l'empreinte du code est stockée, jamais le code en clair.
     code_hash = models.CharField(max_length=64, verbose_name="Empreinte du code")
     expire_le = models.DateTimeField(verbose_name="Expiration")

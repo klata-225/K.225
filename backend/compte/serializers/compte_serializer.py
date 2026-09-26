@@ -13,7 +13,6 @@ class CompteSerializer(serializers.ModelSerializer):
         fields = [
             'id',
             'telephone',
-            'type_compte',
             'first_name',
             'last_name',
             'nom_complet',

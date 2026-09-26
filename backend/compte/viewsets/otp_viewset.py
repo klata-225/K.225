@@ -30,7 +30,7 @@ class OTPViewSet(viewsets.ViewSet):
     @action(detail=False, methods=['post'])
     def envoyer(self, request):
         """
-        Reçoit telephone (+ type_compte facultatif) et envoie un code par SMS.
+        Reçoit telephone et envoie un code par SMS.
         """
         serializer = EnvoiOTPSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -43,7 +43,7 @@ class OTPViewSet(viewsets.ViewSet):
             return Response(message, status=status.HTTP_200_OK)
 
         try:
-            otp = demander_code(telephone, serializer.validated_data.get('type_compte', ''))
+            otp = demander_code(telephone)
         except ErreurOTP as exc:
             return Response({'erreur': str(exc)}, status=exc.statut_http)
 
@@ -80,7 +80,7 @@ class OTPViewSet(viewsets.ViewSet):
 
             compte, _ = Compte.objects.get_or_create(
                 telephone=telephone,
-                defaults={'username': telephone, 'type_compte': code.type_compte},
+                defaults={'username': telephone},
             )
             if not compte.is_verified:
                 compte.is_verified = True
@@ -90,7 +90,6 @@ class OTPViewSet(viewsets.ViewSet):
         refresh = RefreshToken.for_user(compte)
         return Response({
             'message': 'Connexion réussie',
-            'type_compte': compte.type_compte,
             'declarations_rattachees': rattachees,
             'access': str(refresh.access_token),
             'refresh': str(refresh),
