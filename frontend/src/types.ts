@@ -30,8 +30,12 @@ export interface DocumentTypeConfig {
   name: string; // e.g., "Carte Nationale d'Identité (CNI)"
   icon: string; // Lucide icon name
   rewardAmount: number; // e.g., 5000 FCFA
-  klataCommission: number; // e.g., 1500 FCFA
-  inventorShare: number; // e.g., 3500 FCFA
+  /** Frais de service KLATA, en FCFA */
+  klataCommission: number;
+  /** Récompense de la personne qui a rendu la pièce, en FCFA */
+  inventorShare: number;
+  /** Soutien au fonds social du commissariat, en FCFA */
+  policeShare: number;
 }
 
 export interface DeclarationPerte {

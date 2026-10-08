@@ -14,7 +14,7 @@ interface LegalPageProps {
 
 const ESSENTIALS = [
   { icon: Landmark, title: 'Remise au commissariat uniquement', text: 'Aucun rendez-vous entre particuliers. La pièce transite par un officier.' },
-  { icon: Lock, title: 'Récompense sous séquestre', text: "90 % à l'inventeur, 10 % de frais, versés seulement après la remise." },
+  { icon: Lock, title: 'Récompense sous séquestre', text: "La récompense va à l'inventeur, avec une part pour le commissariat et des frais KLATA, versés seulement après la remise." },
   { icon: EyeOff, title: 'Données masquées', text: "Les numéros de vos pièces ne sont jamais affichés en entier." },
 ];
 

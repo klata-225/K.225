@@ -49,7 +49,7 @@ const STEPS: Record<Situation, { icon: React.ElementType; title: string; desc: s
     {
       icon: Wallet,
       title: 'Encaissez la récompense',
-      desc: 'Quand le propriétaire repart avec sa pièce, 90 % de la récompense arrivent sur votre Mobile Money.',
+      desc: 'Quand le propriétaire repart avec sa pièce, votre récompense arrive sur votre Mobile Money.',
     },
   ],
 };

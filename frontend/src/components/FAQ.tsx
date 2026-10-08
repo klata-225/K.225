@@ -3,6 +3,17 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Plus } from 'lucide-react';
 import SectionHeader from './ui/SectionHeader';
 import Reveal from './ui/Reveal';
+import { DOCUMENT_CONFIGS } from '../data';
+
+const cni = DOCUMENT_CONFIGS.find(d => d.id === 'cni');
+const montant = (n?: number) => (n ?? 0).toLocaleString('fr-FR');
+const recompenseCni = montant(cni?.inventorShare);
+const prixCni = {
+  total: montant(cni?.rewardAmount),
+  inventeur: recompenseCni,
+  police: montant(cni?.policeShare),
+  klata: montant(cni?.klataCommission),
+};
 
 interface FAQItem {
   question: string;
@@ -22,8 +33,18 @@ const FAQ_ITEMS: FAQItem[] = [
     answer: "Non. La déclaration de perte et la recherche de correspondance sont gratuites. Vous ne payez la récompense qu'une fois qu'un inventeur a signalé votre pièce et que la correspondance est confirmée.",
   },
   {
+    category: 'general',
+    question: 'Puis-je déclarer ou chercher un document expiré ?',
+    answer: "Non. Seuls les documents officiels en cours de validité peuvent être enregistrés et restitués sur KLATA. Un document expiré n'a plus de valeur juridique et doit faire l'objet d'un renouvellement direct auprès des autorités compétentes (ONECI, banque, Direction des Transports).",
+  },
+  {
+    category: 'récompense',
+    question: 'Pourquoi dois-je payer pour récupérer mon document ?',
+    answer: `Le paiement garantit une récompense motivante (${recompenseCni} FCFA pour une CNI) à la personne qui a pris le temps de ramasser et de déposer votre pièce, plutôt que de la laisser dans la rue. Le reste finance la sécurisation du service. Vous ne payez qu'après avoir vu votre pièce et confirmé que c'est bien la vôtre.`,
+  },
+  {
     category: 'séquestre',
-    question: 'Comment se passe la restitution au commissariat ?',
+    question: 'Comment se passe la restitution au commissariat ?',
     answer: "L'inventeur dépose la pièce auprès de l'officier de garde d'un commissariat partenaire. Vous recevez alors l'adresse et votre code de retrait, et vous avez 48 h pour vous y rendre. L'officier vérifie la pièce et votre code, puis valide la restitution : la récompense est libérée. Vous n'avez jamais besoin de rencontrer l'inventeur.",
   },
   {
@@ -32,9 +53,14 @@ const FAQ_ITEMS: FAQItem[] = [
     answer: "La récompense consignée vous est intégralement recréditée sur votre compte Mobile Money. L'inventeur ne touche rien sans la validation de l'officier.",
   },
   {
+    category: 'séquestre',
+    question: 'Comment mes données sont-elles protégées ?',
+    answer: "Les numéros de pièce sont chiffrés et ne sont jamais affichés publiquement : la recherche ne révèle ni le nom ni le numéro. Avant le paiement, la photo et le numéro restent masqués. Le jour du retrait, c'est l'officier qui vérifie votre identité avant de vous remettre la pièce. Le traitement des données suit la loi n° 2013-450, sous le contrôle de l'ARTCI.",
+  },
+  {
     category: 'récompense',
     question: 'Comment la récompense est-elle calculée ?',
-    answer: "Elle est fixe et volontairement accessible : par exemple 5 000 FCFA pour une CNI ou 10 000 FCFA pour un passeport. L'inventeur reçoit 90 % par Mobile Money (Wave, Orange Money ou MTN MoMo), les 10 % restants financent le séquestre et le service. Les tarifs sont réduits si vous avez perdu plusieurs documents.",
+    answer: `Elle est fixe et volontairement accessible : par exemple ${prixCni.total} FCFA pour une CNI, dont ${prixCni.inventeur} FCFA pour la personne qui l'a rendue, ${prixCni.police} FCFA de soutien au commissariat et ${prixCni.klata} FCFA de frais KLATA. La récompense est versée par Mobile Money (Wave, Orange Money ou MTN MoMo). Un tarif pack s'applique si vous avez perdu plusieurs documents.`,
   },
   {
     category: 'récompense',

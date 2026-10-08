@@ -120,22 +120,33 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
             <p>
               Afin d'éliminer toute tentative d'extorsion et de garantir la solvabilité des transactions, KLATA applique un mécanisme strict de <strong>consignation sous séquestre électronique</strong> (Mobile Money et cartes bancaires).
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="p-5 rounded-2xl border border-emerald-200 bg-emerald-50/50">
-                <p className="font-display text-3xl font-semibold text-emerald-800">90&nbsp;%</p>
+                <p className="font-display text-3xl font-semibold text-emerald-800">4&nbsp;000&nbsp;F</p>
                 <p className="mt-1 font-semibold text-slate-900">Gratification de l'inventeur</p>
                 <p className="mt-1 text-sm text-slate-600 leading-relaxed">
                   Versée sur le compte Mobile Money de l'inventeur dès validation par QR code de décharge.
                 </p>
               </div>
+              <div className="p-5 rounded-2xl border border-slate-200 bg-slate-50">
+                <p className="font-display text-3xl font-semibold text-slate-800">550&nbsp;F</p>
+                <p className="mt-1 font-semibold text-slate-900">Soutien au commissariat</p>
+                <p className="mt-1 text-sm text-slate-600 leading-relaxed">
+                  Versé au fonds social du commissariat qui garde et remet la pièce.
+                </p>
+              </div>
               <div className="p-5 rounded-2xl border border-indigo-100 bg-indigo-50/50">
-                <p className="font-display text-3xl font-semibold text-indigo-600">10&nbsp;%</p>
+                <p className="font-display text-3xl font-semibold text-indigo-600">450&nbsp;F</p>
                 <p className="mt-1 font-semibold text-slate-900">Frais de service KLATA</p>
                 <p className="mt-1 text-sm text-slate-600 leading-relaxed">
                   Couvrent l'infrastructure, la vérification d'identité, la sécurisation bancaire et l'assistance.
                 </p>
               </div>
             </div>
+            <p className="text-sm text-slate-600">
+              Montants indiqués pour une carte nationale d'identité (5&nbsp;000&nbsp;F). Chaque type de document a son
+              propre barème, publié sur la page Tarifs.
+            </p>
             <p>
               <strong>Garantie de remboursement :</strong> si la pièce déclarée s'avère non conforme ou n'est pas déposée dans les délais, l'intégralité des fonds consignés est immédiatement recréditée au propriétaire, sans pénalité.
             </p>
@@ -167,7 +178,7 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
             <p>
               Le scan ou la saisie du jeton du <strong>QR code de décharge</strong> émis par le terminal de l'officier constitue la <strong>preuve irrévocable de la remise matérielle</strong>.
             </p>
-            <p>Ce scan déclenche automatiquement le virement des 90&nbsp;% vers l'inventeur et clôture définitivement le dossier sur la plateforme.</p>
+            <p>Ce scan déclenche automatiquement le virement de la récompense vers l'inventeur et clôture définitivement le dossier sur la plateforme.</p>
           </>
         ),
       },

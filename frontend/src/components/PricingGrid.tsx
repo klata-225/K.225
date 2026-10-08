@@ -15,7 +15,7 @@ export default function PricingGrid() {
           <SectionHeader
             eyebrow="Tarifs"
             title="Une récompense fixe, connue d'avance"
-            description="Le propriétaire paie un montant fixe selon le document. 90 % reviennent à la personne qui l'a trouvé, 10 % financent le séquestre et le service."
+            description="Le propriétaire paie un montant fixe selon le document. La plus grande part revient à la personne qui a rendu la pièce ; le reste soutient le commissariat et finance le service KLATA."
           />
         </Reveal>
 
@@ -39,11 +39,15 @@ export default function PricingGrid() {
 
                   <dl className="mt-6 pt-4 border-t border-slate-100 space-y-2 text-sm">
                     <div className="flex justify-between gap-3">
-                      <dt className="text-slate-600">Inventeur (90 %)</dt>
+                      <dt className="text-slate-600">Inventeur</dt>
                       <dd className="font-mono font-semibold text-emerald-800">{fcfa(pricing.inventorShare)} F</dd>
                     </div>
                     <div className="flex justify-between gap-3">
-                      <dt className="text-slate-600">Frais KLATA (10 %)</dt>
+                      <dt className="text-slate-600">Soutien police</dt>
+                      <dd className="font-mono text-slate-700">{fcfa(pricing.policeShare)} F</dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-slate-600">Frais KLATA</dt>
                       <dd className="font-mono text-slate-700">{fcfa(pricing.klataCommission)} F</dd>
                     </div>
                   </dl>
@@ -77,9 +81,9 @@ export default function PricingGrid() {
                 <span className="ml-1.5 font-sans text-sm font-medium text-indigo-100/70">FCFA</span>
               </p>
               <p className="mt-2 text-sm text-indigo-100/85">
-                Inventeur <strong className="font-mono font-semibold text-white">{fcfa(MULTI_DOC_PACK.inventorShare)} F</strong> (80 %)
+                Inventeur <strong className="font-mono font-semibold text-white">{fcfa(MULTI_DOC_PACK.inventorShare)} F</strong>
                 <span className="mx-2 text-indigo-100/40" aria-hidden="true">·</span>
-                KLATA <strong className="font-mono font-semibold text-white">{fcfa(MULTI_DOC_PACK.klataCommission)} F</strong> (20 %)
+                KLATA <strong className="font-mono font-semibold text-white">{fcfa(MULTI_DOC_PACK.klataCommission)} F</strong>
               </p>
             </div>
           </div>

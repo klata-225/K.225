@@ -868,7 +868,7 @@ export default function App() {
               <h2 className="text-sm font-semibold text-white mb-4">Légal & sécurité</h2>
               <ul className="space-y-1 text-sm">
                 {([
-                  ['privacy', 'Charte de protection APDP-CI', 'footer-link-privacy'],
+                  ['privacy', 'Protection des données (ARTCI)', 'footer-link-privacy'],
                   ['cgu', "Conditions générales d'utilisation", 'footer-link-cgu'],
                   ['antifraud', 'Politique anti-fraude (Art. 385)', 'footer-link-antifraud'],
                 ] as const).map(([tab, label, id]) => (
@@ -910,9 +910,10 @@ export default function App() {
             </div>
           </div>
 
-          <p className="mt-12 pt-6 border-t border-white/10 text-xs text-indigo-100/50">
-            © 2026 KLATA. Tous droits réservés.
-          </p>
+          <div className="mt-12 pt-6 border-t border-white/10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-indigo-100/50">
+            <p>© 2026 KLATA. Tous droits réservés.</p>
+            <p id="footer-payments">Paiements sécurisés via Orange Money, MTN MoMo et Wave</p>
+          </div>
         </div>
       </footer>
       )}
