@@ -13,8 +13,13 @@ export interface DepositRecord {
   code: string;
   docType: string;
   docNumber: string;
+  /** Propriétaire : nom déclaré par le perdant, à défaut celui écrit sur la pièce */
   ownerName: string;
+  /** Nom écrit sur la pièce (vide si inconnu) */
+  nameOnDocument: string;
+  /** Lieu de découverte (vide si inconnu) */
   foundPlace: string;
+  /** Date de découverte AAAA-MM-JJ (vide si inconnue) */
   foundDate: string;
   condition: string;
   depositorName: string;
@@ -35,9 +40,11 @@ export const formatTime = (isoString: string) => new Date(isoString).toLocaleTim
 
 export const isToday = (isoString: string) => new Date(isoString).toDateString() === new Date().toDateString();
 
-/** Recherche sur le code, le nom, le numéro de pièce ou le déposant. */
+/** Recherche sur le code, les noms (déclaré et écrit sur la pièce), le numéro de pièce, le lieu de découverte ou le déposant. */
 export const matchesQuery = (d: DepositRecord, query: string) => {
   const q = query.toLowerCase().trim();
   if (!q) return true;
-  return [d.code, d.ownerName, d.docNumber, d.docType, d.depositorName, d.foundPlace].some(v => v.toLowerCase().includes(q));
+  return [d.code, d.ownerName, d.nameOnDocument, d.docNumber, d.docType, d.depositorName, d.foundPlace].some(v =>
+    (v ?? '').toLowerCase().includes(q)
+  );
 };

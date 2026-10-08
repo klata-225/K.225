@@ -1,10 +1,21 @@
+from django.core.files.storage import default_storage
 from rest_framework import serializers
 
 from commissariat.models import Commissariat
+from document.apercu import apercu
 from document.models.perdu import DeclarationPerte
 from document.models.trouver import DeclarationDecouverte
-from document.serializers.perdu_serializer import valider_date_passee
+from document.serializers.perdu_serializer import valider_date_passee, valider_lieu, valider_nom_complet
 from transaction.models.transaction import Transaction
+
+
+def masquer_numero(numero):
+    """Numéro de pièce avant paiement : seuls les 3 derniers caractères restent lisibles."""
+    numero = numero or ''
+    if len(numero) <= 3:
+        # Numéro trop court : le montrer en entier reviendrait à ne rien masquer
+        return '•' * len(numero)
+    return '•' * (len(numero) - 3) + numero[-3:]
 
 
 class ResumePerteSerializer(serializers.ModelSerializer):
@@ -29,6 +40,9 @@ class TransactionSerializer(serializers.ModelSerializer):
     actions dédiées (reclamer, accorder_acces, initier_sequestre...) ou par le
     webhook de paiement.
     """
+    # Récompense payée : la pièce se dévoile entièrement au propriétaire
+    STATUTS_PAYES = ('en_sequestre', 'libere')
+
     declaration_perte_detail = ResumePerteSerializer(source='declaration_perte', read_only=True)
     declaration_decouverte_detail = serializers.SerializerMethodField()
     role = serializers.SerializerMethodField()
@@ -88,7 +102,8 @@ class TransactionSerializer(serializers.ModelSerializer):
     def get_declaration_decouverte_detail(self, obj):
         """
         La personne qui a trouvé la pièce voit tout. Le demandeur ne voit la
-        photo et le numéro qu'une fois l'accès accordé.
+        photo et le numéro qu'une fois l'accès accordé, et seulement masqués
+        (aperçu flouté, fin du numéro) tant que la récompense n'est pas payée.
         """
         decouverte = obj.declaration_decouverte
         if decouverte is None:
@@ -105,16 +120,22 @@ class TransactionSerializer(serializers.ModelSerializer):
         if role in ('inventeur', 'admin') or obj.statut_acces == 'accorde':
             request = self.context.get('request')
 
-            def url(image):
-                if not image:
+            def url(nom):
+                if not nom:
                     return None
-                return request.build_absolute_uri(image.url) if request else image.url
+                chemin = default_storage.url(nom)
+                return request.build_absolute_uri(chemin) if request else chemin
 
+            masque = role == 'perdant' and obj.statut not in self.STATUTS_PAYES
+            # Avant paiement : l'aperçu flouté, jamais l'adresse de l'original
+            photo = apercu if masque else (lambda image: image.name if image else None)
             detail.update({
                 'nom_sur_document': decouverte.nom_sur_document,
-                'numero_document': decouverte.numero_document,
-                'photo_document': url(decouverte.photo_document),
-                'photo_document_verso': url(decouverte.photo_document_verso),
+                'numero_document': (
+                    masquer_numero(decouverte.numero_document) if masque else decouverte.numero_document
+                ),
+                'photo_document': url(photo(decouverte.photo_document)),
+                'photo_document_verso': url(photo(decouverte.photo_document_verso)),
             })
         return detail
 
@@ -190,6 +211,15 @@ class ReclamationSerializer(serializers.Serializer):
         'date_perte', 'lieu_perte', 'description_perte',
     ]
 
+    def validate_nom_proprietaire(self, valeur):
+        return valider_nom_complet(valeur)
+
+    def validate_lieu_naissance(self, valeur):
+        return valider_lieu(valeur)
+
+    def validate_lieu_perte(self, valeur):
+        return valider_lieu(valeur)
+
     def validate(self, data):
         if data.get('declaration_perte'):
             return data
@@ -198,10 +228,6 @@ class ReclamationSerializer(serializers.Serializer):
             raise serializers.ValidationError({
                 c: "Ce champ est obligatoire sans déclaration de perte." for c in manquants
             })
-        if len(data['nom_proprietaire'].split()) < 2:
-            raise serializers.ValidationError(
-                {'nom_proprietaire': "Indiquez le nom et au moins un prénom tels qu'écrits sur la pièce."}
-            )
         return data
 
     def infos_perte(self):

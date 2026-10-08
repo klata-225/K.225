@@ -34,8 +34,15 @@ import {
 /** Routes du guichet : session de l'agent */
 const AGENT: Options = { espace: 'agent' };
 
-/** En local (GENIUS_PAY_MODE=simulation), le paiement est confirmé par la route de simulation. */
-const SIMULATION_PAIEMENT = (import.meta.env.VITE_PAIEMENT_SIMULE as string | undefined) !== 'false';
+/**
+ * Paiement simulé (confirmé par la route de simulation du backend, GENIUS_PAY_MODE=simulation) :
+ * - VITE_PAIEMENT_SIMULE="true" : toujours simulé, y compris dans un build ;
+ * - VITE_PAIEMENT_SIMULE="false" : jamais simulé, même avec le serveur de développement ;
+ * - sans variable : simulé seulement avec le serveur de développement (import.meta.env.DEV).
+ * Un build de production sans variable passe donc par Genius Pay.
+ */
+const PAIEMENT_SIMULE = import.meta.env.VITE_PAIEMENT_SIMULE as string | undefined;
+const SIMULATION_PAIEMENT = PAIEMENT_SIMULE === 'true' || (PAIEMENT_SIMULE !== 'false' && import.meta.env.DEV);
 
 // ---------------------------------------------------------------- compte
 
@@ -258,7 +265,9 @@ export const commissariat = {
       `/commissariat/postes/?ouverts=1${proche ? `&proche=${proche.latitude},${proche.longitude}` : ''}`,
       { auth: false },
     ),
-  creneaux: () => api.get<{ semaine: string[]; week_end: string[] }>('/transaction/transactions/creneaux/'),
+  /** Horaires de dépôt, et jours fériés des 60 prochains jours (dates AAAA-MM-JJ) */
+  creneaux: () =>
+    api.get<{ semaine: string[]; week_end: string[]; jours_feries?: string[] }>('/transaction/transactions/creneaux/'),
 
   // Espace agent : session de l'agent
   moi: () => api.get<ApiAgent>('/commissariat/moi/', AGENT),

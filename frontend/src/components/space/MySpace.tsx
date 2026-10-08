@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { User, Demande, DeclarationPerte, DeclarationDecouverte, Position } from '../../types';
 import { DOCUMENT_CONFIGS, getDocumentPricing } from '../../data';
-import { argent, compte, documents, dossiers, frais, temoignages } from '../../api/klata';
+import { argent, commissariat, compte, documents, dossiers, frais, temoignages } from '../../api/klata';
 import { ApiNotification, ApiPropositionPack } from '../../api/types';
 import NotificationsList from './NotificationsList';
 import { QRCodeSVG } from 'qrcode.react';
@@ -203,8 +203,29 @@ export default function MySpace({
   const [planDate, setPlanDate] = useState('');
   const [planTime, setPlanTime] = useState('');
 
+  /**
+   * Jours fériés (AAAA-MM-JJ) à écarter des créneaux, chargés à la première ouverture
+   * de la fenêtre. En cas d'échec, on propose les jours comme avant, sans les écarter.
+   */
+  const [holidays, setHolidays] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (!planFor || holidays !== null) return;
+    let active = true;
+    commissariat
+      .creneaux()
+      .then(reponse => {
+        if (active) setHolidays(Array.isArray(reponse.jours_feries) ? reponse.jours_feries : []);
+      })
+      .catch(() => {
+        // Liste indisponible : un nouvel essai aura lieu à la prochaine ouverture
+      });
+    return () => {
+      active = false;
+    };
+  }, [planFor, holidays]);
+
   /** Jours et heures encore possibles pour ce dossier et ce poste */
-  const planSlots = planFor ? depositSlots(planFor.depositDeadlineIso, planStation?.openWeekend ?? false) : [];
+  const planSlots = planFor ? depositSlots(planFor.depositDeadlineIso, planStation?.openWeekend ?? false, new Date(), holidays ?? []) : [];
   const planDay = planSlots.find(slot => slot.date === planDate);
   const [planError, setPlanError] = useState('');
 
@@ -339,8 +360,9 @@ export default function MySpace({
   const confirmPlan = async () => {
     if (!planFor) return;
     if (!planStation) return setPlanError('Choisissez le commissariat.');
-    if (!planDate) return setPlanError('Choisissez le jour.');
-    if (!planTime) return setPlanError("Choisissez l'heure.");
+    // Le jour enregistré peut ne plus être proposé (passé, férié, poste fermé le week-end)
+    if (!planDate || !planDay) return setPlanError('Choisissez le jour.');
+    if (!planTime || !planDay.times.includes(planTime)) return setPlanError("Choisissez l'heure.");
 
     setPlanSaving(true);
     setPlanError('');
@@ -1666,7 +1688,7 @@ export default function MySpace({
                               setPlanStation(c);
                               setPlanError('');
                               // Le jour choisi peut ne plus être possible pour ce poste (week-end)
-                              const slots = depositSlots(planFor.depositDeadlineIso, c.openWeekend ?? false);
+                              const slots = depositSlots(planFor.depositDeadlineIso, c.openWeekend ?? false, new Date(), holidays ?? []);
                               const day = slots.find(slot => slot.date === planDate);
                               if (!day) setPlanDate('');
                               if (!day || !day.times.includes(planTime)) setPlanTime('');

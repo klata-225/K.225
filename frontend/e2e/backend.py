@@ -51,4 +51,18 @@ Agent.objects.create(
 Compte.objects.create_user(telephone='+2250700000098', is_verified=True, is_staff=True,
                            first_name='Équipe', last_name='KLATA')
 
+# Jour férié : le prochain jour de semaine après aujourd'hui. Il ne doit pas être
+# proposé pour le dépôt (parcours.spec.ts calcule la même date). La date limite de
+# dépôt ne le compte pas, il reste donc toujours un jour possible.
+from datetime import timedelta  # noqa: E402
+
+from django.utils import timezone  # noqa: E402
+
+from localisation.models import JourFerie  # noqa: E402
+
+ferie = timezone.localdate() + timedelta(days=1)
+while ferie.weekday() >= 5:
+    ferie += timedelta(days=1)
+JourFerie.objects.get_or_create(date=ferie, defaults={'libelle': 'Jour férié de test'})
+
 call_command('runserver', f"127.0.0.1:{os.environ.get('E2E_PORT', '8765')}", use_reloader=False)

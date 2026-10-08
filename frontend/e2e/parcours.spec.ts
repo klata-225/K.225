@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, Response, test } from '@playwright/test';
+import { accepterConditions, inscrire, photo, saisirCode, verifierAccessibilite } from './outils';
 
 /**
  * Parcours complet d'une pièce, à l'écran, avec trois personnes dans trois
@@ -7,63 +7,50 @@ import { expect, Page, test } from '@playwright/test';
  * arrondissement la reçoit puis la rend.
  */
 
-// Petite image PNG valide (photos de pièce et de pièce d'identité)
-const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
-  'base64'
-);
-const photo = (name: string) => ({ name, mimeType: 'image/png', buffer: PNG });
+/** Numéro de la carte trouvée, et ce qu'en voit la propriétaire avant de payer */
+const NUMERO = 'C01234567890';
+const NUMERO_MASQUE = '•••••••••890';
 
-/**
- * Aucune violation d'accessibilité grave ou critique sur l'écran affiché.
- * La mesure est refaite quelques fois : un écran encore en train d'apparaître
- * (fondu) donne un faux défaut de contraste, un vrai défaut échoue à chaque essai.
- */
-async function verifierAccessibilite(page: Page, ecran: string) {
-  let graves: string[] = [];
-  for (let essai = 0; essai < 4; essai += 1) {
-    if (essai) await page.waitForTimeout(500);
-    const resultat = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
-    graves = resultat.violations
-      .filter(v => v.impact === 'serious' || v.impact === 'critical')
-      .map(v => `${ecran} — ${v.id} : ${v.nodes.slice(0, 3).map(n => `${n.target.join(' ')} (${n.failureSummary ?? ''})`).join(' | ')}`);
-    if (graves.length === 0) return;
-  }
-  expect(graves, graves.join('\n')).toEqual([]);
+/** Date AAAA-MM-JJ décalée de quelques jours (Africa/Abidjan = UTC, sans heure d'été) */
+const jour = (decalage: number) => new Date(Date.now() + decalage * 86_400_000).toISOString().slice(0, 10);
+/** Découverte trois jours avant le dépôt : les deux dates ne se confondent pas dans le registre */
+const DATE_DECOUVERTE = jour(-3);
+const enFrancais = (iso: string) => iso.split('-').reverse().join('/');
+
+/** Jour férié créé par e2e/backend.py : le prochain jour de semaine après aujourd'hui */
+const JOUR_FERIE = (() => {
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() + 1);
+  while (d.getUTCDay() === 0 || d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+})();
+
+/** Prochaine liste des dossiers reçue par la page (espace personnel) */
+const listeDossiers = (page: Page) =>
+  page.waitForResponse(
+    r => /\/api\/v1\/transaction\/transactions\/\?/.test(r.url()) && r.request().method() === 'GET' && r.ok()
+  );
+
+/** Ce que l'API montre de la pièce trouvée dans cette liste, et la réponse brute */
+async function pieceTrouvee(reponse: Promise<Response>) {
+  const corps = await (await reponse).json();
+  const dossier = corps.results.find((d: { declaration_decouverte_detail?: unknown }) => d.declaration_decouverte_detail);
+  expect(dossier, 'un dossier avec la pièce trouvée').toBeTruthy();
+  return { piece: dossier.declaration_decouverte_detail, brut: JSON.stringify(corps) };
 }
 
-/** Bandeau des conditions d'utilisation : accepté comme le ferait la personne. */
-async function accepterConditions(page: Page) {
-  const bouton = page.getByRole('button', { name: /Accepter & Continuer/ });
-  await bouton.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => undefined);
-  if (await bouton.isVisible()) await bouton.click();
-}
-
-/** Lit le code affiché en développement (« votre code est 123456 ») puis le saisit. */
-async function saisirCode(page: Page) {
-  const notice = page.getByText(/votre code est \d{6}/);
-  await expect(notice).toBeVisible();
-  const code = (await notice.textContent())!.match(/(\d{6})/)![1];
-  for (let i = 0; i < 6; i += 1) await page.locator(`#otp-${i}`).fill(code[i]);
-  await page.locator('#submit-otp-btn').click();
-}
-
-/** Inscription complète dans la fenêtre de connexion (déjà ouverte en mode inscription). */
-async function inscrire(page: Page, prenom: string, nom: string, telephone: string) {
-  await page.locator('#auth-firstName').fill(prenom);
-  await page.locator('#auth-lastName').fill(nom);
-  await page.locator('#submit-phone-btn').click();
-  await page.locator('#auth-phone').fill(telephone);
-  await page.locator('#auth-address').fill('Cocody, Riviera 3');
-  await page.locator('#submit-phone-btn').click();
-  await page.locator('#upload-recto-file').setInputFiles(photo('recto.png'));
-  await page.locator('#upload-verso-file').setInputFiles(photo('verso.png'));
-  await page.locator('#submit-phone-btn').click();
-  await saisirCode(page);
-  await expect(page.locator('#otp-auth-modal')).toBeHidden();
-}
+const nomDuFichier = (url: string) => new URL(url).pathname.split('/').pop()!;
 
 test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ browser }) => {
+  // Identités propres à chaque passage : le backend de test est partagé entre les
+  // répétitions (--repeat-each), un passage ne doit pas retrouver la pièce du précédent
+  const passage = String(Date.now() % 1_000_000).padStart(6, '0');
+  const telAmadou = `01 01 ${passage.slice(0, 2)} ${passage.slice(2, 4)} ${passage.slice(4)}`;
+  const telAya = `07 07 ${passage.slice(0, 2)} ${passage.slice(2, 4)} ${passage.slice(4)}`;
+  // Le nom n'admet que des lettres : chiffres du passage traduits en lettres
+  const marque = passage.replace(/\d/g, c => 'abcdefghij'[Number(c)]);
+  const nomSurPiece = `Kouame Konan Yao K${marque}`;
+  const nomDeclare = `Kouamé Konan Yao K${marque}`;
   const amadou = await (await browser.newContext()).newPage();
   const aya = await (await browser.newContext()).newPage();
   const agent = await (await browser.newContext()).newPage();
@@ -73,32 +60,53 @@ test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ 
   await accepterConditions(amadou);
   await amadou.locator('#nav-auth-menu-btn').click();
   await amadou.locator('#nav-auth-register-btn').click();
-  await inscrire(amadou, 'Amadou', 'Diallo', '01 01 01 01 21');
+  await inscrire(amadou, 'Amadou', 'Diallo', telAmadou);
   await expect(amadou).toHaveURL(/\/espace$/);
   await verifierAccessibilite(amadou, 'espace personnel');
+
+  // Le formulaire web ne demande pas le numéro de la pièce trouvée ; l'API l'accepte
+  // (autres clients). On l'ajoute à l'envoi pour vérifier plus loin qu'il reste masqué
+  // à la propriétaire jusqu'au paiement.
+  await amadou.route('**/api/v1/document/decouvertes/', async route => {
+    const requete = route.request();
+    if (requete.method() !== 'POST') return route.continue();
+    const vide = 'name="numero_document"\r\n\r\n\r\n';
+    const corps = requete.postDataBuffer()!.toString('latin1');
+    if (!corps.includes(vide)) throw new Error("Champ numero_document introuvable dans l'envoi de la déclaration");
+    await route.continue({
+      postData: Buffer.from(corps.replace(vide, `name="numero_document"\r\n\r\n${NUMERO}\r\n`), 'latin1'),
+    });
+  });
 
   await amadou.goto('/declarer/trouvaille');
   await amadou.locator('#submit-declaration-btn').click();
   await amadou.locator('#document-recto-uploader').setInputFiles(photo('carte-recto.png'));
   await amadou.locator('#document-verso-uploader').setInputFiles(photo('carte-verso.png'));
-  await amadou.locator('#found-owner-name').fill('Kouame Konan Yao');
+  await amadou.locator('#found-owner-name').fill(nomSurPiece);
   await amadou.locator('#submit-declaration-btn').click();
+  await amadou.locator('#decl-date').fill(DATE_DECOUVERTE);
   await amadou.locator('#decl-place').fill('Plateau, gare Sotra');
   await amadou.locator('#decl-description').fill("Trouvée devant l'arrêt de bus.");
   await amadou.locator('#submit-declaration-btn').click();
+  // La déclaration part avec le paiement des frais d'annonce
+  const declaration = amadou.waitForResponse(
+    r => r.url().endsWith('/api/v1/document/decouvertes/') && r.request().method() === 'POST'
+  );
   await amadou.locator('#confirm-fee-payment-btn').click();
+  expect((await (await declaration).json()).numero_document).toBe(NUMERO);
+  await amadou.unroute('**/api/v1/document/decouvertes/');
   await expect(amadou.getByText('Annonce activée')).toBeVisible();
 
   // 2. Aya, sans compte, déclare sa perte : la carte est retrouvée aussitôt
   await aya.goto('/declarer/perte');
   await accepterConditions(aya);
   await aya.locator('#submit-declaration-btn').click();
-  await aya.locator('#cni-ownerName').fill('Kouamé Konan Yao');
+  await aya.locator('#cni-ownerName').fill(nomDeclare);
   await aya.locator('#cni-birthDate').fill('1994-03-02');
   await aya.locator('#cni-birthPlace').fill('Bouaké');
   await aya.locator('#submit-declaration-btn').click();
   await aya.locator('#decl-place').fill('Plateau');
-  await aya.locator('#decl-phone').fill('07 07 07 07 21');
+  await aya.locator('#decl-phone').fill(telAya);
   await aya.locator('#submit-declaration-btn').click();
   await expect(aya.getByText('Votre pièce a été déclarée trouvée')).toBeVisible();
   const numeroSuivi = (await aya.locator('#tracking-refs strong').textContent())!.trim();
@@ -109,38 +117,76 @@ test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ 
   await visiteur.goto('/suivi');
   await accepterConditions(visiteur);
   await visiteur.locator('#track-ref').fill(numeroSuivi);
-  await visiteur.locator('#track-phone').fill('07 07 07 07 21');
+  await visiteur.locator('#track-phone').fill(telAya);
   await visiteur.getByRole('button', { name: 'Suivre ma déclaration' }).click();
   await expect(visiteur.getByText('Une pièce trouvée correspond à votre déclaration.')).toBeVisible();
 
   // 3. Elle la réclame : inscription avec le même numéro, puis demande envoyée
   await aya.getByRole('button', { name: /m'inscrire pour la récupérer/ }).click();
-  await inscrire(aya, 'Aya', 'Kouamé', '07 07 07 07 21');
+  await inscrire(aya, 'Aya', 'Kouamé', telAya);
   await expect(aya.getByText(/Demande envoyée/)).toBeVisible();
   await expect(aya).toHaveURL(/\/espace\/pieces-retrouvees$/);
 
   // 4. Amadou reçoit la demande (notification) et accorde l'accès
+  const dossiersAmadou = listeDossiers(amadou);
   await amadou.goto('/espace/demandes');
+  // Celle qui a trouvé la pièce voit les photos d'origine et le numéro complet
+  const { piece: original } = await pieceTrouvee(dossiersAmadou);
+  expect(original.numero_document).toBe(NUMERO);
+  for (const url of [original.photo_document, original.photo_document_verso]) {
+    expect(url).toMatch(/\/media\//);
+    expect(url).not.toContain('/apercus/');
+  }
   await amadou.getByRole('button', { name: 'Accorder' }).click();
   await expect(amadou.getByText('Personne ne réclame vos pièces pour le moment.')).toBeVisible();
 
   // 5. Aya voit la pièce et paie la récompense, avec un pourboire
+  const avantPaiement = listeDossiers(aya);
   await aya.goto('/espace/pieces-retrouvees');
+
+  // Avant paiement, l'API ne lui donne ni le numéro complet ni l'adresse des photos
+  // d'origine : seulement la fin du numéro et un aperçu flouté (media/apercus/)
+  const { piece: vueAvant, brut: brutAvant } = await pieceTrouvee(avantPaiement);
+  expect(vueAvant.numero_document).toBe(NUMERO_MASQUE);
+  expect(brutAvant).not.toContain(NUMERO);
+  for (const url of [vueAvant.photo_document, vueAvant.photo_document_verso]) {
+    expect(url).toMatch(/\/media\/apercus\/[0-9a-f]{32}[^/]*\.jpg$/);
+  }
+  for (const url of [original.photo_document, original.photo_document_verso]) {
+    expect(brutAvant).not.toContain(nomDuFichier(url));
+  }
+  // L'aperçu existe vraiment : la personne ne voit pas une image cassée
+  const imageApercu = await aya.request.get(vueAvant.photo_document);
+  expect(imageApercu.status()).toBe(200);
+  expect(imageApercu.headers()['content-type']).toBe('image/jpeg');
+  await expect(aya.getByText(NUMERO_MASQUE)).toBeVisible();
+
   await verifierAccessibilite(aya, 'pièces retrouvées');
   await aya.getByRole('button', { name: /Oui, payer/ }).click();
   await verifierAccessibilite(aya, 'paiement');
-  await aya.getByRole('radio', { name: /^1[\s ]000 F$/ }).click();
+  await aya.getByRole('radio', { name: /^1[\s ]000 F$/ }).click();
   await aya.locator('#pay-submit').click();
   await expect(aya.getByText('Récompense consignée')).toBeVisible();
 
   // 6. Amadou annonce son dépôt au 12e arrondissement
   await amadou.goto('/espace');
+  const creneaux = amadou.waitForResponse(r => r.url().includes('/api/v1/transaction/transactions/creneaux/') && r.ok());
   await amadou.getByRole('button', { name: 'Quand irez-vous déposer ?' }).click();
+  expect((await (await creneaux).json()).jours_feries).toContain(JOUR_FERIE);
   const dialogue = amadou.getByRole('dialog');
   const autres = dialogue.getByRole('button', { name: /Voir les \d+ autres postes/ });
   if (await autres.isVisible()) await autres.click();
   await dialogue.getByRole('button', { name: /12e arrondissement/ }).first().click();
-  await dialogue.locator('p:text("Quel jour ?") + div button').first().click();
+  // Le jour férié (un jour de semaine, avant la date limite) n'est pas proposé
+  const jours = dialogue.locator('p:text("Quel jour ?") + div button');
+  await expect(jours.first()).toBeVisible();
+  const ferieAffiche = new Date(`${JOUR_FERIE}T12:00:00Z`).toLocaleDateString('fr-FR', {
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  });
+  await expect.poll(() => jours.locator('span.text-xs').allTextContents()).not.toContain(ferieAffiche);
+  await jours.first().click();
   await dialogue.locator('p:text("À quelle heure ?") + div button').first().click();
   await amadou.locator('#plan-confirm-btn').click();
   await expect(dialogue).toBeHidden();
@@ -175,8 +221,28 @@ test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ 
   await agent.getByRole('button', { name: 'Tout est présent, enregistrer' }).click();
   await expect(agent.getByText(/conforme\./)).toBeVisible();
 
+  // Fiche de la pièce dans le registre : ce qu'a déclaré Amadou (nom recopié sans
+  // accent, lieu et date de la découverte), pas le nom déclaré par Aya ni la date du dépôt
+  await agent.getByRole('row', { name: new RegExp(codeDepot) }).click();
+  const fiche = agent.getByRole('dialog', { name: codeDepot });
+  const ligne = (libelle: string) =>
+    fiche.locator('dl > div').filter({ has: agent.locator('dt', { hasText: new RegExp(`^${libelle}$`) }) }).locator('dd');
+  await expect(ligne('Nom inscrit')).toHaveText(nomSurPiece);
+  await expect(ligne('Lieu')).toHaveText('Plateau, gare Sotra');
+  await expect(ligne('Date')).toHaveText(enFrancais(DATE_DECOUVERTE));
+  await expect(ligne('Numéro')).toHaveText(NUMERO);
+  await verifierAccessibilite(agent, 'fiche du dépôt');
+  await fiche.getByRole('button', { name: 'Fermer' }).click();
+  await expect(fiche).toBeHidden();
+
   // 8. Aya voit son code de retrait
+  const apresPaiement = listeDossiers(aya);
   await aya.goto('/espace');
+  // Récompense payée : le numéro complet et les photos d'origine
+  const { piece: vueApres } = await pieceTrouvee(apresPaiement);
+  expect(vueApres.numero_document).toBe(NUMERO);
+  expect(vueApres.photo_document).toBe(original.photo_document);
+  expect(vueApres.photo_document_verso).toBe(original.photo_document_verso);
   const codeRetrait = (await aya.locator('p:text("Allez la chercher avec ce code :") + p').textContent())!.trim();
   expect(codeRetrait).toMatch(/^RET-\d{6}$/);
 
@@ -214,5 +280,5 @@ test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ 
 
   // 11. Amadou reçoit sa récompense, pourboire compris : 4 500 + 1 000 F
   await amadou.goto('/espace/argent');
-  await expect(amadou.getByText(/5[\s ]500 F/).first()).toBeVisible();
+  await expect(amadou.getByText(/5[\s ]500 F/).first()).toBeVisible();
 });

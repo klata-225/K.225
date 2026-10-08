@@ -1,3 +1,5 @@
+import re
+
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -9,6 +11,38 @@ from document.serializers.type_document_serializer import TypeDocumentField, Typ
 def valider_date_passee(valeur):
     if valeur and valeur > timezone.localdate():
         raise serializers.ValidationError("La date ne peut pas être dans le futur.")
+
+
+MESSAGE_NOM_COMPLET = "Indiquez le nom et au moins un prénom, tels qu'ils figurent sur la pièce."
+MESSAGE_LIEU = "Indiquez un lieu d'au moins 2 caractères, avec au moins une lettre (ex. « Plateau », « Rue 12 »)."
+
+# Mots faits de lettres (accents compris), reliés par des tirets ou des apostrophes : N'Guessan, Aya-Marie
+_MOT_DU_NOM = re.compile(r"[^\W\d_]+(?:['’-][^\W\d_]+)*")
+
+
+def valider_nom_complet(valeur):
+    """
+    Nom et au moins un prénom, tels qu'écrits sur la pièce : au moins deux
+    mots, uniquement des lettres, espaces, tirets et apostrophes. Renvoie le
+    nom sans espaces superflus ; une valeur vide est laissée aux règles
+    d'obligation du sérialiseur.
+    """
+    mots = (valeur or '').split()
+    if not mots:
+        return ''
+    if len(mots) < 2 or not all(_MOT_DU_NOM.fullmatch(mot) for mot in mots):
+        raise serializers.ValidationError(MESSAGE_NOM_COMPLET)
+    return ' '.join(mots)
+
+
+def valider_lieu(valeur):
+    """Lieu : au moins 2 caractères dont une lettre ; les chiffres sont permis (« arrêt 34 »)."""
+    valeur = (valeur or '').strip()
+    if not valeur:
+        return ''
+    if len(valeur) < 2 or not any(c.isalpha() for c in valeur):
+        raise serializers.ValidationError(MESSAGE_LIEU)
+    return valeur
 
 
 class DeclarationPerteSerializer(serializers.ModelSerializer):
@@ -65,9 +99,13 @@ class DeclarationPerteSerializer(serializers.ModelSerializer):
         return valeur
 
     def validate_nom_proprietaire(self, valeur):
-        if len(valeur.strip()) < 3:
-            raise serializers.ValidationError("Le nom doit contenir au moins 3 caractères.")
-        return valeur.strip()
+        return valider_nom_complet(valeur)
+
+    def validate_lieu_naissance(self, valeur):
+        return valider_lieu(valeur)
+
+    def validate_lieu_perte(self, valeur):
+        return valider_lieu(valeur)
 
     def validate_date_perte(self, valeur):
         if valeur > timezone.localdate():

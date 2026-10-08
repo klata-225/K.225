@@ -47,6 +47,10 @@ class DepotSerializer(serializers.ModelSerializer):
     type_document = serializers.SerializerMethodField()
     numero_document = serializers.SerializerMethodField()
     nom_proprietaire = serializers.SerializerMethodField()
+    # Ce qu'a déclaré la personne qui a trouvé la pièce
+    nom_sur_document = serializers.SerializerMethodField()
+    lieu_decouverte = serializers.SerializerMethodField()
+    date_decouverte = serializers.SerializerMethodField()
     deposant_nom = serializers.SerializerMethodField()
     deposant_telephone = serializers.CharField(source='dossier.inventeur.telephone', read_only=True)
     etat_piece_libelle = serializers.CharField(source='get_etat_piece_display', read_only=True)
@@ -58,6 +62,7 @@ class DepotSerializer(serializers.ModelSerializer):
         model = Depot
         fields = [
             'id', 'code_depot', 'type_document', 'numero_document', 'nom_proprietaire',
+            'nom_sur_document', 'lieu_decouverte', 'date_decouverte',
             'deposant_nom', 'deposant_telephone', 'numero_piece_deposant',
             'etat_piece', 'etat_piece_libelle', 'photo_depot', 'statut', 'commissariat',
             'agent_depot', 'date_depot', 'agent_restitution', 'numero_piece_proprietaire',
@@ -76,6 +81,18 @@ class DepotSerializer(serializers.ModelSerializer):
     def get_nom_proprietaire(self, obj):
         perte = obj.dossier.declaration_perte
         return perte.nom_proprietaire if perte else ''
+
+    def get_nom_sur_document(self, obj):
+        decouverte = obj.dossier.declaration_decouverte
+        return decouverte.nom_sur_document if decouverte else ''
+
+    def get_lieu_decouverte(self, obj):
+        decouverte = obj.dossier.declaration_decouverte
+        return decouverte.lieu_decouverte if decouverte else ''
+
+    def get_date_decouverte(self, obj):
+        decouverte = obj.dossier.declaration_decouverte
+        return decouverte.date_decouverte.isoformat() if decouverte else None
 
     def get_deposant_nom(self, obj):
         return _nom_compte(obj.dossier.inventeur)

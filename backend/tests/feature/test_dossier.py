@@ -95,7 +95,11 @@ class DemandeAccesTestCase(BaseTestCase):
         self.assertEqual(reponse.status_code, 200, reponse.content)
         dossier = self.client_proprietaire.get(f"{URL}{dossier['id']}/").json()
         self.assertEqual(dossier['statut_acces'], 'accorde')
-        self.assertTrue(dossier['declaration_decouverte_detail']['photo_document'].endswith('photo.jpg'))
+        # Avant paiement : numéro masqué et jamais l'original de la photo (aperçu flouté, voir
+        # test_correctifs_audit_octobre ; ici le fichier n'existe pas, donc pas d'aperçu)
+        detail = dossier['declaration_decouverte_detail']
+        self.assertEqual(detail['numero_document'], '••••••877')
+        self.assertNotIn('photo.jpg', str(detail['photo_document']))
         self.decouverte.refresh_from_db()
         self.assertEqual(self.decouverte.statut, 'matche')
         self.assertEqual(DeclarationPerte.objects.get().statut, 'match_trouve')

@@ -56,7 +56,16 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
   const [rectoPhoto, setRectoPhoto] = useState<string | null>(null);
   const [versoPhoto, setVersoPhoto] = useState<string | null>(null);
 
-  const [otpCode, setOtpCode] = useState(['', '', '', '', '', '']);
+  const [otpCode, setOtpCodeState] = useState(['', '', '', '', '', '']);
+  /**
+   * Chiffres saisis, tenus à jour à chaque frappe : une saisie très rapide
+   * (remplissage automatique du SMS) ne perd aucun chiffre entre deux rendus.
+   */
+  const otpRef = useRef(['', '', '', '', '', '']);
+  const setOtpCode = (digits: string[]) => {
+    otpRef.current = digits;
+    setOtpCodeState(digits);
+  };
   const [timer, setTimer] = useState(VALIDITE_CODE);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
@@ -208,18 +217,16 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
       document.getElementById('otp-5')?.focus();
       return;
     }
-    // Mise à jour à partir de l'état le plus récent : une saisie rapide ne perd aucun chiffre
-    setOtpCode(prev => {
-      const next = [...prev];
-      next[index] = digits.slice(-1);
-      return next;
-    });
+    // À partir des chiffres déjà saisis (référence à jour), jamais d'un état en retard
+    const next = [...otpRef.current];
+    next[index] = digits.slice(-1);
+    setOtpCode(next);
     if (digits && index < 5) document.getElementById(`otp-${index + 1}`)?.focus();
   };
 
   const verifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    const code = otpCode.join('');
+    const code = otpRef.current.join('');
     if (code.length < 6) {
       setErrors({ otp: 'Saisissez les 6 chiffres.' });
       return;
