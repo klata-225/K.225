@@ -2,6 +2,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from document.models.trouver import DeclarationDecouverte
+from document.serializers.perdu_serializer import MESSAGE_NOM_COMPLET, valider_lieu, valider_nom_complet
 from document.serializers.type_document_serializer import TypeDocumentField, TypeDocumentSerializer
 
 
@@ -46,9 +47,10 @@ class DeclarationDecouverteSerializer(serializers.ModelSerializer):
         ]
 
     def validate_nom_sur_document(self, valeur):
-        if len(valeur.strip()) < 3:
-            raise serializers.ValidationError("Le nom doit contenir au moins 3 caractères.")
-        return valeur.strip()
+        return valider_nom_complet(valeur)
+
+    def validate_lieu_decouverte(self, valeur):
+        return valider_lieu(valeur)
 
     def validate_date_decouverte(self, valeur):
         if valeur > timezone.localdate():
@@ -66,9 +68,7 @@ class RechercheSerializer(serializers.Serializer):
     nom_proprietaire = serializers.CharField(required=False, allow_blank=True, max_length=200)
 
     def validate(self, data):
-        nom = (data.get('nom_proprietaire') or '').strip()
-        if len(nom.split()) < 2:
-            raise serializers.ValidationError(
-                "Indiquez le nom et au moins un prénom tels qu'écrits sur le document."
-            )
+        # Même règle que les déclarations ; l'erreur reste générale (formulaire à un champ)
+        if not valider_nom_complet(data.get('nom_proprietaire')):
+            raise serializers.ValidationError(MESSAGE_NOM_COMPLET)
         return data

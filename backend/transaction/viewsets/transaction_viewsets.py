@@ -1,4 +1,7 @@
+from datetime import timedelta
+
 from django.db.models import Q
+from django.utils import timezone
 from drf_yasg.utils import swagger_auto_schema
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
@@ -6,6 +9,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
 from base.exceptions import erreur
+from localisation.models import JourFerie
 
 from transaction import services
 from transaction.genius_pay import ErreurPaiement, initier_paiement, nouvelle_reference
@@ -38,7 +42,10 @@ class TransactionViewSet(viewsets.ReadOnlyModelViewSet):
             'declaration_perte__type_document', 'declaration_decouverte__type_document',
             'rdv_commissariat__commune', 'depot__commissariat__commune', 'lot',
         ).prefetch_related('temoignages')
-        if self.request.user.is_staff:
+        # Le staff garde l'accès à tout dossier (remboursement, litige), mais sa
+        # liste reste celle de son espace personnel, sauf demande explicite (?tous=1)
+        tous = self.action != 'list' or self.request.query_params.get('tous') in ('1', 'true', 'oui')
+        if self.request.user.is_staff and tous:
             return queryset
         return queryset.filter(Q(perdant=self.request.user) | Q(inventeur=self.request.user))
 
@@ -162,8 +169,19 @@ class TransactionViewSet(viewsets.ReadOnlyModelViewSet):
 
     @action(detail=False, methods=['get'])
     def creneaux(self, request):
-        """Créneaux de dépôt proposés (le week-end, seulement dans les postes ouverts)."""
-        return Response({'semaine': services.CRENEAUX, 'week_end': services.CRENEAUX_WEEKEND})
+        """
+        Créneaux de dépôt proposés (le week-end, seulement dans les postes ouverts),
+        et jours fériés des 60 prochains jours, à retirer du calendrier.
+        """
+        aujourd_hui = timezone.localdate()
+        feries = JourFerie.objects.filter(
+            date__range=(aujourd_hui, aujourd_hui + timedelta(days=60)),
+        ).values_list('date', flat=True)
+        return Response({
+            'semaine': services.CRENEAUX,
+            'week_end': services.CRENEAUX_WEEKEND,
+            'jours_feries': [jour.isoformat() for jour in feries],
+        })
 
     @action(detail=True, methods=['post'],
             permission_classes=[permissions.IsAdminUser])

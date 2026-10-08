@@ -10,12 +10,26 @@ interface DepositDetailProps {
   onHandOver: (deposit: DepositRecord) => void;
 }
 
-const Row = ({ label, value }: { label: string; value: React.ReactNode }) => (
-  <div className="flex justify-between gap-4 py-2.5 border-b border-slate-100 last:border-0">
-    <dt className="text-sm text-slate-500 shrink-0">{label}</dt>
-    <dd className="text-sm text-slate-900 text-right">{value}</dd>
-  </div>
-);
+const MISSING = 'Non renseigné';
+
+/** Une valeur absente s'affiche « Non renseigné » plutôt qu'une ligne vide. */
+const Row = ({ label, value }: { label: string; value: React.ReactNode }) => {
+  const missing = value === null || value === undefined || (typeof value === 'string' && !value.trim());
+  return (
+    <div className="flex justify-between gap-4 py-2.5 border-b border-slate-100 last:border-0">
+      <dt className="text-sm text-slate-500 shrink-0">{label}</dt>
+      <dd className={`text-sm text-right min-w-0 break-words ${missing ? 'text-slate-500 italic' : 'text-slate-900'}`}>
+        {missing ? MISSING : value}
+      </dd>
+    </div>
+  );
+};
+
+/** Date AAAA-MM-JJ au format français, sans décalage de fuseau */
+const dayFr = (iso: string) => {
+  const [y, m, d] = iso.split('-');
+  return y && m && d ? `${d.slice(0, 2)}/${m}/${y}` : '';
+};
 
 export default function DepositDetail({ deposit, onClose, onHandOver }: DepositDetailProps) {
   useEffect(() => {
@@ -73,8 +87,8 @@ export default function DepositDetail({ deposit, onClose, onHandOver }: DepositD
           <h3 className="text-sm font-semibold text-slate-900">La pièce</h3>
           <dl className="mt-2">
             <Row label="Type" value={deposit.docType} />
-            <Row label="Numéro" value={<span className="font-mono">{deposit.docNumber}</span>} />
-            <Row label="Nom inscrit" value={deposit.ownerName} />
+            <Row label="Numéro" value={deposit.docNumber ? <span className="font-mono">{deposit.docNumber}</span> : ''} />
+            <Row label="Nom inscrit" value={deposit.nameOnDocument} />
             <Row label="État" value={deposit.condition} />
           </dl>
         </section>
@@ -83,7 +97,7 @@ export default function DepositDetail({ deposit, onClose, onHandOver }: DepositD
           <h3 className="text-sm font-semibold text-slate-900">Découverte</h3>
           <dl className="mt-2">
             <Row label="Lieu" value={deposit.foundPlace} />
-            <Row label="Date" value={new Date(deposit.foundDate).toLocaleDateString('fr-FR')} />
+            <Row label="Date" value={deposit.foundDate ? dayFr(deposit.foundDate) : ''} />
           </dl>
         </section>
 

@@ -255,7 +255,13 @@ export interface ApiDepot {
   code_depot: string;
   type_document: string;
   numero_document: string;
+  /** Nom déclaré par le perdant */
   nom_proprietaire: string;
+  /** Nom écrit sur la pièce, recopié par la personne qui l'a trouvée */
+  nom_sur_document: string;
+  lieu_decouverte: string;
+  /** AAAA-MM-JJ */
+  date_decouverte: string | null;
   deposant_nom: string;
   deposant_telephone: string;
   numero_piece_deposant: string;

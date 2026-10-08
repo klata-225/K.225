@@ -16,12 +16,15 @@ from django.db.models import Q
 from django.utils import timezone
 
 from commissariat.models import Depot
+from document.apercu import supprimer_apercu
 from document.models import DeclarationDecouverte, DeclarationPerte
 from transaction.models.transaction import Transaction
 
 
 def _effacer_photo(fichier):
     if fichier:
+        # L'aperçu flouté montré avant paiement part avec la photo
+        supprimer_apercu(fichier)
         fichier.delete(save=False)
 
 

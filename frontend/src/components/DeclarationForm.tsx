@@ -7,6 +7,7 @@ import Button from './ui/Button';
 import { documents, frais } from '../api/klata';
 import { ApiError } from '../api/client';
 import { telephoneApi, telephoneValide } from '../api/conversion';
+import { nomComplet, lieuValide, MESSAGE_NOM_INCOMPLET } from '../api/recherche';
 import { Field, inputClass, DocTypeGrid, PhotoSlot, SHORT_DOC_NAMES, docIcon } from './declaration/formKit';
 import FeePaymentModal from './declaration/FeePaymentModal';
 
@@ -89,6 +90,9 @@ const emptyDoc = (): DocData => ({ ownerName: '', documentNumber: '', birthDate:
 const emptyDocs = () => Object.fromEntries(DOCUMENT_CONFIGS.map(d => [d.id, emptyDoc()])) as Record<string, DocData>;
 const today = () => new Date().toISOString().split('T')[0];
 
+/** Message commun aux lieux de perte et de découverte */
+const MESSAGE_LIEU = "Indiquez un lieu d'au moins 2 caractères avec au moins une lettre, par exemple « Rue 12, Cocody ».";
+
 const errorText = (error: unknown) => (error instanceof Error ? error.message : 'Une erreur est survenue.');
 
 /** Messages de l'API rattachés aux champs du formulaire */
@@ -100,6 +104,8 @@ const API_FIELDS: Record<string, string> = {
   lieu_decouverte: 'place',
   nom_proprietaire: 'sharedName',
   nom_sur_document: 'foundOwnerName',
+  date_naissance: 'birthDate',
+  lieu_naissance: 'birthPlace',
   description: 'description',
   photo_document: 'recto',
   photo_document_verso: 'verso',
@@ -114,6 +120,8 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
   const [searching, setSearching] = useState(false);
   /** Pièces déjà signalées au nom déclaré */
   const [foundMatches, setFoundMatches] = useState<Match[]>([]);
+  /** La recherche qui suit la déclaration a échoué (au moins pour une pièce) : on ne peut rien affirmer */
+  const [searchFailed, setSearchFailed] = useState(false);
   /** Erreur d'envoi, affichée au-dessus des boutons */
   const [submitError, setSubmitError] = useState('');
   const [isSending, setIsSending] = useState(false);
@@ -217,13 +225,18 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
   const validate = (): Errors => {
     const e: Errors = {};
     if (isLoss && step === 1) {
-      if (useSharedName && !sharedName.trim()) e.sharedName = 'Indiquez le nom inscrit sur vos documents.';
+      if (useSharedName && !nomComplet(sharedName)) e.sharedName = MESSAGE_NOM_INCOMPLET;
       selectedDocs.forEach(id => {
         const d = docs[id];
-        if (!useSharedName && !d.ownerName.trim()) e[`${id}.ownerName`] = 'Indiquez le nom inscrit sur le document.';
+        if (!useSharedName) {
+          if (!d.ownerName.trim()) e[`${id}.ownerName`] = 'Indiquez le nom inscrit sur le document.';
+          else if (!nomComplet(d.ownerName)) e[`${id}.ownerName`] = MESSAGE_NOM_INCOMPLET;
+        }
         if (id === 'cni') {
           if (!d.birthDate) e['cni.birthDate'] = 'Indiquez la date de naissance.';
           if (!d.birthPlace.trim()) e['cni.birthPlace'] = 'Indiquez le lieu de naissance.';
+          else if (!lieuValide(d.birthPlace))
+            e['cni.birthPlace'] = "Indiquez le lieu de naissance : au moins 2 caractères avec au moins une lettre, par exemple « Bouaké ».";
         }
       });
     }
@@ -231,11 +244,13 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
       if (!recto) e.recto = 'Ajoutez la photo du recto.';
       if (!verso) e.verso = 'Ajoutez la photo du verso.';
       if (!foundOwnerName.trim()) e.foundOwnerName = 'Recopiez le nom écrit sur la pièce.';
+      else if (!nomComplet(foundOwnerName)) e.foundOwnerName = MESSAGE_NOM_INCOMPLET;
     }
     if (step === 2) {
       if (isLoss && !telephoneValide(ownerPhone)) e.ownerPhone = 'Numéro ivoirien à 10 chiffres, par exemple 07 01 02 03 04.';
       if (!date) e.date = 'Indiquez une date.';
       if (!place.trim()) e.place = 'Indiquez un lieu, même approximatif.';
+      else if (!lieuValide(place)) e.place = MESSAGE_LIEU;
       if (!isLoss && !description.trim()) e.description = "Décrivez brièvement l'endroit et l'état du document.";
     }
     return e;
@@ -248,14 +263,17 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
       Object.entries(error.champs).forEach(([champ, messages]) => {
         const key = API_FIELDS[champ];
         if (!key) return;
-        byField[key === 'sharedName' && docId && !useSharedName ? `${docId}.ownerName` : key] = messages[0];
+        const perDoc = (key === 'sharedName' && !useSharedName) || key === 'birthDate' || key === 'birthPlace';
+        if (perDoc && !docId) return;
+        byField[perDoc ? `${docId}.${key === 'sharedName' ? 'ownerName' : key}` : key] = messages[0];
       });
       if (Object.keys(byField).length > 0) {
         setErrors(byField);
-        const first = Object.keys(byField)[0];
-        if (first === 'recto' || first === 'verso' || first === 'foundOwnerName' || first.includes('.') || first === 'sharedName') {
-          setStep(1);
-        }
+        // Ramène à l'étape du premier champ en erreur (les champs de l'étape 1 passent avant le lieu et la date)
+        const step1 = Object.keys(byField).some(
+          k => k === 'recto' || k === 'verso' || k === 'foundOwnerName' || k === 'sharedName' || k.includes('.')
+        );
+        if (step1) setStep(1);
       }
     }
     setSubmitError(errorText(error));
@@ -309,11 +327,13 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
     setTrackingRefs(created.map(c => c.reference).filter(Boolean));
     setDone({ kind: 'loss', count: created.length });
     setFoundMatches([]);
+    setSearchFailed(false);
     setSearching(true);
     resetAll();
 
     // Recherche des pièces déjà signalées trouvées, au nom et au type déclarés
     const matches: Match[] = [];
+    let failed = false;
     await Promise.all(
       created.map(async ({ docId, lossId, ownerName }) => {
         try {
@@ -322,11 +342,13 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
             matches.push({ id: String(r.id), documentTypeId: r.type_document, foundPlace: r.lieu_decouverte, lossId })
           );
         } catch {
-          // Recherche indisponible : la déclaration reste enregistrée, l'alerte suivra
+          // Recherche indisponible : la déclaration reste enregistrée, mais on ne peut pas dire qu'aucune pièce n'a été trouvée
+          failed = true;
         }
       })
     );
     setFoundMatches(matches);
+    setSearchFailed(failed);
     setSearching(false);
   };
 
@@ -389,8 +411,8 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
   const docHasError = (docId: string) => Object.keys(errors).some(k => k.startsWith(`${docId}.`));
   const docIsComplete = (docId: string) => {
     const d = docs[docId];
-    const nameOk = useSharedName ? !!sharedName.trim() : !!d.ownerName.trim();
-    return nameOk && (docId !== 'cni' || (!!d.birthDate && !!d.birthPlace.trim()));
+    const nameOk = nomComplet(useSharedName ? sharedName : d.ownerName);
+    return nameOk && (docId !== 'cni' || (!!d.birthDate && lieuValide(d.birthPlace)));
   };
 
   const summary = (isLoss ? selectedDocs : foundDocTypes).map(id => SHORT_DOC_NAMES[id]).join(', ');
@@ -461,6 +483,12 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
                       ? 'Des personnes les ont rapportées et attendent de les rendre.'
                       : "Une personne l'a rapportée et attend de la rendre."}
                   </p>
+                  {searchFailed && (
+                    <p className="mt-2 text-sm text-slate-600" id="declaration-search-partial">
+                      La recherche n'a pas pu être faite pour toutes vos pièces. Si une autre pièce à votre nom est
+                      déposée, vous serez prévenu par SMS.
+                    </p>
+                  )}
 
                   <ul className="mt-6 max-w-sm mx-auto space-y-2 text-left">
                     {foundMatches.map(f => {
@@ -509,10 +537,17 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
                   <h2 className="mt-5 font-display text-2xl sm:text-3xl font-semibold text-slate-900">
                     {done.count > 1 ? `Vos ${done.count} déclarations sont enregistrées` : 'Votre déclaration est enregistrée'}
                   </h2>
-                  <p className="mt-2 text-slate-600">
-                    Votre pièce n'a pas encore été signalée. La recherche continue jour et nuit : dès qu'une pièce à
-                    votre nom est déposée, vous êtes prévenu par SMS.
-                  </p>
+                  {searchFailed ? (
+                    <p className="mt-2 text-slate-600" id="declaration-search-failed">
+                      Nous n'avons pas pu vérifier tout de suite si votre pièce a déjà été rapportée. Votre déclaration
+                      est bien enregistrée : dès qu'une pièce à votre nom correspond, vous êtes prévenu par SMS.
+                    </p>
+                  ) : (
+                    <p className="mt-2 text-slate-600">
+                      Votre pièce n'a pas encore été signalée. La recherche continue jour et nuit : dès qu'une pièce à
+                      votre nom est déposée, vous êtes prévenu par SMS.
+                    </p>
+                  )}
 
                   <div className="mt-8 flex flex-col gap-3 max-w-sm mx-auto">
                     {currentUser ? (

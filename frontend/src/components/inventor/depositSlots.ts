@@ -55,13 +55,25 @@ export interface DepositSlot extends DaySlot {
   times: string[];
 }
 
+/** Date du jour au format AAAA-MM-JJ, en date locale (Africa/Abidjan = UTC, sans heure d'été). */
+const isoDay = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 /**
  * Jours et heures où la pièce peut encore être déposée : de maintenant jusqu'à
- * la date limite, sans les heures passées, et le week-end seulement si le
- * poste est ouvert. Sans date limite connue, on propose les 3 prochains jours possibles.
+ * la date limite, sans les heures passées, sans les jours fériés, et le
+ * week-end seulement si le poste est ouvert. Sans date limite connue, on
+ * propose les 3 prochains jours possibles.
+ * `holidays` : jours fériés au format AAAA-MM-JJ (liste fournie par KLATA).
  */
-export function depositSlots(deadlineIso?: string, openWeekend = false, now: Date = new Date()): DepositSlot[] {
+export function depositSlots(
+  deadlineIso?: string,
+  openWeekend = false,
+  now: Date = new Date(),
+  holidays: readonly string[] = [],
+): DepositSlot[] {
   const deadline = deadlineIso ? new Date(deadlineIso) : null;
+  const closed = new Set(holidays);
   const slots: DepositSlot[] = [];
   for (let offset = 0; offset < 8; offset += 1) {
     const day = new Date(now);
@@ -72,6 +84,7 @@ export function depositSlots(deadlineIso?: string, openWeekend = false, now: Dat
 
     const weekend = day.getDay() === 0 || day.getDay() === 6;
     if (weekend && !openWeekend) continue;
+    if (closed.has(isoDay(day))) continue;
 
     const times = (weekend ? WEEKEND_TIMES : DEPOSIT_TIMES).filter(time => {
       const [h, m] = time.split(':').map(Number);
