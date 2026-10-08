@@ -58,8 +58,8 @@ export default function FeePaymentModal({ isPaying, onConfirm, onCancel, count =
         <p className="mt-4 flex items-start gap-2.5 p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-900" id="fee-validity-warning">
           <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-amber-600" aria-hidden="true" />
           <span>
-            Assurez-vous que le document est en cours de validité. Aucun remboursement ne sera effectué en cas de
-            déclaration de document expiré ou non conforme.
+            Assurez-vous que la pièce est en cours de validité. Aucun remboursement ne sera effectué en cas de
+            déclaration d'une pièce expirée ou non conforme.
           </span>
         </p>
         <p className="mt-3 p-3.5 bg-slate-50 rounded-xl text-sm text-slate-700">

@@ -144,7 +144,7 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
               </div>
             </div>
             <p className="text-sm text-slate-600">
-              Montants indiqués pour une carte nationale d'identité (5&nbsp;000&nbsp;F). Chaque type de document a son
+              Montants indiqués pour une carte nationale d'identité (5&nbsp;000&nbsp;F). Chaque type de pièce a son
               propre barème, publié sur la page Tarifs.
             </p>
             <p>

@@ -34,12 +34,12 @@ const FAQ_ITEMS: FAQItem[] = [
   },
   {
     category: 'general',
-    question: 'Puis-je déclarer ou chercher un document expiré ?',
-    answer: "Non. Seuls les documents officiels en cours de validité peuvent être enregistrés et restitués sur KLATA. Un document expiré n'a plus de valeur juridique et doit faire l'objet d'un renouvellement direct auprès des autorités compétentes (ONECI, banque, Direction des Transports).",
+    question: 'Puis-je déclarer ou chercher une pièce expirée ?',
+    answer: "Non. Seules les pièces officielles en cours de validité peuvent être enregistrées et restituées sur KLATA. Une pièce expirée n'a plus de valeur juridique et doit faire l'objet d'un renouvellement direct auprès des autorités compétentes (ONECI, banque, Direction des Transports).",
   },
   {
     category: 'récompense',
-    question: 'Pourquoi dois-je payer pour récupérer mon document ?',
+    question: 'Pourquoi dois-je payer pour récupérer ma pièce ?',
     answer: `Le paiement garantit une récompense motivante (${recompenseCni} FCFA pour une CNI) à la personne qui a pris le temps de ramasser et de déposer votre pièce, plutôt que de la laisser dans la rue. Le reste finance la sécurisation du service. Vous ne payez qu'après avoir vu votre pièce et confirmé que c'est bien la vôtre.`,
   },
   {
@@ -60,7 +60,7 @@ const FAQ_ITEMS: FAQItem[] = [
   {
     category: 'récompense',
     question: 'Comment la récompense est-elle calculée ?',
-    answer: `Elle est fixe et volontairement accessible : par exemple ${prixCni.total} FCFA pour une CNI, dont ${prixCni.inventeur} FCFA pour la personne qui l'a rendue, ${prixCni.police} FCFA de soutien au commissariat et ${prixCni.klata} FCFA de frais KLATA. La récompense est versée par Mobile Money (Wave, Orange Money ou MTN MoMo). Un tarif pack s'applique si vous avez perdu plusieurs documents.`,
+    answer: `Elle est fixe et volontairement accessible : par exemple ${prixCni.total} FCFA pour une CNI, dont ${prixCni.inventeur} FCFA pour la personne qui l'a rendue, ${prixCni.police} FCFA de soutien au commissariat et ${prixCni.klata} FCFA de frais KLATA. La récompense est versée par Mobile Money (Wave, Orange Money ou MTN MoMo). Un tarif pack s'applique si vous avez perdu plusieurs pièces.`,
   },
   {
     category: 'récompense',
