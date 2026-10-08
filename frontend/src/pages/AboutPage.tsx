@@ -306,21 +306,21 @@ export default function AboutPage({ onSearch, onDeclareFound }: AboutPageProps) 
               <div className="flex justify-between gap-6 py-4">
                 <dt className="text-slate-700">
                   Carte nationale d'identité
-                  <span className="block text-sm text-slate-500">90 % à la personne qui l'a trouvée</span>
+                  <span className="block text-sm text-slate-500">{fcfa(cni?.inventorShare ?? 4000)} à la personne qui l'a rendue</span>
                 </dt>
                 <dd className="font-semibold text-slate-900 shrink-0">{fcfa(cni?.rewardAmount ?? 5000)}</dd>
               </div>
               <div className="flex justify-between gap-6 py-4">
                 <dt className="text-slate-700">
                   Permis de conduire
-                  <span className="block text-sm text-slate-500">90 % à la personne qui l'a trouvé</span>
+                  <span className="block text-sm text-slate-500">{fcfa(permis?.inventorShare ?? 5500)} à la personne qui l'a rendu</span>
                 </dt>
                 <dd className="font-semibold text-slate-900 shrink-0">{fcfa(permis?.rewardAmount ?? 7000)}</dd>
               </div>
               <div className="flex justify-between gap-6 py-4">
                 <dt className="text-slate-700">
                   Passeport ou carte bancaire
-                  <span className="block text-sm text-slate-500">90 % à la personne qui l'a trouvé</span>
+                  <span className="block text-sm text-slate-500">{fcfa(passeport?.inventorShare ?? 8000)} à la personne qui l'a rendu</span>
                 </dt>
                 <dd className="font-semibold text-slate-900 shrink-0">{fcfa(passeport?.rewardAmount ?? 10000)}</dd>
               </div>
@@ -328,7 +328,7 @@ export default function AboutPage({ onSearch, onDeclareFound }: AboutPageProps) 
                 <dt className="text-slate-700">
                   Pack multi-documents
                   <span className="block text-sm text-slate-500">
-                    {MULTI_DOC_PACK.minDocs} pièces et plus · 80 % à la personne qui les a trouvées
+                    {MULTI_DOC_PACK.minDocs} pièces et plus · {fcfa(MULTI_DOC_PACK.inventorShare)} à la personne qui les a rendues
                   </span>
                 </dt>
                 <dd className="font-semibold text-slate-900 shrink-0">{fcfa(MULTI_DOC_PACK.rewardAmount)}</dd>
@@ -338,9 +338,10 @@ export default function AboutPage({ onSearch, onDeclareFound }: AboutPageProps) 
 
           <Reveal delay={0.1}>
             <p className="mt-6 text-sm text-slate-600 leading-relaxed">
-              KLATA prélève 10 % sur une pièce seule, 20 % sur le pack multi-documents. Cette part finance la
-              vérification des numéros par SMS, la sécurisation des fonds consignés et le lien avec les commissariats
-              partenaires. Rien d'autre n'est facturé : pas d'abonnement, pas de publicité, pas de revente de données.
+              Sur chaque récompense, une part soutient le fonds social du commissariat qui garde et remet la pièce,
+              et une part couvre les frais de KLATA : la vérification des numéros par SMS, la sécurisation des fonds
+              consignés et le lien avec les postes partenaires. Rien d'autre n'est facturé : pas d'abonnement, pas de
+              publicité, pas de revente de données.
             </p>
           </Reveal>
         </div>

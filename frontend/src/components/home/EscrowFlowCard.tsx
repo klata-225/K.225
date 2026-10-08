@@ -84,13 +84,17 @@ export default function EscrowFlowCard() {
         })}
       </ol>
 
-      <div className="mt-5 pt-5 border-t border-slate-100 grid grid-cols-2 gap-3 text-sm">
+      <div className="mt-5 pt-5 border-t border-slate-100 grid grid-cols-3 gap-3 text-sm">
         <div>
-          <p className="text-xs text-slate-500">Part de l'inventeur</p>
+          <p className="text-xs text-slate-500">Inventeur</p>
           <p className="font-mono font-semibold text-emerald-800">{fcfa(cni.inventorShare)}</p>
         </div>
         <div>
-          <p className="text-xs text-slate-500">Frais KLATA (10 %)</p>
+          <p className="text-xs text-slate-500">Soutien police</p>
+          <p className="font-mono font-semibold text-slate-700">{fcfa(cni.policeShare)}</p>
+        </div>
+        <div>
+          <p className="text-xs text-slate-500">Frais KLATA</p>
           <p className="font-mono font-semibold text-slate-700">{fcfa(cni.klataCommission)}</p>
         </div>
       </div>

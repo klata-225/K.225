@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { motion } from 'motion/react';
-import { X, Lock } from 'lucide-react';
+import { X, Lock, AlertTriangle } from 'lucide-react';
 import Button from '../ui/Button';
 
 interface FeePaymentModalProps {
@@ -52,8 +52,17 @@ export default function FeePaymentModal({ isPaying, onConfirm, onCancel, count =
             <X className="w-5 h-5" />
           </button>
         </div>
-        <p className="mt-2 text-sm text-slate-600">Payé une seule fois, même pour plusieurs pièces trouvées ensemble. Ce petit montant filtre les fausses annonces.</p>
-        <p className="mt-4 p-3.5 bg-slate-50 rounded-xl text-sm text-slate-700">
+        <p className="mt-2 text-sm text-slate-600">
+          Les frais de déclaration de 100 FCFA couvrent l'analyse et l'enregistrement de votre dossier.
+        </p>
+        <p className="mt-4 flex items-start gap-2.5 p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-900" id="fee-validity-warning">
+          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-amber-600" aria-hidden="true" />
+          <span>
+            Assurez-vous que le document est en cours de validité. Aucun remboursement ne sera effectué en cas de
+            déclaration de document expiré ou non conforme.
+          </span>
+        </p>
+        <p className="mt-3 p-3.5 bg-slate-50 rounded-xl text-sm text-slate-700">
           Vous choisirez Wave, Orange Money, MTN MoMo ou la carte bancaire sur la page sécurisée de Genius Pay.
         </p>
 
