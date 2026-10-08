@@ -23,14 +23,15 @@ class CompteSerializer(serializers.ModelSerializer):
             'is_verified',
             'identite_verifiee',
             'is_staff',
-            'is_staff',
             'date_joined',
         ]
+        # Statuts attribués par KLATA : jamais modifiables par la personne elle-même
         read_only_fields = [
             'id',
             'telephone',
             'is_verified',
             'identite_verifiee',
+            'is_staff',
             'date_joined',
         ]
 

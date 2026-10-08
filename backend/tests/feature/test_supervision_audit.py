@@ -117,3 +117,21 @@ class RisqueTestCase(DossierTestCase):
 
     def test_compte_ordinaire(self):
         self.assertEqual(evaluer(self.perdant), (0, []))
+
+
+class ProfilDroitsTestCase(DossierTestCase):
+    """Un citoyen ne peut pas se donner lui-même les droits de l'équipe ni valider son identité."""
+
+    def test_is_staff_et_identite_non_modifiables(self):
+        verifie_avant = self.perdant.is_verified
+        reponse = self.client_perdant.patch('/api/v1/compte/profil/', {
+            'is_staff': True, 'identite_verifiee': True, 'is_verified': not verifie_avant, 'first_name': 'Aya',
+        }, format='json')
+        self.assertEqual(reponse.status_code, 200, reponse.content)
+        self.perdant.refresh_from_db()
+        self.assertFalse(self.perdant.is_staff)
+        self.assertFalse(self.perdant.identite_verifiee)
+        self.assertEqual(self.perdant.is_verified, verifie_avant)
+        self.assertEqual(self.perdant.first_name, 'Aya')
+        self.assertEqual(self.client_perdant.get('/api/v1/supervision/').status_code, 403)
+

@@ -40,7 +40,7 @@ call_command('migrate', verbosity=0)
 from commissariat.models import Agent, Commissariat  # noqa: E402
 from compte.models import Compte  # noqa: E402
 
-compte = Compte.objects.create_user(telephone='+2250700000099', type_compte='INVENTEUR', is_verified=True)
+compte = Compte.objects.create_user(telephone='+2250700000099', is_verified=True)
 Agent.objects.create(
     compte=compte, matricule='E2E-001', nom='Agent de test',
     grade=Agent._meta.get_field('grade').choices[0][0],
@@ -48,7 +48,7 @@ Agent.objects.create(
 )
 
 # Membre de l'équipe KLATA (supervision)
-Compte.objects.create_user(telephone='+2250700000098', type_compte='PERDANT', is_verified=True, is_staff=True,
+Compte.objects.create_user(telephone='+2250700000098', is_verified=True, is_staff=True,
                            first_name='Équipe', last_name='KLATA')
 
 call_command('runserver', f"127.0.0.1:{os.environ.get('E2E_PORT', '8765')}", use_reloader=False)

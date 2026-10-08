@@ -17,7 +17,6 @@ export interface ApiTypeDocument {
 export interface ApiCompte {
   id: number;
   telephone: string;
-  type_compte: string;
   first_name: string;
   last_name: string;
   nom_complet: string;
