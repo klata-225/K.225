@@ -14,6 +14,7 @@ class TypeDocumentSerializer(serializers.ModelSerializer):
             'description',
             'montant_recompense',
             'commission_klata',
+            'part_police',
             'montant_inventeur',
             'active',
         ]

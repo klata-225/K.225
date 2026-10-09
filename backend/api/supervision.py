@@ -43,6 +43,8 @@ def indicateurs(maintenant):
         'delai_moyen_restitution_heures': round(delai.total_seconds() / 3600, 1) if delai else None,
         'commissions_encaissees': _entier(liberes.aggregate(total=Sum('commission_klata'))['total']),
         'recompenses_versees': _entier(liberes.aggregate(total=Sum('montant_inventeur'))['total']),
+        # Parts de la police des pièces rendues : à reverser aux commissariats
+        'parts_police_dues': _entier(liberes.aggregate(total=Sum('part_police'))['total']),
         'sommes_en_sequestre': _entier(payes.filter(statut='en_sequestre').aggregate(total=Sum('montant_recompense'))['total']),
         'restitutions_30_jours': liberes.filter(date_liberation__gte=maintenant - timedelta(days=30)).count(),
     }
@@ -89,9 +91,16 @@ def postes(maintenant):
     derniers_inventaires = dict(
         Inventaire.objects.values('commissariat').annotate(dernier=Max('created_at')).values_list('commissariat', 'dernier')
     )
+    # Part de la police des pièces rendues par chaque poste (requête à part : pas de doublons de jointure)
+    parts_police = dict(
+        Depot.objects.filter(dossier__statut='libere').values('commissariat').annotate(
+            total=Sum('dossier__part_police')
+        ).values_list('commissariat', 'total')
+    )
     return [
         {
             'id': poste.pk, 'code': poste.code, 'libelle': poste.libelle,
+            'part_police_due': _entier(parts_police.get(poste.pk)),
             'en_garde': poste.en_garde, 'en_garde_plus_7_jours': poste.en_garde_7j,
             'depots_30_jours': poste.depots_30j, 'restitutions_30_jours': poste.restitutions_30j,
             'agents_actifs': poste.agents_actifs, 'derniere_activite': poste.derniere_activite,

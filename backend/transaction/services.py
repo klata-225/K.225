@@ -141,6 +141,7 @@ def reclamer(demandeur, decouverte, perte=None, infos=None):
             declaration_decouverte=decouverte,
             montant_recompense=type_doc.montant_recompense,
             commission_klata=type_doc.commission_klata,
+            part_police=type_doc.part_police,
             montant_inventeur=type_doc.montant_inventeur,
             score_correspondance=calculer_score(
                 perte.numero_normalise, perte.nom_normalise,

@@ -31,6 +31,7 @@ class TransactionAdmin(admin.ModelAdmin):
         'inventeur',
         'montant_recompense',
         'commission_klata',
+        'part_police',
         'montant_inventeur',
         'statut_acces',
         'statut',
@@ -49,7 +50,7 @@ class TransactionAdmin(admin.ModelAdmin):
     ]
     readonly_fields = [
         'perdant', 'inventeur', 'declaration_perte', 'declaration_decouverte',
-        'montant_recompense', 'commission_klata', 'montant_inventeur', 'score_correspondance',
+        'montant_recompense', 'commission_klata', 'part_police', 'montant_inventeur', 'score_correspondance',
         'statut_acces', 'date_reponse_acces', 'statut', 'reference_genius', 'lien_paiement', 'date_paiement',
         'code_depot', 'code_retrait', 'date_limite_depot', 'rappel_depot_envoye', 'rdv_commissariat', 'rdv_date',
         'date_liberation', 'created_at', 'updated_at',

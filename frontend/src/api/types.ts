@@ -11,6 +11,8 @@ export interface ApiTypeDocument {
   description: string;
   montant_recompense: string;
   commission_klata: string;
+  /** Part du commissariat qui garde puis restitue la pièce */
+  part_police: string;
   montant_inventeur: string;
 }
 
@@ -124,6 +126,7 @@ export interface ApiDossier {
   } | null;
   montant_recompense: string;
   commission_klata: string;
+  part_police: string;
   montant_inventeur: string;
   pourboire: string;
   score_correspondance: number;

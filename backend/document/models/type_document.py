@@ -49,14 +49,23 @@ class TypeDocument(StandardModel):
         verbose_name="Commission KLATA"
     )
 
+    # Part du commissariat qui garde la pièce puis la restitue
+    part_police = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=0,
+        validators=[MinValueValidator(0)],
+        verbose_name="Part de la police"
+    )
+
     @property
     def montant_inventeur(self):
-        """Montant que l'inventeur recevra."""
-        return self.montant_recompense - self.commission_klata
+        """Montant que l'inventeur recevra : la récompense moins les parts de KLATA et de la police."""
+        return self.montant_recompense - self.commission_klata - self.part_police
 
     def clean(self):
-        if self.commission_klata > self.montant_recompense:
-            raise ValidationError("La commission ne peut pas dépasser le montant de la récompense.")
+        if self.commission_klata + self.part_police > self.montant_recompense:
+            raise ValidationError("La commission et la part de la police ne peuvent pas dépasser la récompense.")
 
     def __str__(self):
         return self.get_nom_display()

@@ -107,7 +107,7 @@ class PortefeuilleTestCase(DossierTestCase):
 
     def setUp(self):
         super().setUp()
-        Transaction.objects.update(statut='libere')  # récompense de 4 500 FCFA libérée
+        Transaction.objects.update(statut='libere')  # récompense de 4 000 FCFA libérée
         # Pièce d'identité fournie : exigée avant toute demande de retrait
         from compte.models import Compte
         Compte.objects.filter(pk=self.inventeur.pk).update(
@@ -116,12 +116,12 @@ class PortefeuilleTestCase(DossierTestCase):
 
     def test_solde_et_retrait(self):
         solde = self.client_inventeur.get('/api/v1/transaction/portefeuille/').json()
-        self.assertEqual(Decimal(solde['disponible']), 4500)
+        self.assertEqual(Decimal(solde['disponible']), 4000)
         reponse = self.client_inventeur.post('/api/v1/transaction/retraits/', {
             'montant': '3000', 'operateur': 'wave', 'telephone': '+225 07 11 22 33 44',
         }, format='json')
         self.assertEqual(reponse.status_code, 201, reponse.content)
-        self.assertEqual(Decimal(self.client_inventeur.get('/api/v1/transaction/portefeuille/').json()['disponible']), 1500)
+        self.assertEqual(Decimal(self.client_inventeur.get('/api/v1/transaction/portefeuille/').json()['disponible']), 1000)
 
     def test_solde_insuffisant_et_minimum(self):
         donnees = {'operateur': 'orange', 'telephone': '+2250711223344'}
@@ -132,9 +132,9 @@ class PortefeuilleTestCase(DossierTestCase):
 
     def test_rejet_rend_le_montant(self):
         from transaction import portefeuille
-        retrait = portefeuille.demander_retrait(self.inventeur, 4500, 'mtn', '+2250511223344')
+        retrait = portefeuille.demander_retrait(self.inventeur, 4000, 'mtn', '+2250511223344')
         portefeuille.rejeter(retrait, creer_compte(is_staff=True), "numéro incorrect")
-        self.assertEqual(portefeuille.solde(self.inventeur)['disponible'], 4500)
+        self.assertEqual(portefeuille.solde(self.inventeur)['disponible'], 4000)
         self.assertEqual(Retrait.objects.get().statut, 'rejete')
 
     def test_retraits_prives(self):

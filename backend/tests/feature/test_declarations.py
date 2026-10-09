@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from rest_framework.test import APIClient
 
 from document.models import DeclarationDecouverte, DeclarationPerte
@@ -17,7 +19,15 @@ class TypesDocumentTestCase(BaseTestCase):
         reponse = APIClient().get('/api/v1/document/types/')
         self.assertEqual(reponse.status_code, 200)
         cni = next(t for t in reponse.json() if t['slug'] == 'cni')
-        self.assertEqual(cni['montant_inventeur'], '4500.00')
+        # 5 000 = 4 000 à l'inventeur + 550 à la police + 450 à KLATA
+        self.assertEqual(cni['montant_inventeur'], '4000.00')
+        self.assertEqual(cni['part_police'], '550.00')
+        self.assertEqual(cni['commission_klata'], '450.00')
+
+    def test_recompense_entierement_repartie(self):
+        for type_doc in APIClient().get('/api/v1/document/types/').json():
+            total = sum(Decimal(type_doc[c]) for c in ('montant_inventeur', 'part_police', 'commission_klata'))
+            self.assertEqual(total, Decimal(type_doc['montant_recompense']), type_doc['slug'])
 
 
 class DeclarationPerteTestCase(BaseTestCase):

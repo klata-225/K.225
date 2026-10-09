@@ -41,6 +41,17 @@ class TransactionModelTestCase(BaseTestCase):
         with self.assertRaises(ValidationError):
             self.transaction.save()
 
+    def test_commission_et_part_police_superieures_refusees(self):
+        with self.assertRaises(ValidationError):
+            Transaction.objects.create(montant_recompense=100, commission_klata=60, part_police=60,
+                                       montant_inventeur=0)
+
+    def test_part_police_figee_apres_paiement(self):
+        self.changer('en_sequestre')
+        self.transaction.part_police = 1
+        with self.assertRaises(ValidationError):
+            self.transaction.save()
+
     def test_commission_superieure_refusee(self):
         with self.assertRaises(ValidationError):
             Transaction.objects.create(montant_recompense=100, commission_klata=200, montant_inventeur=0)

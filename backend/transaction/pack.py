@@ -65,7 +65,8 @@ def creer_lot(perdant, dossiers_ids):
             commission_klata=sum(c for _, c, _ in repartition),
             montant_inventeur=sum(p for _, _, p in repartition),
             montants_unitaires={
-                str(d.pk): [str(d.montant_recompense), str(d.commission_klata), str(d.montant_inventeur)]
+                str(d.pk): [str(d.montant_recompense), str(d.commission_klata), str(d.montant_inventeur),
+                            str(d.part_police)]
                 for d in dossiers
             },
         )
@@ -74,8 +75,10 @@ def creer_lot(perdant, dossiers_ids):
             dossier.montant_recompense = recompense
             dossier.commission_klata = commission
             dossier.montant_inventeur = part
+            # Part de la police du pack : pas encore fixée (PACK_PRIX se partage entre l'inventeur et KLATA)
+            dossier.part_police = 0
             dossier.save(update_fields=['lot', 'montant_recompense', 'commission_klata', 'montant_inventeur',
-                                        'updated_at'])
+                                        'part_police', 'updated_at'])
     return lot
 
 
@@ -86,14 +89,17 @@ def dissoudre_lot(lot):
         if lot.statut != 'en_attente':
             raise ErreurPack("Ce pack ne peut plus être défait.")
         for dossier in Transaction.objects.select_for_update().filter(lot=lot):
-            recompense, commission, part = lot.montants_unitaires.get(str(dossier.pk), [None] * 3)
+            # Les packs créés avant la part de la police n'ont que trois montants
+            montants = lot.montants_unitaires.get(str(dossier.pk)) or [None] * 3
+            recompense, commission, part, police = (list(montants) + ['0'])[:4]
             if recompense is not None and dossier.statut in ('en_attente', 'echoue'):
                 dossier.montant_recompense = Decimal(recompense)
                 dossier.commission_klata = Decimal(commission)
                 dossier.montant_inventeur = Decimal(part)
+                dossier.part_police = Decimal(police)
             dossier.lot = None
             dossier.save(update_fields=['lot', 'montant_recompense', 'commission_klata', 'montant_inventeur',
-                                        'updated_at'])
+                                        'part_police', 'updated_at'])
         lot.statut = 'dissous'
         lot.save(update_fields=['statut', 'updated_at'])
     return lot

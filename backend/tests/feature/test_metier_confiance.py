@@ -96,7 +96,7 @@ class PiecesOublieesTestCase(DossierTestCase):
         self.transaction.refresh_from_db()
         self.assertEqual(self.transaction.statut, 'libere')
         self.assertEqual(Depot.objects.get().statut, 'transferee')
-        self.assertEqual(portefeuille.solde(self.inventeur)['disponible'], Decimal('4500'))
+        self.assertEqual(portefeuille.solde(self.inventeur)['disponible'], Decimal('4000'))
 
 
 class PourboireTestCase(DossierTestCase):
@@ -108,8 +108,10 @@ class PourboireTestCase(DossierTestCase):
         self.assertEqual(self.webhook(montant='6000.00').status_code, 200)
         self.transaction.refresh_from_db()
         self.assertEqual(self.transaction.statut, 'en_sequestre')
-        self.assertEqual(self.transaction.montant_inventeur, 5500)
-        self.assertEqual(self.transaction.commission_klata, 500)
+        # Le pourboire ne change ni la commission ni la part de la police
+        self.assertEqual(self.transaction.montant_inventeur, 5000)
+        self.assertEqual(self.transaction.commission_klata, 450)
+        self.assertEqual(self.transaction.part_police, 550)
 
     def test_pourboire_modifiable_avant_paiement(self):
         services.appliquer_pourboire(self.transaction, 2000)

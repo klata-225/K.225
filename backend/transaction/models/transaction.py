@@ -90,6 +90,13 @@ class Transaction(StandardModel):
         decimal_places=2,
         verbose_name="Montant reçu par l'inventeur"
     )
+    # Récompense = part de l'inventeur + commission KLATA + part de la police
+    part_police = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=0,
+        verbose_name="Part de la police (commissariat de dépôt)"
+    )
     lot = models.ForeignKey(
         'transaction.Lot',
         on_delete=models.SET_NULL,
@@ -195,12 +202,12 @@ class Transaction(StandardModel):
 
     def clean(self):
         if self.commission_klata is not None and self.montant_recompense is not None:
-            if self.commission_klata > self.montant_recompense:
-                raise ValidationError("La commission ne peut pas dépasser la récompense.")
+            if self.commission_klata + (self.part_police or 0) > self.montant_recompense:
+                raise ValidationError("La commission et la part de la police ne peuvent pas dépasser la récompense.")
         if not self.pk:
             return
         old = Transaction.objects.filter(pk=self.pk).only(
-            'statut', 'montant_recompense', 'commission_klata', 'montant_inventeur'
+            'statut', 'montant_recompense', 'commission_klata', 'montant_inventeur', 'part_police'
         ).first()
         if old is None:
             return
@@ -213,6 +220,7 @@ class Transaction(StandardModel):
         if old.statut in self.STATUTS_PAIEMENT_ENGAGE:
             if (old.montant_recompense != self.montant_recompense or
                     old.commission_klata != self.commission_klata or
+                    old.part_police != self.part_police or
                     old.montant_inventeur != self.montant_inventeur):
                 raise ValidationError("Les montants ne peuvent plus être modifiés une fois le paiement initié.")
 

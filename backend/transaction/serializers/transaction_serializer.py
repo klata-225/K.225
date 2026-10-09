@@ -66,6 +66,7 @@ class TransactionSerializer(serializers.ModelSerializer):
             'declaration_decouverte_detail',
             'montant_recompense',
             'commission_klata',
+            'part_police',
             'montant_inventeur',
             'pourboire',
             'score_correspondance',

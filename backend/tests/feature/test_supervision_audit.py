@@ -13,6 +13,7 @@ from document.models import DeclarationPerte
 from tests.feature.test_correctifs_audit import BASE, deposer
 from tests.support.factories import creer_compte, creer_decouverte
 from tests.support.scenarios import DossierTestCase, creer_agent
+from transaction.models.transaction import Transaction
 from transaction.risque import evaluer
 
 
@@ -103,6 +104,19 @@ class SupervisionTestCase(DossierTestCase):
         poste = next(p for p in donnees['postes'] if p['en_garde'])
         self.assertEqual(poste['en_garde'], 1)
         self.assertEqual(donnees['a_traiter']['ecarts_paiement'], 0)
+        # Tant que la pièce n'est pas rendue, rien n'est dû au commissariat
+        self.assertEqual(donnees['indicateurs']['parts_police_dues'], 0)
+        self.assertEqual(poste['part_police_due'], 0)
+
+    def test_part_police_due_au_poste_qui_a_rendu_la_piece(self):
+        self.payer()
+        deposer(self.client_pour(creer_agent().compte), self.transaction.code_depot)
+        Transaction.objects.filter(pk=self.transaction.pk).update(statut='libere')
+        donnees = self.client_pour(creer_compte(is_staff=True)).get(self.URL).json()
+        self.assertEqual(donnees['indicateurs']['parts_police_dues'], 550)
+        self.assertEqual(donnees['indicateurs']['commissions_encaissees'], 450)
+        self.assertEqual(donnees['indicateurs']['recompenses_versees'], 4000)
+        self.assertEqual([p['part_police_due'] for p in donnees['postes']], [550])
 
 
 class RisqueTestCase(DossierTestCase):
