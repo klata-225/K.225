@@ -4,8 +4,8 @@ Pack multi-documents.
 Règle : au moins PACK_MIN_DOCUMENTS pièces d'un même propriétaire, trouvées par
 une même personne (cas du portefeuille ou du sac perdu), accès accordé et pas
 encore payées. Le propriétaire paie une seule fois PACK_PRIX, dont
-PACK_COMMISSION_TAUX pour KLATA. Des pièces trouvées par des personnes
-différentes restent au tarif unitaire.
+PACK_COMMISSION_TAUX pour KLATA et PACK_PART_POLICE_TAUX pour la police. Des
+pièces trouvées par des personnes différentes restent au tarif unitaire.
 """
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -19,19 +19,26 @@ class ErreurPack(Exception):
     pass
 
 
-def repartir(total, taux, nombre):
+def _parts(recompenses, total, taux):
+    """Part de chaque dossier à ce taux, la somme faisant exactement la part du total."""
+    arrondi = lambda montant: (montant * Decimal(taux)).quantize(Decimal('1'), rounding=ROUND_HALF_UP)  # noqa: E731
+    parts = [arrondi(r) for r in recompenses]
+    parts[-1] += arrondi(total) - sum(parts)
+    return parts
+
+
+def repartir(total, taux, nombre, taux_police='0'):
     """
     Répartit un prix entier (FCFA) entre `nombre` dossiers : renvoie une liste
-    de (récompense, commission, part de l'inventeur) dont les sommes font
-    exactement le total, la commission totale et la part totale.
+    de (récompense, commission, part de la police, part de l'inventeur) dont
+    les sommes font exactement le total et chacune des parts totales.
     """
     total = Decimal(total)
-    commission_totale = (total * Decimal(taux)).quantize(Decimal('1'), rounding=ROUND_HALF_UP)
     base, reste = divmod(int(total), nombre)
     recompenses = [Decimal(base + (1 if i < reste else 0)) for i in range(nombre)]
-    commissions = [(r * Decimal(taux)).quantize(Decimal('1'), rounding=ROUND_HALF_UP) for r in recompenses]
-    commissions[-1] += commission_totale - sum(commissions)
-    return [(r, c, r - c) for r, c in zip(recompenses, commissions)]
+    commissions = _parts(recompenses, total, taux)
+    polices = _parts(recompenses, total, taux_police)
+    return [(r, c, p, r - c - p) for r, c, p in zip(recompenses, commissions, polices)]
 
 
 def creer_lot(perdant, dossiers_ids):
@@ -57,26 +64,27 @@ def creer_lot(perdant, dossiers_ids):
         if len(inventeurs) != 1:
             raise ErreurPack("Le pack s'applique aux pièces trouvées par une même personne.")
 
-        repartition = repartir(settings.PACK_PRIX, settings.PACK_COMMISSION_TAUX, len(dossiers))
+        repartition = repartir(settings.PACK_PRIX, settings.PACK_COMMISSION_TAUX, len(dossiers),
+                               settings.PACK_PART_POLICE_TAUX)
         lot = Lot.objects.create(
             perdant=perdant,
             inventeur_id=inventeurs.pop(),
-            montant_recompense=sum(r for r, _, _ in repartition),
-            commission_klata=sum(c for _, c, _ in repartition),
-            montant_inventeur=sum(p for _, _, p in repartition),
+            montant_recompense=sum(r for r, _, _, _ in repartition),
+            commission_klata=sum(c for _, c, _, _ in repartition),
+            part_police=sum(p for _, _, p, _ in repartition),
+            montant_inventeur=sum(i for _, _, _, i in repartition),
             montants_unitaires={
                 str(d.pk): [str(d.montant_recompense), str(d.commission_klata), str(d.montant_inventeur),
                             str(d.part_police)]
                 for d in dossiers
             },
         )
-        for dossier, (recompense, commission, part) in zip(dossiers, repartition):
+        for dossier, (recompense, commission, police, part) in zip(dossiers, repartition):
             dossier.lot = lot
             dossier.montant_recompense = recompense
             dossier.commission_klata = commission
             dossier.montant_inventeur = part
-            # Part de la police du pack : pas encore fixée (PACK_PRIX se partage entre l'inventeur et KLATA)
-            dossier.part_police = 0
+            dossier.part_police = police
             dossier.save(update_fields=['lot', 'montant_recompense', 'commission_klata', 'montant_inventeur',
                                         'part_police', 'updated_at'])
     return lot

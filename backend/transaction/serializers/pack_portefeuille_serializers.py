@@ -10,7 +10,7 @@ class LotSerializer(serializers.ModelSerializer):
     class Meta:
         model = Lot
         fields = [
-            'id', 'dossiers', 'montant_recompense', 'commission_klata', 'montant_inventeur',
+            'id', 'dossiers', 'montant_recompense', 'commission_klata', 'part_police', 'montant_inventeur',
             'statut', 'lien_paiement', 'date_paiement', 'created_at',
         ]
         read_only_fields = fields

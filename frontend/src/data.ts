@@ -50,8 +50,8 @@ export const MULTI_DOC_PACK = {
   minDocs: 3,
   rewardAmount: 15000,
   inventorShare: 12000,
-  policeShare: 0, // part police du pack : pas encore fixée
-  klataCommission: 3000,
+  policeShare: 1500,
+  klataCommission: 1500,
 };
 
 export interface Pricing {

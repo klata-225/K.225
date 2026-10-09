@@ -14,7 +14,8 @@ from rest_framework.views import APIView
 from commissariat.models import Commissariat, Depot, Inventaire
 from document.models import DeclarationDecouverte, DeclarationPerte
 from notification.models import EnvoiSMS
-from transaction.models import Retrait
+from transaction import reversement
+from transaction.models import Retrait, ReversementPolice
 from transaction.models.transaction import Transaction
 from transaction.rapprochement import anomalies
 from transaction.risque import SEUIL_A_SURVEILLER, evaluer
@@ -43,8 +44,11 @@ def indicateurs(maintenant):
         'delai_moyen_restitution_heures': round(delai.total_seconds() / 3600, 1) if delai else None,
         'commissions_encaissees': _entier(liberes.aggregate(total=Sum('commission_klata'))['total']),
         'recompenses_versees': _entier(liberes.aggregate(total=Sum('montant_inventeur'))['total']),
-        # Parts de la police des pièces rendues : à reverser aux commissariats
-        'parts_police_dues': _entier(liberes.aggregate(total=Sum('part_police'))['total']),
+        # Parts de la police des pièces rendues : ce qui reste à reverser aux commissariats, et ce qui l'a été
+        'parts_police_dues': _entier(reversement.parts_dues().aggregate(total=Sum('part_police'))['total']),
+        'parts_police_versees': _entier(
+            ReversementPolice.objects.filter(statut='verse').aggregate(total=Sum('montant'))['total']
+        ),
         'sommes_en_sequestre': _entier(payes.filter(statut='en_sequestre').aggregate(total=Sum('montant_recompense'))['total']),
         'restitutions_30_jours': liberes.filter(date_liberation__gte=maintenant - timedelta(days=30)).count(),
     }
@@ -73,6 +77,8 @@ def a_traiter(maintenant):
         'sms_abandonnes': EnvoiSMS.objects.filter(statut='abandonne').count(),
         'ecarts_paiement': len(anomalies()),
         'depots_en_litige': Depot.objects.filter(statut='litige').count(),
+        # Reversements préparés dont le transfert reste à faire
+        'reversements_police_a_verser': ReversementPolice.objects.filter(statut='a_verser').count(),
         'comptes_a_risque': sorted(a_risque, key=lambda c: -c['score'])[:20],
     }
 
@@ -93,9 +99,9 @@ def postes(maintenant):
     )
     # Part de la police des pièces rendues par chaque poste (requête à part : pas de doublons de jointure)
     parts_police = dict(
-        Depot.objects.filter(dossier__statut='libere').values('commissariat').annotate(
-            total=Sum('dossier__part_police')
-        ).values_list('commissariat', 'total')
+        reversement.parts_dues().values('depot__commissariat').annotate(
+            total=Sum('part_police')
+        ).values_list('depot__commissariat', 'total')
     )
     return [
         {
@@ -107,7 +113,7 @@ def postes(maintenant):
             'dernier_inventaire': derniers_inventaires.get(poste.pk),
         }
         for poste in lignes
-        if poste.agents_actifs or poste.en_garde or poste.depots_30j
+        if poste.agents_actifs or poste.en_garde or poste.depots_30j or parts_police.get(poste.pk)
     ]
 
 

@@ -93,6 +93,8 @@ export default function SupervisionPage({ onBack }: SupervisionPageProps) {
               />
               <Stat label="En séquestre" value={fcfa(i.sommes_en_sequestre)} />
               <Stat label="Commissions encaissées" value={fcfa(i.commissions_encaissees)} />
+              <Stat label="Part police à reverser" value={fcfa(i.parts_police_dues)} />
+              <Stat label="Part police reversée" value={fcfa(i.parts_police_versees)} />
             </div>
           </section>
 
@@ -103,6 +105,7 @@ export default function SupervisionPage({ onBack }: SupervisionPageProps) {
               <Stat label="Identités à vérifier" value={t.identites_a_verifier} tone={t.identites_a_verifier ? 'alert' : 'default'} />
               <Stat label="Écarts de paiement" value={t.ecarts_paiement} tone={t.ecarts_paiement ? 'alert' : 'default'} />
               <Stat label="Dépôts en litige" value={t.depots_en_litige} tone={t.depots_en_litige ? 'alert' : 'default'} />
+              <Stat label="Reversements police à verser" value={t.reversements_police_a_verser} tone={t.reversements_police_a_verser ? 'alert' : 'default'} />
               <Stat label="SMS abandonnés" value={t.sms_abandonnes} tone={t.sms_abandonnes ? 'alert' : 'default'} />
               <Stat label="Dossiers à déposer sous 12 h" value={data!.dossiers_en_retard.length} tone={data!.dossiers_en_retard.some(d => d.depassee) ? 'alert' : 'default'} />
             </div>
@@ -138,6 +141,7 @@ export default function SupervisionPage({ onBack }: SupervisionPageProps) {
                     <th scope="col" className="p-3 font-medium">Dépôts 30 j</th>
                     <th scope="col" className="p-3 font-medium">Remises 30 j</th>
                     <th scope="col" className="p-3 font-medium">Agents</th>
+                    <th scope="col" className="p-3 font-medium">Part police due</th>
                     <th scope="col" className="p-3 font-medium">Dernier inventaire</th>
                   </tr>
                 </thead>
@@ -153,12 +157,13 @@ export default function SupervisionPage({ onBack }: SupervisionPageProps) {
                       <td className="p-3">{p.depots_30_jours}</td>
                       <td className="p-3">{p.restitutions_30_jours}</td>
                       <td className={`p-3 ${p.agents_actifs ? '' : 'text-rose-700 font-semibold'}`}>{p.agents_actifs}</td>
+                      <td className="p-3 font-mono">{fcfa(p.part_police_due)}</td>
                       <td className="p-3">{date(p.dernier_inventaire)}</td>
                     </tr>
                   ))}
                   {data!.postes.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="p-6 text-center text-slate-500">Aucun poste actif pour le moment.</td>
+                      <td colSpan={8} className="p-6 text-center text-slate-500">Aucun poste actif pour le moment.</td>
                     </tr>
                   )}
                 </tbody>

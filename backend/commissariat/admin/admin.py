@@ -1,4 +1,4 @@
-from django.contrib import admin
+from django.contrib import admin, messages
 
 from commissariat.models import Agent, Alerte, Commissariat, Depot, Inventaire, JournalGuichet
 
@@ -9,6 +9,17 @@ class CommissariatAdmin(admin.ModelAdmin):
                     'ouvert', 'ouvert_weekend', 'active']
     list_filter = ['ville', 'commune', 'ouvert', 'ouvert_weekend', 'active']
     search_fields = ['code', 'nom', 'quartier', 'adresse']
+    actions = ['preparer_reversement']
+
+    @admin.action(description="Préparer le reversement de la part de la police")
+    def preparer_reversement(self, request, queryset):
+        from transaction import reversement
+        for poste in queryset:
+            try:
+                ligne = reversement.preparer(poste, request.user)
+                self.message_user(request, f"{poste} : {ligne.montant} FCFA à verser ({ligne.nombre_dossiers} pièces).")
+            except reversement.ErreurReversement as exc:
+                self.message_user(request, f"{poste} : {exc}", messages.WARNING)
 
 
 @admin.register(Agent)

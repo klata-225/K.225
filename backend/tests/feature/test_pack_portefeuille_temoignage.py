@@ -17,10 +17,13 @@ class RepartitionTestCase(BaseTestCase):
 
     def test_repartition_exacte(self):
         for nombre in (3, 4, 7):
-            parts = pack.repartir(15000, '0.20', nombre)
-            self.assertEqual(sum(r for r, _, _ in parts), 15000)
-            self.assertEqual(sum(c for _, c, _ in parts), 3000)
-            self.assertEqual(sum(p for _, _, p in parts), 12000)
+            parts = pack.repartir(15000, '0.10', nombre, '0.10')
+            self.assertEqual(sum(r for r, _, _, _ in parts), 15000)
+            self.assertEqual(sum(c for _, c, _, _ in parts), 1500)
+            self.assertEqual(sum(p for _, _, p, _ in parts), 1500)
+            self.assertEqual(sum(i for _, _, _, i in parts), 12000)
+            for recompense, commission, police, inventeur in parts:
+                self.assertEqual(commission + police + inventeur, recompense)
 
 
 @override_settings(GENIUS_PAY_WEBHOOK_TOKEN=JETON_WEBHOOK)
@@ -53,6 +56,8 @@ class PackTestCase(BaseTestCase):
         lot = reponse.json()
         self.assertEqual(Decimal(lot['montant_recompense']), 15000)
         self.assertEqual(Decimal(lot['montant_inventeur']), 12000)
+        self.assertEqual(Decimal(lot['part_police']), 1500)
+        self.assertEqual(Decimal(lot['commission_klata']), 1500)
 
         # Une pièce du pack ne se paie pas seule
         self.assertEqual(self.client_proprietaire.post(f'{URL}{self.dossiers[0]}/initier_sequestre/').status_code, 400)
@@ -65,6 +70,8 @@ class PackTestCase(BaseTestCase):
         dossiers = Transaction.objects.filter(pk__in=self.dossiers)
         self.assertTrue(all(d.statut == 'en_sequestre' and d.code_depot for d in dossiers))
         self.assertEqual(sum(d.montant_inventeur for d in dossiers), 12000)
+        # Chaque pièce porte sa part de la police : elle ira au poste qui la rendra
+        self.assertEqual([d.part_police for d in dossiers], [500, 500, 500])
 
     def test_propositions(self):
         url = '/api/v1/transaction/packs/propositions/'

@@ -8,7 +8,8 @@ class Lot(StandardModel):
     """
     Pack multi-documents : au moins PACK_MIN_DOCUMENTS pièces d'un même
     propriétaire, trouvées par une même personne, payées en une fois au prix
-    du pack (PACK_PRIX, dont PACK_COMMISSION_TAUX pour KLATA). Le prix est
+    du pack (PACK_PRIX, dont PACK_COMMISSION_TAUX pour KLATA et
+    PACK_PART_POLICE_TAUX pour la police). Le prix est
     réparti entre les dossiers ; chaque pièce suit ensuite son propre circuit
     (dépôt, restitution, libération de sa part).
     """
@@ -32,8 +33,10 @@ class Lot(StandardModel):
     )
     montant_recompense = models.DecimalField(max_digits=10, decimal_places=2, verbose_name="Prix du pack")
     commission_klata = models.DecimalField(max_digits=10, decimal_places=2, verbose_name="Commission KLATA")
+    part_police = models.DecimalField(max_digits=10, decimal_places=2, default=0, verbose_name="Part de la police")
     montant_inventeur = models.DecimalField(max_digits=10, decimal_places=2, verbose_name="Part de l'inventeur")
-    # Tarifs unitaires d'origine, rétablis si le pack est dissous : {id_dossier: [récompense, commission, part]}
+    # Tarifs unitaires d'origine, rétablis si le pack est dissous :
+    # {id_dossier: [récompense, commission, part de l'inventeur, part de la police]}
     montants_unitaires = models.JSONField(default=dict, verbose_name="Tarifs unitaires d'origine")
     statut = models.CharField(max_length=12, choices=STATUT_CHOICES, default='en_attente', verbose_name="Statut")
     reference_genius = models.CharField(max_length=100, blank=True, null=True, verbose_name="Référence courante")

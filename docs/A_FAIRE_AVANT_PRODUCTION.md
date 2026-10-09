@@ -114,6 +114,6 @@ Ce que le code doit respecter. Ces décisions sont prises ; elles ne se rediscut
 8. **Notifications par SMS et dans l'application.**
 9. **Tarifs** : perte gratuite ; trouvaille 100 FCFA ; récompense 5 000 (CNI) / 7 000 (permis) /
    10 000 (passeport, carte bancaire), 90 % à celui qui a rendu la pièce, 10 % KLATA ; pack
-   multi-documents 15 000 dès 3 pièces, 12 000 à celui qui les a rendues (80 %).
+   multi-documents 15 000 dès 3 pièces, 12 000 à celui qui les a rendues, 1 500 à la police, 1 500 à KLATA.
 
 > Ce document remplace l'ancienne `FEUILLE_DE_ROUTE.md`, supprimée pour éviter deux listes qui divergent.

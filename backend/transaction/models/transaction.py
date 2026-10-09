@@ -97,6 +97,15 @@ class Transaction(StandardModel):
         default=0,
         verbose_name="Part de la police (commissariat de dépôt)"
     )
+    # Renseigné quand la part de la police est prise dans un reversement au commissariat
+    reversement_police = models.ForeignKey(
+        'transaction.ReversementPolice',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='dossiers',
+        verbose_name="Reversement à la police"
+    )
     lot = models.ForeignKey(
         'transaction.Lot',
         on_delete=models.SET_NULL,

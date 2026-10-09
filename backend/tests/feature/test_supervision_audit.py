@@ -13,6 +13,8 @@ from document.models import DeclarationPerte
 from tests.feature.test_correctifs_audit import BASE, deposer
 from tests.support.factories import creer_compte, creer_decouverte
 from tests.support.scenarios import DossierTestCase, creer_agent
+from transaction import reversement
+from transaction.models import ReversementPolice
 from transaction.models.transaction import Transaction
 from transaction.risque import evaluer
 
@@ -117,6 +119,100 @@ class SupervisionTestCase(DossierTestCase):
         self.assertEqual(donnees['indicateurs']['commissions_encaissees'], 450)
         self.assertEqual(donnees['indicateurs']['recompenses_versees'], 4000)
         self.assertEqual([p['part_police_due'] for p in donnees['postes']], [550])
+
+
+class ReversementPoliceTestCase(DossierTestCase):
+    """La part de la police d'une pièce rendue est reversée au poste, à la main, une seule fois."""
+    URL = '/api/v1/supervision/'
+
+    def setUp(self):
+        super().setUp()
+        self.payer()
+        self.agent = creer_agent()
+        deposer(self.client_pour(self.agent.compte), self.transaction.code_depot)
+        self.equipe = creer_compte(is_staff=True)
+        self.poste = self.agent.commissariat
+
+    def rendre(self):
+        Transaction.objects.filter(pk=self.transaction.pk).update(statut='libere')
+
+    def supervision(self):
+        return self.client_pour(self.equipe).get(self.URL).json()
+
+    def test_rien_a_reverser_avant_la_remise(self):
+        with self.assertRaises(reversement.ErreurReversement):
+            reversement.preparer(self.poste, self.equipe)
+
+    def test_preparation_puis_versement(self):
+        self.rendre()
+        ligne = reversement.preparer(self.poste, self.equipe)
+        self.assertEqual((ligne.montant, ligne.nombre_dossiers, ligne.statut), (550, 1, 'a_verser'))
+        # Préparé mais pas encore viré : la part reste due
+        donnees = self.supervision()
+        self.assertEqual(donnees['indicateurs']['parts_police_dues'], 550)
+        self.assertEqual(donnees['a_traiter']['reversements_police_a_verser'], 1)
+
+        reversement.marquer_verse(ligne, self.equipe, 'WAVE-123')
+        donnees = self.supervision()
+        self.assertEqual(donnees['indicateurs']['parts_police_dues'], 0)
+        self.assertEqual(donnees['indicateurs']['parts_police_versees'], 550)
+        self.assertEqual(donnees['a_traiter']['reversements_police_a_verser'], 0)
+        self.assertEqual([p['part_police_due'] for p in donnees['postes']], [0])
+
+    def test_une_part_n_est_reversee_qu_une_fois(self):
+        self.rendre()
+        ligne = reversement.preparer(self.poste, self.equipe)
+        with self.assertRaises(reversement.ErreurReversement):
+            reversement.preparer(self.poste, self.equipe)
+        reversement.marquer_verse(ligne, self.equipe, 'WAVE-123')
+        with self.assertRaises(reversement.ErreurReversement):
+            reversement.preparer(self.poste, self.equipe)
+        with self.assertRaises(reversement.ErreurReversement):
+            reversement.marquer_verse(ligne, self.equipe, 'WAVE-456')
+        self.assertEqual(ReversementPolice.objects.get().reference, 'WAVE-123')
+
+    def test_reference_du_transfert_obligatoire(self):
+        self.rendre()
+        ligne = reversement.preparer(self.poste, self.equipe)
+        with self.assertRaises(reversement.ErreurReversement):
+            reversement.marquer_verse(ligne, self.equipe, '  ')
+        ligne.refresh_from_db()
+        self.assertEqual(ligne.statut, 'a_verser')
+
+    def test_annulation_remet_la_part_en_attente(self):
+        self.rendre()
+        ligne = reversement.preparer(self.poste, self.equipe)
+        reversement.annuler(ligne, self.equipe)
+        self.assertEqual(self.supervision()['indicateurs']['parts_police_dues'], 550)
+        nouvelle = reversement.preparer(self.poste, self.equipe)
+        self.assertEqual(nouvelle.montant, 550)
+        reversement.marquer_verse(nouvelle, self.equipe, 'WAVE-123')
+        with self.assertRaises(reversement.ErreurReversement):
+            reversement.annuler(nouvelle, self.equipe)
+
+    def test_dossier_rembourse_sans_part_pour_la_police(self):
+        Transaction.objects.filter(pk=self.transaction.pk).update(statut='rembourse')
+        with self.assertRaises(reversement.ErreurReversement):
+            reversement.preparer(self.poste, self.equipe)
+
+    def test_actions_de_l_administration(self):
+        self.rendre()
+        self.equipe.is_superuser = True
+        self.equipe.save()
+        self.client.force_login(self.equipe)
+        reponse = self.client.post('/admin/commissariat/commissariat/', {
+            'action': 'preparer_reversement', '_selected_action': [self.poste.pk],
+        }, follow=True)
+        self.assertEqual(reponse.status_code, 200)
+        ligne = ReversementPolice.objects.get()
+        self.assertEqual(ligne.prepare_par, self.equipe)
+        url = f'/admin/transaction/reversementpolice/{ligne.pk}/change/'
+        self.assertEqual(self.client.post(url, {'reference': 'OM-789'}, follow=True).status_code, 200)
+        self.client.post('/admin/transaction/reversementpolice/', {
+            'action': 'marquer_verse', '_selected_action': [ligne.pk],
+        }, follow=True)
+        ligne.refresh_from_db()
+        self.assertEqual((ligne.statut, ligne.reference, ligne.traite_par), ('verse', 'OM-789', self.equipe))
 
 
 class RisqueTestCase(DossierTestCase):

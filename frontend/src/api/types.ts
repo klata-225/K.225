@@ -367,6 +367,9 @@ export interface ApiSupervision {
     delai_moyen_restitution_heures: number | null;
     commissions_encaissees: number;
     recompenses_versees: number;
+    /** Parts de la police des pièces rendues, pas encore reversées aux commissariats */
+    parts_police_dues: number;
+    parts_police_versees: number;
     sommes_en_sequestre: number;
     restitutions_30_jours: number;
   };
@@ -377,12 +380,14 @@ export interface ApiSupervision {
     sms_abandonnes: number;
     ecarts_paiement: number;
     depots_en_litige: number;
+    reversements_police_a_verser: number;
     comptes_a_risque: { compte: number; telephone: string; score: number; raisons: string[] }[];
   };
   postes: {
     id: number;
     code: string;
     libelle: string;
+    part_police_due: number;
     en_garde: number;
     en_garde_plus_7_jours: number;
     depots_30_jours: number;

@@ -83,6 +83,8 @@ export default function PricingGrid() {
               <p className="mt-2 text-sm text-indigo-100/85">
                 Inventeur <strong className="font-mono font-semibold text-white">{fcfa(MULTI_DOC_PACK.inventorShare)} F</strong>
                 <span className="mx-2 text-indigo-100/40" aria-hidden="true">·</span>
+                Police <strong className="font-mono font-semibold text-white">{fcfa(MULTI_DOC_PACK.policeShare)} F</strong>
+                <span className="mx-2 text-indigo-100/40" aria-hidden="true">·</span>
                 KLATA <strong className="font-mono font-semibold text-white">{fcfa(MULTI_DOC_PACK.klataCommission)} F</strong>
               </p>
             </div>

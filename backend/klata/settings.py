@@ -323,7 +323,9 @@ RECHERCHE_SEUIL_APPROCHANT = float(os.environ.get('RECHERCHE_SEUIL_APPROCHANT', 
 
 PACK_MIN_DOCUMENTS = int(os.environ.get('PACK_MIN_DOCUMENTS', '3'))
 PACK_PRIX = int(os.environ.get('PACK_PRIX', '15000'))
-PACK_COMMISSION_TAUX = os.environ.get('PACK_COMMISSION_TAUX', '0.20')
+# Pack de 15 000 : 12 000 à l'inventeur, 1 500 à la police, 1 500 à KLATA
+PACK_COMMISSION_TAUX = os.environ.get('PACK_COMMISSION_TAUX', '0.10')
+PACK_PART_POLICE_TAUX = os.environ.get('PACK_PART_POLICE_TAUX', '0.10')
 # Retraits Mobile Money : montant minimum
 RETRAIT_MINIMUM = int(os.environ.get('RETRAIT_MINIMUM', '500'))
 # Durée de validité du QR code de décharge présenté au guichet
