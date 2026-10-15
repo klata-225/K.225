@@ -30,6 +30,12 @@ import {
   ApiTemoignage,
   ApiTypeDocument,
   ApiValidationRestitution,
+  ApiPays,
+  ApiLieu,
+  ApiDistrict,
+  ApiRegion,
+  ApiDepartement,
+  ApiSousPrefecture,
 } from './types';
 
 /** Routes du guichet : session de l'agent */
@@ -59,7 +65,14 @@ export const compte = {
   profil: () => api.get<ApiCompte>('/compte/profil/'),
 
   /** Complète le profil après l'inscription (nom, ville, adresse, pièce d'identité). */
-  completerProfil(donnees: { prenom?: string; nom?: string; ville?: string; adresse?: string; recto?: string; verso?: string }) {
+  completerProfil(donnees: {
+    prenom?: string;
+    nom?: string;
+    ville?: string;
+    adresse?: string;
+    recto?: string;
+    verso?: string;
+  }) {
     const formulaire = new FormData();
     if (donnees.prenom) formulaire.append('first_name', donnees.prenom);
     if (donnees.nom) formulaire.append('last_name', donnees.nom);
@@ -90,6 +103,10 @@ export interface NouvellePerte {
   numeroDocument?: string;
   dateNaissance?: string;
   lieuNaissance?: string;
+  /** Passeport : code ISO alpha-2 du pays de délivrance */
+  paysDelivrance?: string;
+  /** Né(e) à l'étranger : code ISO alpha-2 du pays de naissance */
+  paysNaissance?: string;
   infoComplementaire?: string;
   datePerte: string;
   lieuPerte: string;
@@ -102,6 +119,8 @@ export interface NouvelleDecouverte {
   typeDocument: string;
   nomSurDocument: string;
   numeroDocument?: string;
+  /** Passeport : code ISO alpha-2 du pays de délivrance */
+  paysDelivrance?: string;
   infoComplementaire?: string;
   dateDecouverte: string;
   lieuDecouverte: string;
@@ -137,6 +156,8 @@ export const documents = {
       numero_document: perte.numeroDocument ?? '',
       date_naissance: perte.dateNaissance || null,
       lieu_naissance: perte.lieuNaissance ?? '',
+      ...(perte.paysDelivrance ? { pays_delivrance: perte.paysDelivrance } : {}),
+      ...(perte.paysNaissance ? { pays_naissance: perte.paysNaissance } : {}),
       info_complementaire: perte.infoComplementaire ?? '',
       date_perte: perte.datePerte,
       lieu_perte: perte.lieuPerte,
@@ -149,6 +170,7 @@ export const documents = {
     formulaire.append('type_document', decouverte.typeDocument);
     formulaire.append('nom_sur_document', decouverte.nomSurDocument);
     formulaire.append('numero_document', decouverte.numeroDocument ?? '');
+    if (decouverte.paysDelivrance) formulaire.append('pays_delivrance', decouverte.paysDelivrance);
     formulaire.append('info_complementaire', decouverte.infoComplementaire ?? '');
     formulaire.append('date_decouverte', decouverte.dateDecouverte);
     formulaire.append('lieu_decouverte', decouverte.lieuDecouverte);
@@ -313,6 +335,91 @@ export const commissariat = {
   inventaires: () => api.get<ApiInventaire[]>('/commissariat/inventaires/', AGENT),
   faireInventaire: (presents: number[], commentaire = '') =>
     api.post<ApiInventaire>('/commissariat/inventaires/', { presents, commentaire }, AGENT),
+};
+
+// ---------------------------------------------------------------- localisation
+
+const PUBLIC: Options = { auth: false };
+
+type Liste<T> = T[] | { results?: T[] };
+
+/** Le contrat annonce des listes non paginées ; une page DRF est acceptée par prudence. */
+const enListe = <T,>(reponse: Liste<T>): T[] => (Array.isArray(reponse) ? reponse : reponse.results ?? []);
+
+const parent = (cle: string, valeur?: number) => (valeur !== undefined ? `?${cle}=${valeur}` : '');
+
+const CLE_PAYS = 'klata.pays.v1';
+let paysEnCours: Promise<ApiPays[]> | null = null;
+const lieuxEnCache = new Map<string, ApiLieu[]>();
+
+const paysMemorises = (): ApiPays[] | null => {
+  try {
+    const brut = localStorage.getItem(CLE_PAYS);
+    const liste: unknown = brut ? JSON.parse(brut) : null;
+    if (
+      Array.isArray(liste) &&
+      liste.length > 0 &&
+      liste.every(p => typeof p?.code === 'string' && typeof p?.nom === 'string')
+    ) {
+      return liste as ApiPays[];
+    }
+  } catch {
+    // Stockage indisponible ou illisible : on recharge depuis l'API
+  }
+  return null;
+};
+
+export const localisation = {
+  /**
+   * Pays ISO 3166-1 (liste fixe) : chargée une seule fois, gardée en mémoire et
+   * dans le navigateur. Un échec n'est pas mémorisé : l'appel suivant réessaie.
+   */
+  pays(): Promise<ApiPays[]> {
+    if (!paysEnCours) {
+      const memorises = paysMemorises();
+      paysEnCours = memorises
+        ? Promise.resolve(memorises)
+        : api
+            .get<Liste<ApiPays>>('/localisation/pays/', PUBLIC)
+            .then(reponse => {
+              const liste = enListe(reponse);
+              if (liste.length === 0) throw new Error('Liste des pays vide.');
+              try {
+                localStorage.setItem(CLE_PAYS, JSON.stringify(liste));
+              } catch {
+                // Stockage plein ou indisponible : le cache en mémoire suffit
+              }
+              return liste;
+            })
+            .catch(erreur => {
+              paysEnCours = null;
+              throw erreur;
+            });
+    }
+    return paysEnCours;
+  },
+
+  /** Villes, communes et sous-préfectures dont le nom correspond à `q` (2 caractères au moins, 20 résultats au plus). */
+  async lieux(q: string): Promise<ApiLieu[]> {
+    const texte = q.trim();
+    if (texte.length < 2) return [];
+    const cle = texte.toLocaleLowerCase('fr');
+    const connu = lieuxEnCache.get(cle);
+    if (connu) return connu;
+    const liste = enListe(await api.get<Liste<ApiLieu>>(`/localisation/lieux/?q=${encodeURIComponent(texte)}`, PUBLIC));
+    lieuxEnCache.set(cle, liste);
+    return liste;
+  },
+
+  districts: () => api.get<Liste<ApiDistrict>>('/localisation/districts/', PUBLIC).then(enListe),
+  regions: (district?: number) =>
+    api.get<Liste<ApiRegion>>(`/localisation/regions/${parent('district', district)}`, PUBLIC).then(enListe),
+  departements: (region?: number) =>
+    api.get<Liste<ApiDepartement>>(`/localisation/departements/${parent('region', region)}`, PUBLIC).then(enListe),
+  sousPrefectures: (departement?: number) =>
+    api
+      .get<Liste<ApiSousPrefecture>>(`/localisation/sous-prefectures/${parent('departement', departement)}`, PUBLIC)
+      .then(enListe),
 };
 
 // ---------------------------------------------------------------- équipe KLATA

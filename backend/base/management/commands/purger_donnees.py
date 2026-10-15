@@ -1,8 +1,8 @@
 """
 Durée de conservation limitée des données personnelles (loi n° 2013-450) :
 passé DUREE_CONSERVATION_JOURS après la fin d'un dossier ou d'une déclaration
-close, on efface ce qui n'est plus utile (numéros de pièce, date et lieu de
-naissance, photos). On garde ce qui sert aux comptes et aux statistiques :
+close, on efface ce qui n'est plus utile (numéros de pièce, date, lieu et
+pays de naissance, photos). On garde ce qui sert aux comptes et aux statistiques :
 montants, dates, statuts, type de document.
 
     python manage.py purger_donnees            # efface
@@ -38,7 +38,7 @@ def purger(avant):
     pertes = DeclarationPerte.objects.filter(
         Q(pk__in=termines.values('declaration_perte')) | Q(statut='cloture', updated_at__lt=avant)
         | Q(active=False, updated_at__lt=avant)
-    ).exclude(numero_normalise='', date_naissance__isnull=True, lieu_naissance='')
+    ).exclude(numero_normalise='', date_naissance__isnull=True, lieu_naissance='', pays_naissance__isnull=True)
     decouvertes = DeclarationDecouverte.objects.filter(
         Q(pk__in=termines.values('declaration_decouverte')) | Q(statut='cloture', updated_at__lt=avant)
         | Q(active=False, updated_at__lt=avant)
@@ -50,7 +50,8 @@ def purger(avant):
         perte.numero_document = ''
         perte.date_naissance = None
         perte.lieu_naissance = ''
-        perte.save(update_fields=['numero_document', 'date_naissance', 'lieu_naissance'])
+        perte.pays_naissance = None
+        perte.save(update_fields=['numero_document', 'date_naissance', 'lieu_naissance', 'pays_naissance'])
         compteur['pertes'] += 1
     for decouverte in decouvertes:
         if not (decouverte.numero_document or decouverte.photo_document or decouverte.photo_document_verso):

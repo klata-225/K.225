@@ -11,6 +11,8 @@ Règles (même type de document, déclarants différents) :
 - un numéro manque : le nom complet doit être identique, quel que soit
   l'ordre des mots, et comporter au moins deux mots (score 70).
 Un nom partiel ('KONE' contre 'KONE AMADOU') ne suffit jamais.
+Pays de délivrance (passeports surtout) : renseigné des deux côtés et
+différent, ce n'est pas la même pièce, quel que soit le score.
 """
 import logging
 
@@ -35,6 +37,18 @@ def calculer_score(numero_a, nom_a, numero_b, nom_b):
     if nom_a and nom_a == nom_b and len(nom_a.split()) >= 2:
         return SCORE_NOM
     return 0
+
+
+def pays_compatibles(pays_a, pays_b):
+    """Codes ISO des pays de délivrance : seuls deux pays renseignés et différents s'excluent."""
+    return not (pays_a and pays_b and pays_a != pays_b)
+
+
+def filtre_pays(pays):
+    """Filtre des candidats compatibles avec ce pays de délivrance (aucun filtre s'il est vide)."""
+    if not pays:
+        return Q()
+    return Q(pays_delivrance__isnull=True) | Q(pays_delivrance=pays)
 
 
 def _filtre_candidats(numero, nom):
@@ -66,6 +80,7 @@ def decouvertes_correspondantes(perte):
         decouvertes_publiees()
         .filter(type_document=perte.type_document)
         .filter(_filtre_candidats(perte.numero_normalise, perte.nom_normalise))
+        .filter(filtre_pays(perte.pays_delivrance_id))
         .order_by('created_at')
     )
     if perte.perdant_id:
@@ -81,6 +96,7 @@ def pertes_correspondantes(decouverte):
         DeclarationPerte.objects
         .filter(type_document=decouverte.type_document, statut='en_recherche', active=True, numero_verifie=True)
         .filter(_filtre_candidats(decouverte.numero_normalise, decouverte.nom_normalise))
+        .filter(filtre_pays(decouverte.pays_delivrance_id))
         .exclude(perdant_id=decouverte.inventeur_id)
         .order_by('created_at')
     )

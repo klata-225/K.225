@@ -27,6 +27,7 @@ os.environ.update({
     # Plusieurs personnes se connectent depuis la même adresse pendant le test
     'THROTTLE_OTP': '1000/minute',
     'THROTTLE_RECHERCHE': '1000/minute',
+    'THROTTLE_DECLARATION_ANONYME': '1000/hour',
 })
 
 import django  # noqa: E402

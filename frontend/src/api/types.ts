@@ -67,6 +67,9 @@ export interface ApiPerte {
   nom_proprietaire: string;
   date_naissance: string | null;
   lieu_naissance: string;
+  /** Codes ISO 3166-1 alpha-2, facultatifs */
+  pays_delivrance?: string | null;
+  pays_naissance?: string | null;
   info_complementaire: string;
   date_perte: string;
   lieu_perte: string;
@@ -83,6 +86,8 @@ export interface ApiDecouverte {
   type_document_detail: ApiTypeDocument;
   numero_document: string;
   nom_sur_document: string;
+  /** Code ISO 3166-1 alpha-2, facultatif (passeport) */
+  pays_delivrance?: string | null;
   info_complementaire: string;
   date_decouverte: string;
   lieu_decouverte: string;
@@ -369,6 +374,54 @@ export interface ApiInventaire {
   pieces_attendues: number;
   manquants: number[];
   conforme: boolean;
+}
+
+// ---------------------------------------------------------------- localisation (/localisation/, public)
+
+/** Pays ISO 3166-1, liste fixe triée par nom */
+export interface ApiPays {
+  /** Alpha-2 : « CI » */
+  code: string;
+  /** Alpha-3 : « CIV » */
+  code_alpha3: string;
+  nom: string;
+}
+
+/** Suggestion de lieu en Côte d'Ivoire (recherche ?q=, 20 au plus) */
+export interface ApiLieu {
+  type: 'ville' | 'commune' | 'sous_prefecture';
+  id: number;
+  nom: string;
+  /** Nom désambiguïsé : « Bouaké (Gbêkê) » */
+  libelle: string;
+  region: string | null;
+}
+
+// Découpage administratif : district → région → département → sous-préfecture.
+// Forme supposée (le contrat ne la précise pas) : identifiant, nom, parent.
+export interface ApiDistrict {
+  id: number;
+  nom: string;
+}
+
+export interface ApiRegion {
+  id: number;
+  nom: string;
+  district?: number | null;
+}
+
+export interface ApiDepartement {
+  id: number;
+  nom: string;
+  district?: number | null;
+  /** Peut manquer (départements rattachés directement à un district autonome) */
+  region?: number | null;
+}
+
+export interface ApiSousPrefecture {
+  id: number;
+  nom: string;
+  departement?: number | null;
 }
 
 export interface ApiSupervision {

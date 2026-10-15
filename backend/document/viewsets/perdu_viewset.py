@@ -4,7 +4,13 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from base.utils import empreinte_numero, normaliser_nom
-from document.matching import calculer_score, decouvertes_correspondantes, decouvertes_publiees, nom_approchant
+from document.matching import (
+    calculer_score,
+    decouvertes_correspondantes,
+    decouvertes_publiees,
+    filtre_pays,
+    nom_approchant,
+)
 from document.models.perdu import DeclarationPerte
 from document.serializers.perdu_serializer import DeclarationPerteSerializer
 from document.serializers.trouver_serializer import RechercheSerializer
@@ -75,10 +81,13 @@ class DeclarationPerteViewSet(DeclarationMixin, viewsets.ModelViewSet):
         type_document = serializer.validated_data.get('type_document')
         numero = empreinte_numero(serializer.validated_data.get('numero_document'))
         nom = normaliser_nom(serializer.validated_data.get('nom_proprietaire'))
+        pays = getattr(serializer.validated_data.get('pays_delivrance'), 'pk', None)
 
         # Le nom complet est toujours exigé : le numéro seul ne suffit pas à
         # savoir que la pièce de quelqu'un a été trouvée.
-        candidats = decouvertes_publiees().filter(nom_normalise=nom).select_related('type_document')
+        candidats = (
+            decouvertes_publiees().filter(nom_normalise=nom).filter(filtre_pays(pays)).select_related('type_document')
+        )
         if type_document is not None:
             candidats = candidats.filter(type_document=type_document)
         if numero:
@@ -100,7 +109,7 @@ class DeclarationPerteViewSet(DeclarationMixin, viewsets.ModelViewSet):
         # Rien d'exact : avec le type précisé, on accepte une petite faute ou un autre ordre des mots
         if not resultats and type_document is not None and nom:
             proches = (
-                decouvertes_publiees().filter(type_document=type_document)
+                decouvertes_publiees().filter(type_document=type_document).filter(filtre_pays(pays))
                 .select_related('type_document').order_by('-created_at')[:500]
             )
             resultats = [

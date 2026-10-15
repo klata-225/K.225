@@ -30,6 +30,7 @@ class ResumePerteSerializer(serializers.ModelSerializer):
         model = DeclarationPerte
         fields = [
             'id', 'type_document', 'nom_proprietaire', 'date_naissance', 'lieu_naissance',
+            'pays_naissance', 'pays_delivrance',
             'date_perte', 'lieu_perte', 'description_perte', 'statut',
         ]
         read_only_fields = fields

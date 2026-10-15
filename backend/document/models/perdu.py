@@ -104,6 +104,16 @@ class DeclarationPerte(StandardModel):
     lieu_naissance = models.CharField(
         max_length=250, blank=True, verbose_name='Lieu de naissance'
     )
+    # Vide : Côte d'Ivoire ou non précisé ; `lieu_naissance` reste un texte libre
+    pays_naissance = models.ForeignKey(
+        'localisation.Pays', on_delete=models.PROTECT, null=True, blank=True,
+        related_name='+', verbose_name='Pays de naissance',
+    )
+    # Utile pour les passeports ; CNI et permis sont ivoiriens
+    pays_delivrance = models.ForeignKey(
+        'localisation.Pays', on_delete=models.PROTECT, null=True, blank=True,
+        related_name='+', verbose_name='Pays de délivrance',
+    )
     # Champ propre au type : nationalité (passeport), catégorie (permis), banque (carte)
     info_complementaire = models.CharField(
         max_length=100, blank=True, verbose_name='Information complémentaire'
