@@ -31,7 +31,7 @@ python -m venv .venv
 .venv\Scripts\activate            # Windows (Linux/macOS : source .venv/bin/activate)
 pip install -r requirements.txt
 copy .env.example .env            # puis adapter les valeurs
-python manage.py migrate          # crée aussi les 4 types de documents et leurs tarifs
+python manage.py migrate          # crée aussi les 6 types de documents et leurs tarifs
 python manage.py createsuperuser  # identifiant = téléphone au format +225XXXXXXXXXX
 python manage.py runserver
 python manage.py test             # 247 tests
@@ -78,7 +78,7 @@ Le frontend affiche `erreur`, et place `champs` sous les champs du formulaire.
 | POST | `compte/token/refresh/` | public | Nouveau jeton d'accès |
 | POST | `compte/deconnexion/` | connecté | Révoque le jeton `refresh` |
 | GET, PATCH | `compte/profil/` | connecté | Profil de l'utilisateur connecté |
-| GET | `document/types/` | public | Types de documents et grille tarifaire |
+| GET | `document/types/` | public | Types de documents et grille tarifaire (`libelle`, `montant_recompense`, `montant_inventeur`, `part_police`, `commission_klata`, `part_klata_brute`) |
 | POST | `document/pertes/` | public | Déclare une perte ; sans compte, `telephone_contact` est obligatoire, sans pièce d'identité, et la déclaration n'est active qu'après vérification du numéro par OTP |
 | GET, PATCH, DELETE | `document/pertes/` | connecté | Déclarations de perte de l'utilisateur |
 | POST | `document/pertes/rechercher/` | public | Pièces trouvées correspondantes (nom complet obligatoire, numéro facultatif) : `id`, type, date et lieu |
@@ -99,6 +99,7 @@ Le frontend affiche `erreur`, et place `champs` sous les champs du formulaire.
 | POST | `document/pertes/suivi/` | public | Suivi sans compte : `reference` (PER-XXXXXX) et `telephone` ; renvoie le statut et le nombre de pièces correspondantes |
 | GET | `supervision/` | équipe KLATA | Indicateurs, postes, dossiers en retard, points à traiter |
 | GET, POST | `commissariat/inventaires/` | agent | Inventaire du coffre : `presents` (dépôts présents), pièces manquantes signalées |
+| GET | `transaction/packs/tarif/` | public | Grille du pack : prix, parts de l'inventeur, de la police et de KLATA (net et brute) |
 | GET | `transaction/packs/propositions/` | perdant | Packs possibles calculés par le serveur (dossiers à regrouper, prix du pack, total au tarif unitaire), sans révéler qui a trouvé les pièces |
 | POST | `transaction/packs/{id}/payer/`, `dissoudre/` | perdant | Paiement unique du pack (15 000 FCFA) ; retour au tarif unitaire |
 | GET | `transaction/portefeuille/` | connecté | Solde : `disponible`, `a_venir`, `total_gagne`, `total_retire`, `retrait_minimum` |
@@ -120,7 +121,7 @@ Le frontend affiche `erreur`, et place `champs` sous les champs du formulaire.
 | POST | `commissariat/decharges/signer/` | propriétaire | Signe la décharge en scannant le QR (`jeton`) |
 | GET, POST, PATCH | `commissariat/alertes/`, `alertes/{id}/localiser/` | agent | Alertes urgentes |
 
-`type_document` accepte l'id, l'identifiant frontend (`cni`, `passport`, `license`, `bank-card`) ou le code (`CNI`).
+`type_document` accepte l'id, l'identifiant frontend (`cni`, `passport`, `license`, `bank-card`, `attestation`, `carte-grise`) ou le code (`CNI`, `CARTE_GRISE`).
 Les listes sont paginées (`count`, `next`, `previous`, `results`, 20 éléments par page), sauf les données de référence (types, postes, villes), renvoyées en entier.
 
 ---

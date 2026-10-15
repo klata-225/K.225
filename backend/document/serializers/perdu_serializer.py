@@ -5,7 +5,7 @@ from rest_framework import serializers
 
 from base.utils import normaliser_telephone, valider_telephone_ci
 from document.models.perdu import DeclarationPerte
-from document.serializers.type_document_serializer import TypeDocumentField, TypeDocumentSerializer
+from document.serializers.type_document_serializer import TypeDocumentField, TypeDocumentSerializer, exiger_numero
 
 
 def valider_date_passee(valeur):
@@ -129,4 +129,5 @@ class DeclarationPerteSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     {'piece_identite_recto': "Connectez-vous pour joindre une pièce d'identité."}
                 )
+        exiger_numero(data, self.instance)
         return data

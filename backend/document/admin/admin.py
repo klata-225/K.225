@@ -6,7 +6,7 @@ from document.models.perdu import DeclarationPerte
 
 @admin.register(TypeDocument)
 class TypeDocumentAdmin(admin.ModelAdmin):
-    list_display = ['nom', 'slug', 'montant_recompense', 'commission_klata', 'part_police', 'active']
+    list_display = ['nom', 'slug', 'montant_recompense', 'montant_inventeur', 'part_police', 'commission_klata', 'active']
     list_filter = ['active']
     search_fields = ['nom', 'slug']
 

@@ -1,13 +1,42 @@
 import React from 'react';
-import { DOCUMENT_CONFIGS, getDocumentPricing, MULTI_DOC_PACK } from '../data';
-import { IdCard, FileText, Award, CreditCard, Info, Layers } from 'lucide-react';
+import { Pricing, cleDePalier } from '../data';
+import { useTarifs } from '../lib/tarifs';
+import { Info, Layers } from 'lucide-react';
 import SectionHeader from './ui/SectionHeader';
 import Reveal from './ui/Reveal';
+import { SHORT_DOC_NAMES, docIcon } from './declaration/formKit';
 
-const ICONS: Record<string, React.ElementType> = { IdCard, FileText, Award, CreditCard };
 const fcfa = (n: number) => n.toLocaleString('fr-FR');
 
+/** Répartition d'un tarif : la part de l'inventeur d'abord, c'est elle qui motive le geste. */
+function Breakdown({ pricing, inverse = false }: { pricing: Pricing; inverse?: boolean }) {
+  const label = inverse ? 'text-indigo-100/85' : 'text-slate-600';
+  const value = inverse ? 'text-white' : 'text-slate-700';
+  const rows = [
+    { label: "Pour l'inventeur", amount: pricing.inventorShare, strong: true },
+    { label: 'Soutien au commissariat', amount: pricing.policeShare },
+    { label: 'Frais KLATA', amount: pricing.klataCommission },
+  ];
+  return (
+    <dl className="space-y-2 text-sm">
+      {rows.map(row => (
+        <div key={row.label} className="flex justify-between gap-3">
+          <dt className={label}>{row.label}</dt>
+          <dd
+            className={`font-mono whitespace-nowrap ${
+              row.strong ? `font-semibold ${inverse ? 'text-white' : 'text-emerald-800'}` : value
+            }`}
+          >
+            {fcfa(row.amount)} F
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export default function PricingGrid() {
+  const { paliers, pack } = useTarifs();
   return (
     <section className="py-20 sm:py-24 bg-slate-50" id="pricing-section">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -19,74 +48,67 @@ export default function PricingGrid() {
           />
         </Reveal>
 
-        <ul className="mt-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5" id="pricing-cards-container">
-          {DOCUMENT_CONFIGS.map((doc, i) => {
-            const pricing = getDocumentPricing(doc.id);
-            const Icon = ICONS[doc.icon] ?? FileText;
-            return (
-              <li key={doc.id}>
-                <Reveal delay={i * 0.05} className="h-full p-6 bg-white rounded-3xl border border-slate-200 flex flex-col">
-                  <span className="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-                    <Icon className="w-5 h-5" aria-hidden="true" />
-                  </span>
-                  <h3 className="mt-4 font-semibold text-slate-900 leading-snug">{doc.name}</h3>
+        {/* Un palier par prix : les documents au même tarif partagent la même carte */}
+        <ul className="mt-12 grid grid-cols-1 md:grid-cols-3 gap-5" id="pricing-cards-container">
+          {paliers.map((tier, i) => (
+            <li key={cleDePalier(tier)}>
+              <Reveal delay={i * 0.05} className="h-full p-6 bg-white rounded-3xl border border-slate-200 flex flex-col">
+                <ul className="space-y-2.5" aria-label="Documents concernés">
+                  {tier.docs.map(doc => {
+                    const Icon = docIcon(doc.id);
+                    return (
+                      <li key={doc.id} className="flex items-center gap-3">
+                        <span className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                          <Icon className="w-[18px] h-[18px]" aria-hidden="true" />
+                        </span>
+                        <h3 className="font-semibold text-slate-900 leading-snug">{SHORT_DOC_NAMES[doc.id] ?? doc.name}</h3>
+                      </li>
+                    );
+                  })}
+                </ul>
 
-                  <p className="mt-4 font-display text-4xl font-semibold text-slate-900 tracking-tight">
-                    {fcfa(pricing.rewardAmount)}
-                    <span className="ml-1.5 font-sans text-sm font-medium text-slate-500">FCFA</span>
-                  </p>
-                  <p className="text-sm text-slate-500">payés par le propriétaire</p>
+                <p className="mt-5 font-display text-4xl font-semibold text-slate-900 tracking-tight">
+                  {fcfa(tier.rewardAmount)}
+                  <span className="ml-1.5 font-sans text-sm font-medium text-slate-500">FCFA</span>
+                </p>
+                <p className="text-sm text-slate-500">payés par le propriétaire, par document</p>
 
-                  <dl className="mt-6 pt-4 border-t border-slate-100 space-y-2 text-sm">
-                    <div className="flex justify-between gap-3">
-                      <dt className="text-slate-600">Inventeur</dt>
-                      <dd className="font-mono font-semibold text-emerald-800">{fcfa(pricing.inventorShare)} F</dd>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <dt className="text-slate-600">Soutien police</dt>
-                      <dd className="font-mono text-slate-700">{fcfa(pricing.policeShare)} F</dd>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <dt className="text-slate-600">Frais KLATA</dt>
-                      <dd className="font-mono text-slate-700">{fcfa(pricing.klataCommission)} F</dd>
-                    </div>
-                  </dl>
-                </Reveal>
-              </li>
-            );
-          })}
+                <div className="mt-auto pt-6">
+                  <div className="pt-4 border-t border-slate-100">
+                    <Breakdown pricing={tier} />
+                  </div>
+                </div>
+              </Reveal>
+            </li>
+          ))}
         </ul>
 
         {/* Pack multi-documents */}
         <Reveal delay={0.1}>
           <div
             id="pricing-pack-card"
-            className="mt-5 p-6 sm:p-8 bg-indigo-600 text-white rounded-3xl flex flex-col lg:flex-row lg:items-center gap-6"
+            className="mt-5 p-6 sm:p-8 bg-indigo-600 text-white rounded-3xl grid grid-cols-1 lg:grid-cols-[auto_1fr_auto_minmax(16rem,auto)] lg:items-center gap-6"
           >
             <span className="w-11 h-11 rounded-xl bg-white/10 flex items-center justify-center shrink-0">
               <Layers className="w-5 h-5" aria-hidden="true" />
             </span>
 
-            <div className="flex-1 min-w-0">
+            <div className="min-w-0">
               <h3 className="font-display text-2xl font-semibold tracking-tight">Pack multi-documents</h3>
               <p className="mt-1 text-indigo-100/85">
-                Un portefeuille entier retrouvé ({MULTI_DOC_PACK.minDocs} pièces et plus) : un seul prix, au lieu
-                d'additionner chaque document.
+                Au moins {pack.minDocs} pièces trouvées par la même personne ? Si ce prix est inférieur à leurs
+                tarifs additionnés, KLATA vous propose de les payer en une fois : c'est vous qui choisissez. Un
+                pourboire éventuel s'y ajoute et revient à la personne qui les a trouvées.
               </p>
             </div>
 
-            <div className="lg:text-right shrink-0">
-              <p className="font-display text-4xl font-semibold tracking-tight">
-                {fcfa(MULTI_DOC_PACK.rewardAmount)}
-                <span className="ml-1.5 font-sans text-sm font-medium text-indigo-100/70">FCFA</span>
-              </p>
-              <p className="mt-2 text-sm text-indigo-100/85">
-                Inventeur <strong className="font-mono font-semibold text-white">{fcfa(MULTI_DOC_PACK.inventorShare)} F</strong>
-                <span className="mx-2 text-indigo-100/40" aria-hidden="true">·</span>
-                Police <strong className="font-mono font-semibold text-white">{fcfa(MULTI_DOC_PACK.policeShare)} F</strong>
-                <span className="mx-2 text-indigo-100/40" aria-hidden="true">·</span>
-                KLATA <strong className="font-mono font-semibold text-white">{fcfa(MULTI_DOC_PACK.klataCommission)} F</strong>
-              </p>
+            <p className="font-display text-4xl font-semibold tracking-tight lg:text-right">
+              {fcfa(pack.rewardAmount)}
+              <span className="ml-1.5 font-sans text-sm font-medium text-indigo-100/80">FCFA</span>
+            </p>
+
+            <div className="pt-4 border-t border-white/15 lg:pt-0 lg:border-t-0 lg:pl-6 lg:border-l">
+              <Breakdown pricing={pack} inverse />
             </div>
           </div>
         </Reveal>

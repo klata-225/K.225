@@ -6,7 +6,7 @@
 
 export interface ApiTypeDocument {
   id: number;
-  nom: 'CNI' | 'PASSEPORT' | 'PERMIS' | 'CARTE_BANCAIRE';
+  nom: 'CNI' | 'PASSEPORT' | 'PERMIS' | 'CARTE_BANCAIRE' | 'ATTESTATION' | 'CARTE_GRISE';
   slug: string;
   description: string;
   montant_recompense: string;
@@ -14,6 +14,21 @@ export interface ApiTypeDocument {
   /** Part du commissariat qui garde puis restitue la pièce */
   part_police: string;
   montant_inventeur: string;
+  /** Nom affiché (« Carte grise ») */
+  libelle?: string;
+  /** part_police + commission_klata */
+  part_klata_brute?: string;
+  active?: boolean;
+}
+
+/** Grille publique du pack (/transaction/packs/tarif/), en FCFA entiers */
+export interface ApiTarifPack {
+  nombre_minimum: number;
+  montant_recompense: number;
+  montant_inventeur: number;
+  part_police: number;
+  commission_klata: number;
+  part_klata_brute: number;
 }
 
 export interface ApiCompte {
@@ -222,6 +237,8 @@ export interface ApiPropositionPack {
   dossiers: number[];
   montant_pack: number;
   montant_unitaire_total: number;
+  /** Pourboires déjà ajoutés, compris dans les deux montants ci-dessus */
+  pourboires?: number;
 }
 
 export interface ApiTemoignage {

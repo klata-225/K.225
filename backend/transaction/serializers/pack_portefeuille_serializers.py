@@ -6,14 +6,28 @@ from transaction.models import Lot, Retrait
 
 class LotSerializer(serializers.ModelSerializer):
     dossiers = serializers.PrimaryKeyRelatedField(many=True, read_only=True)
+    # Police + part nette de KLATA, calculée (rien de plus n'est stocké). Même format
+    # que les autres montants du pack : chaîne décimale (« 5000.00 »), alors que la
+    # grille publique (TarifPackSerializer) donne des entiers.
+    part_klata_brute = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
 
     class Meta:
         model = Lot
         fields = [
-            'id', 'dossiers', 'montant_recompense', 'commission_klata', 'part_police', 'montant_inventeur',
-            'statut', 'lien_paiement', 'date_paiement', 'created_at',
+            'id', 'dossiers', 'montant_recompense', 'commission_klata', 'part_police', 'part_klata_brute',
+            'montant_inventeur', 'statut', 'lien_paiement', 'date_paiement', 'created_at',
         ]
         read_only_fields = fields
+
+
+class TarifPackSerializer(serializers.Serializer):
+    """Grille du pack (FCFA) : montant_recompense = montant_inventeur + part_police + commission_klata."""
+    nombre_minimum = serializers.IntegerField()
+    montant_recompense = serializers.IntegerField()
+    montant_inventeur = serializers.IntegerField()
+    part_police = serializers.IntegerField()
+    commission_klata = serializers.IntegerField()
+    part_klata_brute = serializers.IntegerField()
 
 
 class CreationLotSerializer(serializers.Serializer):

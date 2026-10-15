@@ -5,6 +5,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from base.exceptions import erreur
+from base.throttles import LecturePubliqueThrottle
 from transaction import pack, portefeuille, services
 from transaction.genius_pay import ErreurPaiement, initier_paiement, nouvelle_reference
 from transaction.models import Lot, Retrait
@@ -13,6 +14,7 @@ from transaction.serializers.pack_portefeuille_serializers import (
     LotSerializer,
     PortefeuilleSerializer,
     RetraitSerializer,
+    TarifPackSerializer,
 )
 
 
@@ -62,12 +64,25 @@ class LotViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Gene
         return Response({'lien_paiement': lien, 'reference': reference, 'montant': lot.montant_recompense,
                          'message': 'Procédez au paiement du pack'})
 
+    @swagger_auto_schema(responses={200: TarifPackSerializer})
+    @action(detail=False, methods=['get'], permission_classes=[permissions.AllowAny],
+            throttle_classes=[LecturePubliqueThrottle])
+    def tarif(self, request):
+        """Grille publique du pack : prix, parts de l'inventeur, de la police et de KLATA (FCFA)."""
+        from django.conf import settings
+
+        return Response(TarifPackSerializer({'nombre_minimum': settings.PACK_MIN_DOCUMENTS,
+                                             **pack.tarif_pack()}).data)
+
     @action(detail=False, methods=['get'])
     def propositions(self, request):
         """
         Packs possibles : mes pièces à payer (accès accordé, hors pack), trouvées
-        par une même personne, dès PACK_MIN_DOCUMENTS pièces. N'expose pas qui
-        les a trouvées : seulement les dossiers à regrouper et les montants.
+        par une même personne, dès PACK_MIN_DOCUMENTS pièces, quand le pack coûte
+        moins cher que les tarifs unitaires. N'expose pas qui les a trouvées :
+        seulement les dossiers à regrouper et les montants (FCFA entiers).
+        montant_pack et montant_unitaire_total comprennent tous deux les
+        pourboires déjà ajoutés (`pourboires`) ; `economie` les exclut.
         """
         from collections import defaultdict
 
@@ -85,15 +100,23 @@ class LotViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Gene
             if services._paiement_en_cours(dossier):
                 continue
             groupes[dossier.inventeur_id].append(dossier)
-        propositions = [
-            {
+        tarif = pack.tarif_pack()
+        propositions = []
+        for groupe in groupes.values():
+            # Pas de pack s'il ne fait pas baisser le prix (comparé hors pourboire)
+            if len(groupe) < settings.PACK_MIN_DOCUMENTS or not pack.pack_avantageux(groupe):
+                continue
+            # Les pourboires restent dus dans les deux cas : ils s'ajoutent aux deux montants
+            pourboires = sum(int(d.pourboire) for d in groupe)
+            unitaire = sum(pack.tarif_unitaire(d) for d in groupe)
+            propositions.append({
                 'dossiers': [d.pk for d in groupe],
-                'montant_pack': settings.PACK_PRIX,
-                'montant_unitaire_total': sum(int(d.montant_recompense) for d in groupe),
-            }
-            for groupe in groupes.values()
-            if len(groupe) >= settings.PACK_MIN_DOCUMENTS
-        ]
+                'montant_pack': tarif['montant_recompense'] + pourboires,
+                'montant_unitaire_total': unitaire + pourboires,
+                'pourboires': pourboires,
+                'economie': unitaire - tarif['montant_recompense'],
+                'tarif': tarif,
+            })
         return Response(propositions)
 
     @action(detail=True, methods=['post'])

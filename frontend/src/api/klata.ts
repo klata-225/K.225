@@ -20,6 +20,7 @@ import {
   ApiPortefeuille,
   ApiPoste,
   ApiPropositionPack,
+  ApiTarifPack,
   ApiRecherche,
   ApiReclamationGuichet,
   ApiRetrait,
@@ -215,6 +216,8 @@ export const dossiers = {
     api.post<{ message: string; commissariat: string }>('/commissariat/decharges/signer/', { jeton }),
 
   propositionsPack: () => api.get<ApiPropositionPack[]>('/transaction/packs/propositions/'),
+  /** Grille publique du pack, lue dans la configuration du serveur */
+  tarifPack: () => api.get<ApiTarifPack>('/transaction/packs/tarif/', { auth: false }),
   creerPack: (ids: string[]) => api.post<{ id: number }>('/transaction/packs/', { dossiers: ids.map(Number) }),
   payerPack: (id: string) => payer(api.post<ApiLienPaiement>(`/transaction/packs/${id}/payer/`)),
   /** Défait le pack avant paiement : chaque pièce retrouve son tarif unitaire */

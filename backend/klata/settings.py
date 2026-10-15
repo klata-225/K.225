@@ -321,11 +321,42 @@ POURBOIRE_MAX = int(os.environ.get('POURBOIRE_MAX', '5000'))
 # Recherche tolérante : similarité minimale des noms (0 à 1) quand le type est précisé
 RECHERCHE_SEUIL_APPROCHANT = float(os.environ.get('RECHERCHE_SEUIL_APPROCHANT', '0.85'))
 
-PACK_MIN_DOCUMENTS = int(os.environ.get('PACK_MIN_DOCUMENTS', '3'))
-PACK_PRIX = int(os.environ.get('PACK_PRIX', '15000'))
-# Pack de 15 000 : 12 000 à l'inventeur, 1 500 à la police, 1 500 à KLATA
-PACK_COMMISSION_TAUX = os.environ.get('PACK_COMMISSION_TAUX', '0.10')
-PACK_PART_POLICE_TAUX = os.environ.get('PACK_PART_POLICE_TAUX', '0.10')
+
+def config_pack(environ):
+    """
+    Lit et valide la grille du pack (FCFA entiers) : refuse le démarrage
+    plutôt que d'appliquer une grille fausse ou d'ignorer une ancienne variable.
+    """
+    anciennes = [nom for nom in ('PACK_COMMISSION_TAUX', 'PACK_PART_POLICE_TAUX') if nom in environ]
+    if anciennes:
+        raise ImproperlyConfigured(
+            f"{', '.join(anciennes)} ne sont plus lues : le pack utilise des montants fixes. Remplacez-les par "
+            f"PACK_COMMISSION_KLATA et PACK_PART_POLICE (en FCFA), puis retirez-les de l'environnement."
+        )
+    valeurs = {}
+    for nom, defaut in (('PACK_MIN_DOCUMENTS', '3'), ('PACK_PRIX', '15000'), ('PACK_PART_POLICE', '1500'),
+                        ('PACK_COMMISSION_KLATA', '3500')):
+        try:
+            valeurs[nom] = int(environ.get(nom, defaut))
+        except ValueError:
+            raise ImproperlyConfigured(f"{nom} doit être un nombre entier de FCFA.") from None
+    if valeurs['PACK_MIN_DOCUMENTS'] < 2:
+        raise ImproperlyConfigured("PACK_MIN_DOCUMENTS doit valoir au moins 2.")
+    if valeurs['PACK_PRIX'] <= 0:
+        raise ImproperlyConfigured("PACK_PRIX doit être un entier positif.")
+    if min(valeurs['PACK_PART_POLICE'], valeurs['PACK_COMMISSION_KLATA']) < 0 \
+            or valeurs['PACK_PART_POLICE'] + valeurs['PACK_COMMISSION_KLATA'] > valeurs['PACK_PRIX']:
+        raise ImproperlyConfigured("PACK_PART_POLICE + PACK_COMMISSION_KLATA ne peuvent pas dépasser PACK_PRIX.")
+    return valeurs
+
+
+# Pack de 15 000 FCFA : montants fixes, quel que soit le nombre de pièces.
+# 1 500 à la police, 3 500 net à KLATA, le reste (10 000) à l'inventeur.
+_grille_pack = config_pack(os.environ)
+PACK_MIN_DOCUMENTS = _grille_pack['PACK_MIN_DOCUMENTS']
+PACK_PRIX = _grille_pack['PACK_PRIX']
+PACK_PART_POLICE = _grille_pack['PACK_PART_POLICE']
+PACK_COMMISSION_KLATA = _grille_pack['PACK_COMMISSION_KLATA']
 # Retraits Mobile Money : montant minimum
 RETRAIT_MINIMUM = int(os.environ.get('RETRAIT_MINIMUM', '500'))
 # Durée de validité du QR code de décharge présenté au guichet

@@ -6,6 +6,7 @@ from document.apercu import apercu
 from document.models.perdu import DeclarationPerte
 from document.models.trouver import DeclarationDecouverte
 from document.serializers.perdu_serializer import valider_date_passee, valider_lieu, valider_nom_complet
+from document.serializers.type_document_serializer import exiger_numero
 from transaction.models.transaction import Transaction
 
 
@@ -229,6 +230,8 @@ class ReclamationSerializer(serializers.Serializer):
             raise serializers.ValidationError({
                 c: "Ce champ est obligatoire sans déclaration de perte." for c in manquants
             })
+        exiger_numero({'type_document': data['decouverte'].type_document,
+                       'numero_document': data.get('numero_document')})
         return data
 
     def infos_perte(self):

@@ -84,7 +84,22 @@ const DOC_EXTRA_FIELDS: Record<string, { key: keyof DocData; label: string; plac
     { key: 'documentNumber', label: '4 derniers chiffres', placeholder: 'ex. 4321', numeric: true, maxLength: 4, hint: 'Ne saisissez jamais le numéro complet.' },
     { key: 'extraField1', label: 'Banque', placeholder: 'ex. SGCI, Ecobank, SIB' },
   ],
+  // L'attestation remplace la CNI : on la reconnaît aux mêmes informations
+  attestation: [
+    { key: 'birthDate', label: 'Date de naissance', type: 'date', required: true },
+    { key: 'birthPlace', label: 'Lieu de naissance', placeholder: 'ex. Bouaké', required: true },
+    { key: 'documentNumber', label: "Numéro de l'attestation" },
+  ],
+  'carte-grise': [
+    { key: 'documentNumber', label: "Numéro d'immatriculation", placeholder: 'ex. 1234 AB 01', required: true, hint: 'La plaque du véhicule.' },
+  ],
 };
+
+/** Types qui se reconnaissent à la date et au lieu de naissance du titulaire */
+const WITH_BIRTH = ['cni', 'attestation'];
+
+/** Libellé du nom selon le document (la carte grise parle de « titulaire ») */
+const ownerNameLabel = (docId: string) => (docId === 'carte-grise' ? 'Nom du titulaire' : 'Nom complet');
 
 const emptyDoc = (): DocData => ({ ownerName: '', documentNumber: '', birthDate: '', birthPlace: '', extraField1: '', recto: null, verso: null });
 const emptyDocs = () => Object.fromEntries(DOCUMENT_CONFIGS.map(d => [d.id, emptyDoc()])) as Record<string, DocData>;
@@ -106,6 +121,8 @@ const API_FIELDS: Record<string, string> = {
   nom_sur_document: 'foundOwnerName',
   date_naissance: 'birthDate',
   lieu_naissance: 'birthPlace',
+  // Trouvaille : 'foundPlate' (voir showApiError)
+  numero_document: 'documentNumber',
   description: 'description',
   photo_document: 'recto',
   photo_document_verso: 'verso',
@@ -138,6 +155,8 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
   const [foundOwnerName, setFoundOwnerName] = useState('');
   const [recto, setRecto] = useState<string | null>(null);
   const [verso, setVerso] = useState<string | null>(null);
+  /** Carte grise trouvée : immatriculation, exigée par le serveur */
+  const [foundPlate, setFoundPlate] = useState('');
   const [showPayment, setShowPayment] = useState(false);
   const [isPaying, setIsPaying] = useState(false);
 
@@ -181,6 +200,7 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
     setFoundOwnerName('');
     setRecto(null);
     setVerso(null);
+    setFoundPlate('');
     setDate(today());
     setPlace('');
     setDescription('');
@@ -232,12 +252,14 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
           if (!d.ownerName.trim()) e[`${id}.ownerName`] = 'Indiquez le nom inscrit sur le document.';
           else if (!nomComplet(d.ownerName)) e[`${id}.ownerName`] = MESSAGE_NOM_INCOMPLET;
         }
-        if (id === 'cni') {
-          if (!d.birthDate) e['cni.birthDate'] = 'Indiquez la date de naissance.';
-          if (!d.birthPlace.trim()) e['cni.birthPlace'] = 'Indiquez le lieu de naissance.';
+        if (WITH_BIRTH.includes(id)) {
+          if (!d.birthDate) e[`${id}.birthDate`] = 'Indiquez la date de naissance.';
+          if (!d.birthPlace.trim()) e[`${id}.birthPlace`] = 'Indiquez le lieu de naissance.';
           else if (!lieuValide(d.birthPlace))
-            e['cni.birthPlace'] = "Indiquez le lieu de naissance : au moins 2 caractères avec au moins une lettre, par exemple « Bouaké ».";
+            e[`${id}.birthPlace`] = "Indiquez le lieu de naissance : au moins 2 caractères avec au moins une lettre, par exemple « Bouaké ».";
         }
+        if (id === 'carte-grise' && !d.documentNumber.trim())
+          e['carte-grise.documentNumber'] = "Indiquez le numéro d'immatriculation, par exemple 1234 AB 01.";
       });
     }
     if (!isLoss && step === 1) {
@@ -245,6 +267,8 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
       if (!verso) e.verso = 'Ajoutez la photo du verso.';
       if (!foundOwnerName.trim()) e.foundOwnerName = 'Recopiez le nom écrit sur la pièce.';
       else if (!nomComplet(foundOwnerName)) e.foundOwnerName = MESSAGE_NOM_INCOMPLET;
+      if (foundDocTypes.includes('carte-grise') && !foundPlate.trim())
+        e.foundPlate = "Indiquez le numéro d'immatriculation, par exemple 1234 AB 01.";
     }
     if (step === 2) {
       if (isLoss && !telephoneValide(ownerPhone)) e.ownerPhone = 'Numéro ivoirien à 10 chiffres, par exemple 07 01 02 03 04.';
@@ -261,9 +285,11 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
     if (error instanceof ApiError && Object.keys(error.champs).length > 0) {
       const byField: Errors = {};
       Object.entries(error.champs).forEach(([champ, messages]) => {
-        const key = API_FIELDS[champ];
+        // Trouvaille : l'immatriculation a son propre champ
+        const key = !isLoss && champ === 'numero_document' ? 'foundPlate' : API_FIELDS[champ];
         if (!key) return;
-        const perDoc = (key === 'sharedName' && !useSharedName) || key === 'birthDate' || key === 'birthPlace';
+        const perDoc =
+          (key === 'sharedName' && !useSharedName) || ['birthDate', 'birthPlace', 'documentNumber'].includes(key);
         if (perDoc && !docId) return;
         byField[perDoc ? `${docId}.${key === 'sharedName' ? 'ownerName' : key}` : key] = messages[0];
       });
@@ -271,7 +297,13 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
         setErrors(byField);
         // Ramène à l'étape du premier champ en erreur (les champs de l'étape 1 passent avant le lieu et la date)
         const step1 = Object.keys(byField).some(
-          k => k === 'recto' || k === 'verso' || k === 'foundOwnerName' || k === 'sharedName' || k.includes('.')
+          k =>
+            k === 'recto' ||
+            k === 'verso' ||
+            k === 'foundOwnerName' ||
+            k === 'foundPlate' ||
+            k === 'sharedName' ||
+            k.includes('.')
         );
         if (step1) setStep(1);
       }
@@ -368,6 +400,7 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
           description: description.trim(),
           photoRecto: recto ?? undefined,
           photoVerso: verso ?? undefined,
+          numeroDocument: typeId === 'carte-grise' ? foundPlate.trim() : undefined,
         });
         createdFound.current[typeId] = String(decouverte.id);
         saved = true;
@@ -412,7 +445,9 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
   const docIsComplete = (docId: string) => {
     const d = docs[docId];
     const nameOk = nomComplet(useSharedName ? sharedName : d.ownerName);
-    return nameOk && (docId !== 'cni' || (!!d.birthDate && lieuValide(d.birthPlace)));
+    const birthOk = !WITH_BIRTH.includes(docId) || (!!d.birthDate && lieuValide(d.birthPlace));
+    const plateOk = docId !== 'carte-grise' || !!d.documentNumber.trim();
+    return nameOk && birthOk && plateOk;
   };
 
   const summary = (isLoss ? selectedDocs : foundDocTypes).map(id => SHORT_DOC_NAMES[id]).join(', ');
@@ -714,7 +749,7 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
                                 {!useSharedName && (
                                   <Field
                                     id={`${docId}-ownerName`}
-                                    label="Nom complet"
+                                    label={ownerNameLabel(docId)}
                                     required
                                     error={errors[`${docId}.ownerName`]}
                                     hint="Tel qu'il est écrit sur le document."
@@ -778,6 +813,28 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
                             className={inputClass(!!errors.foundOwnerName)}
                           />
                         </Field>
+
+                        {foundDocTypes.includes('carte-grise') && (
+                          <Field
+                            id="found-plate"
+                            label={foundDocTypes.length > 1 ? "Immatriculation sur la carte grise" : "Numéro d'immatriculation"}
+                            required
+                            error={errors.foundPlate}
+                            hint="La plaque du véhicule, inscrite sur la carte grise."
+                          >
+                            <input
+                              id="found-plate"
+                              value={foundPlate}
+                              onChange={e => {
+                                setFoundPlate(e.target.value);
+                                clearError('foundPlate');
+                              }}
+                              placeholder="ex. 1234 AB 01"
+                              autoComplete="off"
+                              className={`${inputClass(!!errors.foundPlate)} font-mono`}
+                            />
+                          </Field>
+                        )}
                       </div>
                     )}
 

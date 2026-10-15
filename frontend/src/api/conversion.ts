@@ -129,6 +129,8 @@ export const SLUG_PAR_LIBELLE: Record<string, string> = {
   Passeport: 'passport',
   'Permis de conduire': 'license',
   'Carte bancaire': 'bank-card',
+  "Attestation d'identité": 'attestation',
+  'Carte grise': 'carte-grise',
 };
 
 export const decouverteDuDossier = (dossier: ApiDossier, slugParNom: Record<string, string> = SLUG_PAR_LIBELLE): DeclarationDecouverte | null => {

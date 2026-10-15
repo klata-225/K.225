@@ -8,8 +8,9 @@ class Lot(StandardModel):
     """
     Pack multi-documents : au moins PACK_MIN_DOCUMENTS pièces d'un même
     propriétaire, trouvées par une même personne, payées en une fois au prix
-    du pack (PACK_PRIX, dont PACK_COMMISSION_TAUX pour KLATA et
-    PACK_PART_POLICE_TAUX pour la police). Le prix est
+    du pack (PACK_PRIX, dont les montants fixes PACK_COMMISSION_KLATA pour
+    KLATA et PACK_PART_POLICE pour la police, le reste à l'inventeur). Les
+    montants sont figés à la création du pack. Le prix est
     réparti entre les dossiers ; chaque pièce suit ensuite son propre circuit
     (dépôt, restitution, libération de sa part).
     """
@@ -42,6 +43,11 @@ class Lot(StandardModel):
     reference_genius = models.CharField(max_length=100, blank=True, null=True, verbose_name="Référence courante")
     lien_paiement = models.URLField(blank=True, null=True, verbose_name="Lien de paiement")
     date_paiement = models.DateTimeField(blank=True, null=True, verbose_name="Date du paiement")
+
+    @property
+    def part_klata_brute(self):
+        """Ce que KLATA encaisse avant de reverser sa part à la police."""
+        return self.commission_klata + self.part_police
 
     def __str__(self):
         return f"Pack {self.pk} — {self.montant_recompense} FCFA — {self.get_statut_display()}"

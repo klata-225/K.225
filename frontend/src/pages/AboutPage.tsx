@@ -17,7 +17,9 @@ import SectionHeader from '../components/ui/SectionHeader';
 import Reveal from '../components/ui/Reveal';
 import Button from '../components/ui/Button';
 import { LogoWatermark } from '../components/ui/Logo';
-import { DOCUMENT_CONFIGS, MULTI_DOC_PACK } from '../data';
+import { cleDePalier } from '../data';
+import { useTarifs } from '../lib/tarifs';
+import { SHORT_DOC_NAMES } from '../components/declaration/formKit';
 
 interface AboutPageProps {
   onSearch: () => void;
@@ -73,9 +75,13 @@ const FOUNDERS = [
 ];
 
 export default function AboutPage({ onSearch, onDeclareFound }: AboutPageProps) {
-  const cni = DOCUMENT_CONFIGS.find(d => d.id === 'cni');
-  const permis = DOCUMENT_CONFIGS.find(d => d.id === 'license');
-  const passeport = DOCUMENT_CONFIGS.find(d => d.id === 'passport');
+  const { paliers, pack } = useTarifs();
+  // « Carte d'identité ou attestation d'identité » : un libellé par palier de prix
+  const tierLabel = (docs: { id: string; name: string }[]) =>
+    docs
+      .map(d => SHORT_DOC_NAMES[d.id] ?? d.name)
+      .map((nom, i) => (i === 0 ? nom : nom.charAt(0).toLowerCase() + nom.slice(1)))
+      .join(' ou ');
   const fcfa = (n: number) => `${n.toLocaleString('fr-FR')} FCFA`;
 
   return (
@@ -303,35 +309,27 @@ export default function AboutPage({ onSearch, onDeclareFound }: AboutPageProps) 
                 <dt className="text-slate-700">Publier une pièce trouvée</dt>
                 <dd className="font-semibold text-slate-900 shrink-0">100 FCFA</dd>
               </div>
-              <div className="flex justify-between gap-6 py-4">
-                <dt className="text-slate-700">
-                  Carte nationale d'identité
-                  <span className="block text-sm text-slate-500">{fcfa(cni?.inventorShare ?? 4000)} à la personne qui l'a rendue</span>
-                </dt>
-                <dd className="font-semibold text-slate-900 shrink-0">{fcfa(cni?.rewardAmount ?? 5000)}</dd>
-              </div>
-              <div className="flex justify-between gap-6 py-4">
-                <dt className="text-slate-700">
-                  Permis de conduire
-                  <span className="block text-sm text-slate-500">{fcfa(permis?.inventorShare ?? 5500)} à la personne qui l'a rendu</span>
-                </dt>
-                <dd className="font-semibold text-slate-900 shrink-0">{fcfa(permis?.rewardAmount ?? 7000)}</dd>
-              </div>
-              <div className="flex justify-between gap-6 py-4">
-                <dt className="text-slate-700">
-                  Passeport ou carte bancaire
-                  <span className="block text-sm text-slate-500">{fcfa(passeport?.inventorShare ?? 8000)} à la personne qui l'a rendu</span>
-                </dt>
-                <dd className="font-semibold text-slate-900 shrink-0">{fcfa(passeport?.rewardAmount ?? 10000)}</dd>
-              </div>
+              {paliers.map(tier => (
+                <div key={cleDePalier(tier)}className="flex justify-between gap-6 py-4">
+                  <dt className="text-slate-700">
+                    {tierLabel(tier.docs)}
+                    <span className="block text-sm text-slate-500">
+                      dont {fcfa(tier.inventorShare)} pour la personne qui a trouvé la pièce
+                    </span>
+                  </dt>
+                  <dd className="font-semibold text-slate-900 shrink-0">{fcfa(tier.rewardAmount)}</dd>
+                </div>
+              ))}
               <div className="flex justify-between gap-6 py-4">
                 <dt className="text-slate-700">
                   Pack multi-documents
                   <span className="block text-sm text-slate-500">
-                    {MULTI_DOC_PACK.minDocs} pièces et plus · {fcfa(MULTI_DOC_PACK.inventorShare)} à la personne qui les a rendues
+                    Au choix du propriétaire, pour {pack.minDocs} pièces ou plus trouvées par la même personne,
+                    s'il coûte moins cher que leurs tarifs additionnés · dont {fcfa(pack.inventorShare)} pour la
+                    personne qui les a trouvées
                   </span>
                 </dt>
-                <dd className="font-semibold text-slate-900 shrink-0">{fcfa(MULTI_DOC_PACK.rewardAmount)}</dd>
+                <dd className="font-semibold text-slate-900 shrink-0">{fcfa(pack.rewardAmount)}</dd>
               </div>
             </dl>
           </Reveal>

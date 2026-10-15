@@ -3,7 +3,7 @@ from rest_framework import serializers
 
 from document.models.trouver import DeclarationDecouverte
 from document.serializers.perdu_serializer import MESSAGE_NOM_COMPLET, valider_lieu, valider_nom_complet
-from document.serializers.type_document_serializer import TypeDocumentField, TypeDocumentSerializer
+from document.serializers.type_document_serializer import TypeDocumentField, TypeDocumentSerializer, exiger_numero
 
 
 class DeclarationDecouverteSerializer(serializers.ModelSerializer):
@@ -56,6 +56,10 @@ class DeclarationDecouverteSerializer(serializers.ModelSerializer):
         if valeur > timezone.localdate():
             raise serializers.ValidationError("La date de découverte ne peut pas être dans le futur.")
         return valeur
+
+    def validate(self, data):
+        exiger_numero(data, self.instance)
+        return data
 
 
 class RechercheSerializer(serializers.Serializer):
