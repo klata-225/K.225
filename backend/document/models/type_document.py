@@ -17,6 +17,8 @@ class TypeDocument(StandardModel):
         ('PASSEPORT', 'Passeport'),
         ('PERMIS', 'Permis de conduire'),
         ('CARTE_BANCAIRE', 'Carte bancaire'),
+        ('ATTESTATION', "Attestation d'identité"),
+        ('CARTE_GRISE', 'Carte grise'),
     ]
 
     nom = models.CharField(
@@ -25,7 +27,7 @@ class TypeDocument(StandardModel):
         unique=True,
         verbose_name="Nom du type de document"
     )
-    # Identifiant utilisé par le frontend (cni, passport, license, bank-card)
+    # Identifiant utilisé par le frontend (cni, passport, license, bank-card, attestation, carte-grise)
     slug = models.SlugField(
         max_length=30,
         unique=True,
@@ -58,10 +60,26 @@ class TypeDocument(StandardModel):
         verbose_name="Part de la police"
     )
 
+    # Types dont le numéro est obligatoire pour déclarer (seul moyen fiable de rapprocher
+    # les pièces), avec le message renvoyé quand il manque
+    NUMERO_OBLIGATOIRE = {
+        'CARTE_GRISE': "Indiquez le numéro d'immatriculation inscrit sur la carte grise.",
+    }
+
+    @property
+    def message_numero_obligatoire(self):
+        """Message d'erreur si ce type exige un numéro, sinon None."""
+        return self.NUMERO_OBLIGATOIRE.get(self.nom)
+
     @property
     def montant_inventeur(self):
         """Montant que l'inventeur recevra : la récompense moins les parts de KLATA et de la police."""
         return self.montant_recompense - self.commission_klata - self.part_police
+
+    @property
+    def part_klata_brute(self):
+        """Ce que KLATA encaisse avant de reverser sa part à la police."""
+        return self.commission_klata + self.part_police
 
     def clean(self):
         if self.commission_klata + self.part_police > self.montant_recompense:

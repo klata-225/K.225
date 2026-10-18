@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, IdCard, FileText, Award, CreditCard, Camera, RefreshCw } from 'lucide-react';
+import { Check, IdCard, FileText, Award, CreditCard, FileUser, CarFront, Camera, RefreshCw } from 'lucide-react';
 import { DOCUMENT_CONFIGS } from '../../data';
 
 export type Tone = 'accent' | 'success';
@@ -38,12 +38,14 @@ export function Field({ id, label, required, hint, error, className = '', childr
   );
 }
 
-const DOC_ICONS: Record<string, React.ElementType> = { IdCard, FileText, Award, CreditCard };
+const DOC_ICONS: Record<string, React.ElementType> = { IdCard, FileText, Award, CreditCard, FileUser, CarFront };
 export const SHORT_DOC_NAMES: Record<string, string> = {
   cni: "Carte d'identité",
   passport: 'Passeport',
   license: 'Permis de conduire',
   'bank-card': 'Carte bancaire',
+  attestation: "Attestation d'identité",
+  'carte-grise': 'Carte grise',
 };
 
 export const docIcon = (docId: string) => DOC_ICONS[DOCUMENT_CONFIGS.find(d => d.id === docId)?.icon ?? ''] ?? FileText;

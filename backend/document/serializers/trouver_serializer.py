@@ -3,7 +3,8 @@ from rest_framework import serializers
 
 from document.models.trouver import DeclarationDecouverte
 from document.serializers.perdu_serializer import MESSAGE_NOM_COMPLET, valider_lieu, valider_nom_complet
-from document.serializers.type_document_serializer import TypeDocumentField, TypeDocumentSerializer
+from document.serializers.type_document_serializer import TypeDocumentField, TypeDocumentSerializer, exiger_numero
+from localisation.serializers import PaysField
 
 
 class DeclarationDecouverteSerializer(serializers.ModelSerializer):
@@ -14,6 +15,8 @@ class DeclarationDecouverteSerializer(serializers.ModelSerializer):
         source='type_document',
         read_only=True
     )
+    # Code ISO alpha-2 (« FR ») : utile pour les passeports
+    pays_delivrance = PaysField()
 
     class Meta:
         model = DeclarationDecouverte
@@ -25,6 +28,7 @@ class DeclarationDecouverteSerializer(serializers.ModelSerializer):
             'numero_document',
             'nom_sur_document',
             'info_complementaire',
+            'pays_delivrance',
             'date_decouverte',
             'lieu_decouverte',
             'description',
@@ -57,6 +61,10 @@ class DeclarationDecouverteSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("La date de découverte ne peut pas être dans le futur.")
         return valeur
 
+    def validate(self, data):
+        exiger_numero(data, self.instance)
+        return data
+
 
 class RechercheSerializer(serializers.Serializer):
     """
@@ -66,6 +74,8 @@ class RechercheSerializer(serializers.Serializer):
     type_document = TypeDocumentField(required=False, allow_null=True)
     numero_document = serializers.CharField(required=False, allow_blank=True, max_length=100)
     nom_proprietaire = serializers.CharField(required=False, allow_blank=True, max_length=200)
+    # Passeport : une pièce délivrée par un autre pays n'est pas proposée
+    pays_delivrance = PaysField()
 
     def validate(self, data):
         # Même règle que les déclarations ; l'erreur reste générale (formulaire à un champ)

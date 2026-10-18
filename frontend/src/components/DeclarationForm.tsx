@@ -10,6 +10,7 @@ import { telephoneApi, telephoneValide } from '../api/conversion';
 import { nomComplet, lieuValide, MESSAGE_NOM_INCOMPLET } from '../api/recherche';
 import { Field, inputClass, DocTypeGrid, PhotoSlot, SHORT_DOC_NAMES, docIcon } from './declaration/formKit';
 import FeePaymentModal from './declaration/FeePaymentModal';
+import { CODE_COTE_IVOIRE, LieuInput, PaysSelect, SAUF_COTE_IVOIRE, usePays } from './declaration/localisationKit';
 
 interface DeclarationFormProps {
   /** Situation traitée par la page : perte ou découverte */
@@ -45,6 +46,12 @@ interface DocData {
   documentNumber: string;
   birthDate: string;
   birthPlace: string;
+  /** Né(e) hors de Côte d'Ivoire : le pays de naissance est demandé */
+  bornAbroad: boolean;
+  /** Code ISO alpha-2 du pays de naissance (bornAbroad) */
+  birthCountry: string;
+  /** Passeport : code ISO alpha-2 du pays de délivrance */
+  issuingCountry: string;
   extraField1: string;
   recto: string | null;
   verso: string | null;
@@ -66,7 +73,7 @@ const STEPS: Record<FormType, { label: string; title: string; hint: string }[]> 
 };
 
 /** Champs propres à chaque type de document (le nom est géré à part). */
-const DOC_EXTRA_FIELDS: Record<string, { key: keyof DocData; label: string; placeholder?: string; type?: 'date'; required?: boolean; hint?: string; numeric?: boolean; maxLength?: number }[]> = {
+const DOC_EXTRA_FIELDS: Record<string, { key: Exclude<keyof DocData, 'bornAbroad'>; label: string; placeholder?: string; type?: 'date'; required?: boolean; hint?: string; numeric?: boolean; maxLength?: number }[]> = {
   cni: [
     { key: 'birthDate', label: 'Date de naissance', type: 'date', required: true },
     { key: 'birthPlace', label: 'Lieu de naissance', placeholder: 'ex. Bouaké', required: true },
@@ -74,7 +81,8 @@ const DOC_EXTRA_FIELDS: Record<string, { key: keyof DocData; label: string; plac
   ],
   passport: [
     { key: 'documentNumber', label: 'Numéro de passeport', placeholder: 'ex. 12AA34567' },
-    { key: 'extraField1', label: 'Pays émetteur', placeholder: "ex. Côte d'Ivoire" },
+    // Liste des pays indisponible : saisie libre, comme avant le choix dans la liste ISO
+    { key: 'extraField1', label: 'Pays de délivrance', placeholder: "ex. Côte d'Ivoire" },
   ],
   license: [
     { key: 'documentNumber', label: 'Numéro de permis', placeholder: 'ex. 12/34567/89' },
@@ -84,9 +92,35 @@ const DOC_EXTRA_FIELDS: Record<string, { key: keyof DocData; label: string; plac
     { key: 'documentNumber', label: '4 derniers chiffres', placeholder: 'ex. 4321', numeric: true, maxLength: 4, hint: 'Ne saisissez jamais le numéro complet.' },
     { key: 'extraField1', label: 'Banque', placeholder: 'ex. SGCI, Ecobank, SIB' },
   ],
+  // L'attestation remplace la CNI : on la reconnaît aux mêmes informations
+  attestation: [
+    { key: 'birthDate', label: 'Date de naissance', type: 'date', required: true },
+    { key: 'birthPlace', label: 'Lieu de naissance', placeholder: 'ex. Bouaké', required: true },
+    { key: 'documentNumber', label: "Numéro de l'attestation" },
+  ],
+  'carte-grise': [
+    { key: 'documentNumber', label: "Numéro d'immatriculation", placeholder: 'ex. 1234 AB 01', required: true, hint: 'La plaque du véhicule.' },
+  ],
 };
 
-const emptyDoc = (): DocData => ({ ownerName: '', documentNumber: '', birthDate: '', birthPlace: '', extraField1: '', recto: null, verso: null });
+/** Types qui se reconnaissent à la date et au lieu de naissance du titulaire */
+const WITH_BIRTH = ['cni', 'attestation'];
+
+/** Libellé du nom selon le document (la carte grise parle de « titulaire ») */
+const ownerNameLabel = (docId: string) => (docId === 'carte-grise' ? 'Nom du titulaire' : 'Nom complet');
+
+const emptyDoc = (): DocData => ({
+  ownerName: '',
+  documentNumber: '',
+  birthDate: '',
+  birthPlace: '',
+  bornAbroad: false,
+  birthCountry: '',
+  issuingCountry: CODE_COTE_IVOIRE,
+  extraField1: '',
+  recto: null,
+  verso: null,
+});
 const emptyDocs = () => Object.fromEntries(DOCUMENT_CONFIGS.map(d => [d.id, emptyDoc()])) as Record<string, DocData>;
 const today = () => new Date().toISOString().split('T')[0];
 
@@ -106,6 +140,11 @@ const API_FIELDS: Record<string, string> = {
   nom_sur_document: 'foundOwnerName',
   date_naissance: 'birthDate',
   lieu_naissance: 'birthPlace',
+  pays_naissance: 'birthCountry',
+  // Trouvaille : 'foundIssuingCountry' (voir showApiError)
+  pays_delivrance: 'issuingCountry',
+  // Trouvaille : 'foundPlate' (voir showApiError)
+  numero_document: 'documentNumber',
   description: 'description',
   photo_document: 'recto',
   photo_document_verso: 'verso',
@@ -138,6 +177,10 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
   const [foundOwnerName, setFoundOwnerName] = useState('');
   const [recto, setRecto] = useState<string | null>(null);
   const [verso, setVerso] = useState<string | null>(null);
+  /** Passeport trouvé : code ISO alpha-2 du pays de délivrance */
+  const [foundIssuingCountry, setFoundIssuingCountry] = useState(CODE_COTE_IVOIRE);
+  /** Carte grise trouvée : immatriculation, exigée par le serveur */
+  const [foundPlate, setFoundPlate] = useState('');
   const [showPayment, setShowPayment] = useState(false);
   const [isPaying, setIsPaying] = useState(false);
 
@@ -160,6 +203,10 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
   const cardRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
+  /** Liste ISO des pays : sans elle (API indisponible), les champs de pays restent en saisie libre ou masqués */
+  const countryList = usePays();
+  const countriesAvailable = countryList.statut !== 'indisponible';
+
   const isLoss = formType === 'PERDANT';
   const steps = STEPS[formType];
   const isLastStep = step === steps.length - 1;
@@ -181,6 +228,8 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
     setFoundOwnerName('');
     setRecto(null);
     setVerso(null);
+    setFoundIssuingCountry(CODE_COTE_IVOIRE);
+    setFoundPlate('');
     setDate(today());
     setPlace('');
     setDescription('');
@@ -232,12 +281,16 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
           if (!d.ownerName.trim()) e[`${id}.ownerName`] = 'Indiquez le nom inscrit sur le document.';
           else if (!nomComplet(d.ownerName)) e[`${id}.ownerName`] = MESSAGE_NOM_INCOMPLET;
         }
-        if (id === 'cni') {
-          if (!d.birthDate) e['cni.birthDate'] = 'Indiquez la date de naissance.';
-          if (!d.birthPlace.trim()) e['cni.birthPlace'] = 'Indiquez le lieu de naissance.';
+        if (WITH_BIRTH.includes(id)) {
+          if (!d.birthDate) e[`${id}.birthDate`] = 'Indiquez la date de naissance.';
+          if (!d.birthPlace.trim()) e[`${id}.birthPlace`] = 'Indiquez le lieu de naissance.';
           else if (!lieuValide(d.birthPlace))
-            e['cni.birthPlace'] = "Indiquez le lieu de naissance : au moins 2 caractères avec au moins une lettre, par exemple « Bouaké ».";
+            e[`${id}.birthPlace`] = "Indiquez le lieu de naissance : au moins 2 caractères avec au moins une lettre, par exemple « Bouaké ».";
+          if (d.bornAbroad && countriesAvailable && !d.birthCountry)
+            e[`${id}.birthCountry`] = 'Choisissez le pays de naissance, ou décochez « Né(e) à l’étranger ».';
         }
+        if (id === 'carte-grise' && !d.documentNumber.trim())
+          e['carte-grise.documentNumber'] = "Indiquez le numéro d'immatriculation, par exemple 1234 AB 01.";
       });
     }
     if (!isLoss && step === 1) {
@@ -245,6 +298,8 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
       if (!verso) e.verso = 'Ajoutez la photo du verso.';
       if (!foundOwnerName.trim()) e.foundOwnerName = 'Recopiez le nom écrit sur la pièce.';
       else if (!nomComplet(foundOwnerName)) e.foundOwnerName = MESSAGE_NOM_INCOMPLET;
+      if (foundDocTypes.includes('carte-grise') && !foundPlate.trim())
+        e.foundPlate = "Indiquez le numéro d'immatriculation, par exemple 1234 AB 01.";
     }
     if (step === 2) {
       if (isLoss && !telephoneValide(ownerPhone)) e.ownerPhone = 'Numéro ivoirien à 10 chiffres, par exemple 07 01 02 03 04.';
@@ -261,9 +316,17 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
     if (error instanceof ApiError && Object.keys(error.champs).length > 0) {
       const byField: Errors = {};
       Object.entries(error.champs).forEach(([champ, messages]) => {
-        const key = API_FIELDS[champ];
+        // Trouvaille : un seul pays de délivrance, commun aux pièces trouvées
+        const key =
+          !isLoss && champ === 'pays_delivrance'
+            ? 'foundIssuingCountry'
+            : !isLoss && champ === 'numero_document'
+              ? 'foundPlate'
+              : API_FIELDS[champ];
         if (!key) return;
-        const perDoc = (key === 'sharedName' && !useSharedName) || key === 'birthDate' || key === 'birthPlace';
+        const perDoc =
+          (key === 'sharedName' && !useSharedName) ||
+          ['birthDate', 'birthPlace', 'birthCountry', 'issuingCountry', 'documentNumber'].includes(key);
         if (perDoc && !docId) return;
         byField[perDoc ? `${docId}.${key === 'sharedName' ? 'ownerName' : key}` : key] = messages[0];
       });
@@ -271,7 +334,14 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
         setErrors(byField);
         // Ramène à l'étape du premier champ en erreur (les champs de l'étape 1 passent avant le lieu et la date)
         const step1 = Object.keys(byField).some(
-          k => k === 'recto' || k === 'verso' || k === 'foundOwnerName' || k === 'sharedName' || k.includes('.')
+          k =>
+            k === 'recto' ||
+            k === 'verso' ||
+            k === 'foundOwnerName' ||
+            k === 'foundIssuingCountry' ||
+            k === 'foundPlate' ||
+            k === 'sharedName' ||
+            k.includes('.')
         );
         if (step1) setStep(1);
       }
@@ -304,6 +374,10 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
             numeroDocument: d.documentNumber.trim(),
             dateNaissance: d.birthDate || undefined,
             lieuNaissance: d.birthPlace.trim(),
+            // Codes ISO seulement si la liste des pays a été proposée (sinon saisie libre dans extraField1)
+            paysDelivrance: docId === 'passport' && countriesAvailable ? d.issuingCountry || undefined : undefined,
+            paysNaissance:
+              WITH_BIRTH.includes(docId) && d.bornAbroad && countriesAvailable ? d.birthCountry || undefined : undefined,
             infoComplementaire: d.extraField1.trim(),
             datePerte: date,
             lieuPerte: place.trim(),
@@ -368,6 +442,8 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
           description: description.trim(),
           photoRecto: recto ?? undefined,
           photoVerso: verso ?? undefined,
+          paysDelivrance: typeId === 'passport' && countriesAvailable ? foundIssuingCountry || undefined : undefined,
+          numeroDocument: typeId === 'carte-grise' ? foundPlate.trim() : undefined,
         });
         createdFound.current[typeId] = String(decouverte.id);
         saved = true;
@@ -412,7 +488,11 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
   const docIsComplete = (docId: string) => {
     const d = docs[docId];
     const nameOk = nomComplet(useSharedName ? sharedName : d.ownerName);
-    return nameOk && (docId !== 'cni' || (!!d.birthDate && lieuValide(d.birthPlace)));
+    const birthOk =
+      !WITH_BIRTH.includes(docId) ||
+      (!!d.birthDate && lieuValide(d.birthPlace) && (!d.bornAbroad || !countriesAvailable || !!d.birthCountry));
+    const plateOk = docId !== 'carte-grise' || !!d.documentNumber.trim();
+    return nameOk && birthOk && plateOk;
   };
 
   const summary = (isLoss ? selectedDocs : foundDocTypes).map(id => SHORT_DOC_NAMES[id]).join(', ');
@@ -714,7 +794,7 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
                                 {!useSharedName && (
                                   <Field
                                     id={`${docId}-ownerName`}
-                                    label="Nom complet"
+                                    label={ownerNameLabel(docId)}
                                     required
                                     error={errors[`${docId}.ownerName`]}
                                     hint="Tel qu'il est écrit sur le document."
@@ -733,6 +813,81 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
                                 {DOC_EXTRA_FIELDS[docId].map(f => {
                                   const errorKey = `${docId}.${f.key}`;
                                   const fieldId = `${docId}-${f.key}`;
+
+                                  // Passeport : pays choisi dans la liste ISO ; sans elle, saisie libre (champ ci-dessous)
+                                  if (docId === 'passport' && f.key === 'extraField1' && countriesAvailable) {
+                                    const countryId = `${docId}-issuingCountry`;
+                                    const countryError = errors[`${docId}.issuingCountry`];
+                                    return (
+                                      <Field key={f.key} id={countryId} label="Pays de délivrance" error={countryError}>
+                                        <PaysSelect
+                                          id={countryId}
+                                          value={d.issuingCountry}
+                                          onChange={code => updateDoc(docId, { issuingCountry: code })}
+                                          pays={countryList.pays}
+                                          hasError={!!countryError}
+                                          describedBy={countryError ? `${countryId}-error` : undefined}
+                                        />
+                                      </Field>
+                                    );
+                                  }
+
+                                  // Lieu de naissance : suggestions en Côte d'Ivoire, ou pays de naissance si né(e) à l'étranger
+                                  if (f.key === 'birthPlace') {
+                                    const countryId = `${docId}-birthCountry`;
+                                    const countryError = errors[`${docId}.birthCountry`];
+                                    return (
+                                      <React.Fragment key={f.key}>
+                                        <div>
+                                          <Field
+                                            id={fieldId}
+                                            label={d.bornAbroad ? 'Ville de naissance' : f.label}
+                                            required={f.required}
+                                            hint={d.bornAbroad ? 'Telle qu’elle figure sur le document.' : undefined}
+                                            error={errors[errorKey]}
+                                          >
+                                            <LieuInput
+                                              id={fieldId}
+                                              value={d.birthPlace}
+                                              onChange={texte => updateDoc(docId, { birthPlace: texte })}
+                                              suggestions={!d.bornAbroad}
+                                              hasError={!!errors[errorKey]}
+                                              describedBy={errors[errorKey] ? `${fieldId}-error` : undefined}
+                                              placeholder={d.bornAbroad ? 'ex. Ouagadougou' : f.placeholder}
+                                            />
+                                          </Field>
+                                          {countriesAvailable && (
+                                            <label className="mt-1 flex items-center gap-3 min-h-11 cursor-pointer">
+                                              <input
+                                                type="checkbox"
+                                                id={`${docId}-bornAbroad`}
+                                                checked={d.bornAbroad}
+                                                onChange={e =>
+                                                  updateDoc(docId, { bornAbroad: e.target.checked, birthCountry: '' })
+                                                }
+                                                className="w-5 h-5 rounded accent-indigo-600 cursor-pointer"
+                                              />
+                                              <span className="text-sm text-slate-800">Né(e) à l’étranger</span>
+                                            </label>
+                                          )}
+                                        </div>
+                                        {d.bornAbroad && countriesAvailable && (
+                                          <Field id={countryId} label="Pays de naissance" required error={countryError}>
+                                            <PaysSelect
+                                              id={countryId}
+                                              value={d.birthCountry}
+                                              onChange={code => updateDoc(docId, { birthCountry: code })}
+                                              pays={countryList.pays}
+                                              exclure={SAUF_COTE_IVOIRE}
+                                              hasError={!!countryError}
+                                              describedBy={countryError ? `${countryId}-error` : undefined}
+                                            />
+                                          </Field>
+                                        )}
+                                      </React.Fragment>
+                                    );
+                                  }
+
                                   return (
                                     <Field key={f.key} id={fieldId} label={f.label} required={f.required} hint={f.hint} error={errors[errorKey]}>
                                       <input
@@ -778,6 +933,49 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
                             className={inputClass(!!errors.foundOwnerName)}
                           />
                         </Field>
+
+                        {foundDocTypes.includes('passport') && countriesAvailable && (
+                          <Field
+                            id="found-issuingCountry"
+                            label={foundDocTypes.length > 1 ? 'Pays de délivrance du passeport' : 'Pays de délivrance'}
+                            error={errors.foundIssuingCountry}
+                            hint="Il figure sur la page d’identité du passeport."
+                          >
+                            <PaysSelect
+                              id="found-issuingCountry"
+                              value={foundIssuingCountry}
+                              onChange={code => {
+                                setFoundIssuingCountry(code);
+                                clearError('foundIssuingCountry');
+                              }}
+                              pays={countryList.pays}
+                              hasError={!!errors.foundIssuingCountry}
+                              describedBy={errors.foundIssuingCountry ? 'found-issuingCountry-error' : undefined}
+                            />
+                          </Field>
+                        )}
+
+                        {foundDocTypes.includes('carte-grise') && (
+                          <Field
+                            id="found-plate"
+                            label={foundDocTypes.length > 1 ? "Immatriculation sur la carte grise" : "Numéro d'immatriculation"}
+                            required
+                            error={errors.foundPlate}
+                            hint="La plaque du véhicule, inscrite sur la carte grise."
+                          >
+                            <input
+                              id="found-plate"
+                              value={foundPlate}
+                              onChange={e => {
+                                setFoundPlate(e.target.value);
+                                clearError('foundPlate');
+                              }}
+                              placeholder="ex. 1234 AB 01"
+                              autoComplete="off"
+                              className={`${inputClass(!!errors.foundPlate)} font-mono`}
+                            />
+                          </Field>
+                        )}
                       </div>
                     )}
 
@@ -868,7 +1066,7 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
               )}
 
               {/* Actions : toujours visibles en bas de l'écran */}
-              <div className="sticky bottom-0 z-10 flex items-center gap-3 px-5 sm:px-8 py-4 bg-white/95 backdrop-blur border-t border-slate-200 rounded-b-3xl pb-[max(1rem,env(safe-area-inset-bottom))]">
+              <div data-actions-collantes className="sticky bottom-0 z-10 flex items-center gap-3 px-5 sm:px-8 py-4 bg-white/95 backdrop-blur border-t border-slate-200 rounded-b-3xl pb-[max(1rem,env(safe-area-inset-bottom))]">
                 {step > 0 && (
                   <Button variant="ghost" size="lg" onClick={() => goToStep(step - 1)} className="px-3 sm:px-4" aria-label="Étape précédente">
                     <ArrowLeft className="w-4 h-4" aria-hidden="true" />

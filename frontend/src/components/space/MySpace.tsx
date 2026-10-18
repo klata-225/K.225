@@ -18,7 +18,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { User, Demande, DeclarationPerte, DeclarationDecouverte, Position } from '../../types';
-import { DOCUMENT_CONFIGS, getDocumentPricing } from '../../data';
+import { useTarifs } from '../../lib/tarifs';
 import { argent, commissariat, compte, documents, dossiers, frais, temoignages } from '../../api/klata';
 import { ApiNotification, ApiPropositionPack } from '../../api/types';
 import NotificationsList from './NotificationsList';
@@ -89,18 +89,6 @@ export interface Wallet {
 const fcfa = (n: number) => `${n.toLocaleString('fr-FR')} F`;
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : 'Une erreur est survenue.');
-
-/** Montants du dossier : ceux fixés par KLATA, à défaut la grille du type de document. */
-const rewardFor = (demande: Demande) => {
-  const config = DOCUMENT_CONFIGS.find(
-    c => demande.docName.toLowerCase().includes(c.id) || c.name.toLowerCase().includes(demande.docName.toLowerCase())
-  );
-  const pricing = getDocumentPricing(config?.id || demande.docName);
-  return {
-    total: demande.rewardAmount || pricing.rewardAmount,
-    share: demande.inventeurPaidAmount || pricing.inventorShare,
-  };
-};
 
 /** Cache tout sauf les trois derniers caractères, tant que la récompense n'est pas consignée. */
 const maskValue = (value?: string) => {
@@ -182,6 +170,16 @@ export default function MySpace({
   notice,
   onDismissNotice,
 }: MySpaceProps) {
+  const { tarifDe } = useTarifs();
+  /** Montants du dossier : ceux fixés par KLATA, à défaut la grille en vigueur du type de document. */
+  const rewardFor = (demande: Demande) => {
+    const pricing = tarifDe(demande.docName);
+    return {
+      total: demande.rewardAmount || pricing.rewardAmount,
+      share: demande.inventeurPaidAmount || pricing.inventorShare,
+    };
+  };
+
   // Rendez-vous de dépôt
   const [planFor, setPlanFor] = useState<Demande | null>(null);
   const [planStation, setPlanStation] = useState<StationOption | null>(null);
@@ -1138,9 +1136,10 @@ export default function MySpace({
               <div key={offer.dossiers.join('-')} className="p-5 bg-indigo-900 text-white rounded-3xl space-y-3">
                 <p className="text-lg font-semibold">Vos {offer.dossiers.length} pièces ensemble</p>
                 <p className="text-sm text-indigo-100/80">
-                  Elles ont été trouvées par la même personne. Payez-les en une fois :{' '}
+                  Elles ont été trouvées par la même personne. Si vous le souhaitez, payez-les en une fois :{' '}
                   <strong className="text-white">{fcfa(offer.montant_pack)}</strong> au lieu de{' '}
-                  <span className="line-through">{fcfa(offer.montant_unitaire_total)}</span>.
+                  <span className="line-through">{fcfa(offer.montant_unitaire_total)}</span>
+                  {offer.pourboires ? <>, pourboire de {fcfa(offer.pourboires)} compris</> : null}.
                 </p>
                 <Button variant="success" size="lg" className="w-full" disabled={packBusy} onClick={() => payPack(offer)}>
                   <Coins className="w-5 h-5" aria-hidden="true" />

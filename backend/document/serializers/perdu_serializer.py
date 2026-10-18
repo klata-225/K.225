@@ -5,7 +5,8 @@ from rest_framework import serializers
 
 from base.utils import normaliser_telephone, valider_telephone_ci
 from document.models.perdu import DeclarationPerte
-from document.serializers.type_document_serializer import TypeDocumentField, TypeDocumentSerializer
+from document.serializers.type_document_serializer import TypeDocumentField, TypeDocumentSerializer, exiger_numero
+from localisation.serializers import PaysField
 
 
 def valider_date_passee(valeur):
@@ -55,6 +56,9 @@ class DeclarationPerteSerializer(serializers.ModelSerializer):
     # Obligatoire sans compte : c'est ce numéro qui rattachera la déclaration
     # au compte créé plus tard. Par défaut, le numéro du compte connecté.
     telephone_contact = serializers.CharField(max_length=25, required=False, allow_blank=True)
+    # Codes ISO alpha-2 (« FR ») ; vide : Côte d'Ivoire ou non précisé
+    pays_naissance = PaysField()
+    pays_delivrance = PaysField()
 
     class Meta:
         model = DeclarationPerte
@@ -70,6 +74,8 @@ class DeclarationPerteSerializer(serializers.ModelSerializer):
             'nom_proprietaire',
             'date_naissance',
             'lieu_naissance',
+            'pays_naissance',
+            'pays_delivrance',
             'info_complementaire',
             'date_perte',
             'lieu_perte',
@@ -129,4 +135,5 @@ class DeclarationPerteSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     {'piece_identite_recto': "Connectez-vous pour joindre une pièce d'identité."}
                 )
+        exiger_numero(data, self.instance)
         return data

@@ -62,7 +62,7 @@ export default function TermsConsentBanner({ onOpenFullTerms }: TermsConsentBann
             </div>
 
             <p className="text-xs text-slate-300 leading-relaxed">
-              Pour garantir la sécurité des transactions et la protection des documents officiels, l'utilisation de <strong className="text-white">KLATA</strong> implique le respect strict du protocole de séquestre (90/10), du dépôt sous 48h en commissariat et de la conformité légale APDP-CI.
+              Pour garantir la sécurité des transactions et la protection des documents officiels, l'utilisation de <strong className="text-white">KLATA</strong> implique le respect strict du protocole de séquestre, du dépôt sous 48h en commissariat et de la conformité légale APDP-CI.
             </p>
 
             <div className="flex flex-wrap items-center gap-2 pt-1">

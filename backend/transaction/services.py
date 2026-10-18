@@ -14,7 +14,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from base.utils import generer_code_numerique
-from document.matching import calculer_score
+from document.matching import calculer_score, pays_compatibles
 from document.models.perdu import DeclarationPerte
 from document.models.trouver import DeclarationDecouverte
 from notification.services import notifier
@@ -122,6 +122,8 @@ def reclamer(demandeur, decouverte, perte=None, infos=None):
                 raise ErreurMetier("Cette déclaration de perte ne peut pas être utilisée pour cette pièce.")
             if dossiers_actifs_sur(declaration_perte=perte).exists():
                 raise ErreurMetier("Cette déclaration de perte est déjà utilisée dans une autre demande.")
+            if not pays_compatibles(perte.pays_delivrance_id, decouverte.pays_delivrance_id):
+                raise ErreurMetier("Cette pièce a été délivrée par un autre pays que celle que vous avez perdue.")
         elif infos:
             perte = DeclarationPerte.objects.create(
                 perdant=demandeur,

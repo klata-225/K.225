@@ -44,6 +44,9 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
 /** Type court de la pièce, pour le registre. */
 const shortDocType = (docName: string) => {
   const name = docName.toLowerCase();
+  // Avant « identité » et « carte » : l'attestation et la carte grise ont leurs propres libellés
+  if (name.includes('attestation')) return "Attestation d'identité";
+  if (name.includes('grise')) return 'Carte grise';
   if (name.includes('cni') || name.includes('identité')) return 'CNI';
   if (name.includes('passeport')) return 'Passeport';
   if (name.includes('permis')) return 'Permis de conduire';

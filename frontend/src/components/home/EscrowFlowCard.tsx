@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { Lock, Landmark, BadgeCheck } from 'lucide-react';
-import { DOCUMENT_CONFIGS } from '../../data';
+import { Pricing } from '../../data';
+import { useTarifs } from '../../lib/tarifs';
 
-const cni = DOCUMENT_CONFIGS.find(d => d.id === 'cni')!;
 const fcfa = (n: number) => `${n.toLocaleString('fr-FR')} FCFA`;
 
-const STEPS = [
+/** Étapes du parcours, avec les montants de la grille en vigueur pour une CNI. */
+const stepsFor = (cni: Pricing) => [
   {
     icon: Lock,
     who: 'Le propriétaire',
@@ -29,6 +30,8 @@ const STEPS = [
 
 /** Schéma du parcours séquestre : les étapes s'allument l'une après l'autre. */
 export default function EscrowFlowCard() {
+  const cni = useTarifs().tarifDe('cni');
+  const STEPS = stepsFor(cni);
   const reduceMotion = useReducedMotion();
   const [active, setActive] = useState(reduceMotion ? STEPS.length - 1 : 0);
 

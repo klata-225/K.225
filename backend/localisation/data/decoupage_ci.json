@@ -1,0 +1,4045 @@
+{
+ "source": "OpenStreetMap, import des décrets n° 2010-233 du 25 août 2010, n° 2011-263 du 28 septembre 2011, n° 2012-610/611/612 du 4 juillet 2012 et suivants (relations boundary=administrative : admin_level 4 district, 5 région, 6 département, 7 sous-préfecture, 8 commune d'Abidjan). © contributeurs OpenStreetMap, licence ODbL 1.0 (https://www.openstreetmap.org/copyright). Noms recoupés avec Wikipédia (« Départements de la Côte d'Ivoire », « Sous-préfectures de la Côte d'Ivoire », CC BY-SA 4.0). Extraction du 15/10/2026.",
+ "licence": "ODbL-1.0",
+ "anomalies": [
+  "OSM relation/19663533 (Département de Bouna) sans étiquettes : nommée d'après Wikipédia.",
+  "Cocody (OSM relation/3363950) absente des membres du département d'Abidjan : ajoutée.",
+  "Gohitafla : OSM y référence Madinani (relation/19591140, région du Kabadougou) au lieu de Maminigui (relation/19630404, orpheline, 7,36° N -5,89° E) : corrigé.",
+  "Maminigui (relation/19630404) rattachée à Gohitafla : orpheline dans OSM ; limite voisine de Gohitafla et d'Iriéfla.",
+  "Bouko (relation/19572919) rattachée à Bouna : orpheline dans OSM ; « Bouka », département de Bouna, dans Wikipédia.",
+  "Bouna (relation/19572915) rattachée à Bouna : orpheline dans OSM ; département de Bouna dans Wikipédia.",
+  "Bobi-Diarabana (relation/19572988, orpheline) écartée : ancienne sous-préfecture scindée en Bobi et Diarabana (décret n° 2012-610), toutes deux présentes sous Séguéla.",
+  "Nafana (relation/19671981, orpheline) écartée : doublon, Prikro et Kong ont chacun leur Nafana.",
+  "Gnanmangui (relation/19591205) : département Soubré dans OSM, Méagui retenu (Wikipédia (recensement 2014, « Gnamangui ») : Méagui a été détaché de Soubré).",
+  "Mahandiana-Sokourani (relation/19591126) : département Minignan dans OSM, Kaniasso retenu (Wikipédia (recensement 2014)).",
+  "Goulia (relation/19591132) : département Minignan dans OSM, Kaniasso retenu (Wikipédia (recensement 2014) ; sinon Kaniasso n'aurait qu'une sous-préfecture).",
+  "Sous-préfecture chef-lieu « Guitri » renommée « Guitry » comme son département."
+ ],
+ "districts": [
+  {
+   "nom": "Abidjan",
+   "autonome": true,
+   "code_iso": "CI-AB",
+   "osm_id": "relation/19671638"
+  },
+  {
+   "nom": "Bas-Sassandra",
+   "autonome": false,
+   "code_iso": "CI-BS",
+   "osm_id": "relation/19671472"
+  },
+  {
+   "nom": "Comoé",
+   "autonome": false,
+   "code_iso": "CI-CM",
+   "osm_id": "relation/19671471"
+  },
+  {
+   "nom": "Denguélé",
+   "autonome": false,
+   "code_iso": "CI-DN",
+   "osm_id": "relation/19671461"
+  },
+  {
+   "nom": "Gôh-Djiboua",
+   "autonome": false,
+   "code_iso": "CI-GD",
+   "osm_id": "relation/19671464"
+  },
+  {
+   "nom": "Lacs",
+   "autonome": false,
+   "code_iso": "CI-LC",
+   "osm_id": "relation/19671468"
+  },
+  {
+   "nom": "Lagunes",
+   "autonome": false,
+   "code_iso": "CI-LG",
+   "osm_id": "relation/19671465"
+  },
+  {
+   "nom": "Montagnes",
+   "autonome": false,
+   "code_iso": "CI-MG",
+   "osm_id": "relation/19671467"
+  },
+  {
+   "nom": "Sassandra-Marahoué",
+   "autonome": false,
+   "code_iso": "CI-SM",
+   "osm_id": "relation/19671469"
+  },
+  {
+   "nom": "Savanes",
+   "autonome": false,
+   "code_iso": "CI-SV",
+   "osm_id": "relation/19671470"
+  },
+  {
+   "nom": "Vallée du Bandama",
+   "autonome": false,
+   "code_iso": "CI-VB",
+   "osm_id": "relation/19671473"
+  },
+  {
+   "nom": "Woroba",
+   "autonome": false,
+   "code_iso": "CI-WR",
+   "osm_id": "relation/19671463"
+  },
+  {
+   "nom": "Yamoussoukro",
+   "autonome": true,
+   "code_iso": "CI-YM",
+   "osm_id": "relation/19671460"
+  },
+  {
+   "nom": "Zanzan",
+   "autonome": false,
+   "code_iso": "CI-ZZ",
+   "osm_id": "relation/19671466"
+  }
+ ],
+ "regions": [
+  {
+   "nom": "Agnéby-Tiassa",
+   "district": "Lagunes",
+   "osm_id": "relation/19671446"
+  },
+  {
+   "nom": "Bafing",
+   "district": "Woroba",
+   "osm_id": "relation/19671433"
+  },
+  {
+   "nom": "Bagoué",
+   "district": "Savanes",
+   "osm_id": "relation/19671437"
+  },
+  {
+   "nom": "Bounkani",
+   "district": "Zanzan",
+   "osm_id": "relation/19671431"
+  },
+  {
+   "nom": "Bélier",
+   "district": "Lacs",
+   "osm_id": "relation/19671450"
+  },
+  {
+   "nom": "Béré",
+   "district": "Woroba",
+   "osm_id": "relation/19671434"
+  },
+  {
+   "nom": "Cavally",
+   "district": "Montagnes",
+   "osm_id": "relation/19671443"
+  },
+  {
+   "nom": "Folon",
+   "district": "Denguélé",
+   "osm_id": "relation/19671454"
+  },
+  {
+   "nom": "Gbêkê",
+   "district": "Vallée du Bandama",
+   "osm_id": "relation/19671435"
+  },
+  {
+   "nom": "Gbôklé",
+   "district": "Bas-Sassandra",
+   "osm_id": "relation/19671457"
+  },
+  {
+   "nom": "Gontougo",
+   "district": "Zanzan",
+   "osm_id": "relation/19671430"
+  },
+  {
+   "nom": "Grands-Ponts",
+   "district": "Lagunes",
+   "osm_id": "relation/19671447"
+  },
+  {
+   "nom": "Guémon",
+   "district": "Montagnes",
+   "osm_id": "relation/19671442"
+  },
+  {
+   "nom": "Gôh",
+   "district": "Gôh-Djiboua",
+   "osm_id": "relation/19671452"
+  },
+  {
+   "nom": "Hambol",
+   "district": "Vallée du Bandama",
+   "osm_id": "relation/19671436"
+  },
+  {
+   "nom": "Haut-Sassandra",
+   "district": "Sassandra-Marahoué",
+   "osm_id": "relation/19671441"
+  },
+  {
+   "nom": "Iffou",
+   "district": "Lacs",
+   "osm_id": "relation/19671449"
+  },
+  {
+   "nom": "Indénié-Djuablin",
+   "district": "Comoé",
+   "osm_id": "relation/19671456"
+  },
+  {
+   "nom": "Kabadougou",
+   "district": "Denguélé",
+   "osm_id": "relation/19671453"
+  },
+  {
+   "nom": "La Mé",
+   "district": "Lagunes",
+   "osm_id": "relation/19671445"
+  },
+  {
+   "nom": "Lôh-Djiboua",
+   "district": "Gôh-Djiboua",
+   "osm_id": "relation/19671451"
+  },
+  {
+   "nom": "Marahoué",
+   "district": "Sassandra-Marahoué",
+   "osm_id": "relation/19671440"
+  },
+  {
+   "nom": "Moronou",
+   "district": "Lacs",
+   "osm_id": "relation/19672842"
+  },
+  {
+   "nom": "N'Zi",
+   "district": "Lacs",
+   "osm_id": "relation/19671448"
+  },
+  {
+   "nom": "Nawa",
+   "district": "Bas-Sassandra",
+   "osm_id": "relation/19671459"
+  },
+  {
+   "nom": "Poro",
+   "district": "Savanes",
+   "osm_id": "relation/19671439"
+  },
+  {
+   "nom": "San-Pédro",
+   "district": "Bas-Sassandra",
+   "osm_id": "relation/19671462"
+  },
+  {
+   "nom": "Sud-Comoé",
+   "district": "Comoé",
+   "osm_id": "relation/19671455"
+  },
+  {
+   "nom": "Tchologo",
+   "district": "Savanes",
+   "osm_id": "relation/19671438"
+  },
+  {
+   "nom": "Tonkpi",
+   "district": "Montagnes",
+   "osm_id": "relation/19671444"
+  },
+  {
+   "nom": "Worodougou",
+   "district": "Woroba",
+   "osm_id": "relation/19671432"
+  }
+ ],
+ "departements": [
+  {
+   "nom": "Abengourou",
+   "district": "Comoé",
+   "region": "Indénié-Djuablin",
+   "osm_id": "relation/19663886"
+  },
+  {
+   "nom": "Abidjan",
+   "district": "Abidjan",
+   "region": null,
+   "osm_id": "relation/19671637"
+  },
+  {
+   "nom": "Aboisso",
+   "district": "Comoé",
+   "region": "Sud-Comoé",
+   "osm_id": "relation/19661296"
+  },
+  {
+   "nom": "Adiaké",
+   "district": "Comoé",
+   "region": "Sud-Comoé",
+   "osm_id": "relation/19661295"
+  },
+  {
+   "nom": "Adzopé",
+   "district": "Lagunes",
+   "region": "La Mé",
+   "osm_id": "relation/19660059"
+  },
+  {
+   "nom": "Agboville",
+   "district": "Lagunes",
+   "region": "Agnéby-Tiassa",
+   "osm_id": "relation/19660058"
+  },
+  {
+   "nom": "Agnibilékrou",
+   "district": "Comoé",
+   "region": "Indénié-Djuablin",
+   "osm_id": "relation/19663885"
+  },
+  {
+   "nom": "Akoupé",
+   "district": "Lagunes",
+   "region": "La Mé",
+   "osm_id": "relation/19660057"
+  },
+  {
+   "nom": "Alépé",
+   "district": "Lagunes",
+   "region": "La Mé",
+   "osm_id": "relation/19661299"
+  },
+  {
+   "nom": "Arrah",
+   "district": "Lacs",
+   "region": "Moronou",
+   "osm_id": "relation/19663883"
+  },
+  {
+   "nom": "Attiégouakro",
+   "district": "Yamoussoukro",
+   "region": null,
+   "osm_id": "relation/19661304"
+  },
+  {
+   "nom": "Bangolo",
+   "district": "Montagnes",
+   "region": "Guémon",
+   "osm_id": "relation/19663896"
+  },
+  {
+   "nom": "Bettié",
+   "district": "Comoé",
+   "region": "Indénié-Djuablin",
+   "osm_id": "relation/19663884"
+  },
+  {
+   "nom": "Biankouma",
+   "district": "Montagnes",
+   "region": "Tonkpi",
+   "osm_id": "relation/19663895"
+  },
+  {
+   "nom": "Bloléquin",
+   "district": "Montagnes",
+   "region": "Cavally",
+   "osm_id": "relation/19663890"
+  },
+  {
+   "nom": "Bocanda",
+   "district": "Lacs",
+   "region": "N'Zi",
+   "osm_id": "relation/19665003"
+  },
+  {
+   "nom": "Bondoukou",
+   "district": "Zanzan",
+   "region": "Gontougo",
+   "osm_id": "relation/19663534"
+  },
+  {
+   "nom": "Bongouanou",
+   "district": "Lacs",
+   "region": "Moronou",
+   "osm_id": "relation/19665004"
+  },
+  {
+   "nom": "Bonon",
+   "district": "Sassandra-Marahoué",
+   "region": "Marahoué",
+   "osm_id": "relation/19673237"
+  },
+  {
+   "nom": "Botro",
+   "district": "Vallée du Bandama",
+   "region": "Gbêkê",
+   "osm_id": "relation/19661291"
+  },
+  {
+   "nom": "Bouaflé",
+   "district": "Sassandra-Marahoué",
+   "region": "Marahoué",
+   "osm_id": "relation/19663900"
+  },
+  {
+   "nom": "Bouaké",
+   "district": "Vallée du Bandama",
+   "region": "Gbêkê",
+   "osm_id": "relation/19661290"
+  },
+  {
+   "nom": "Bouna",
+   "district": "Zanzan",
+   "region": "Bounkani",
+   "osm_id": "relation/19663533"
+  },
+  {
+   "nom": "Boundiali",
+   "district": "Savanes",
+   "region": "Bagoué",
+   "osm_id": "relation/19664601"
+  },
+  {
+   "nom": "Buyo",
+   "district": "Bas-Sassandra",
+   "region": "Nawa",
+   "osm_id": "relation/19672829"
+  },
+  {
+   "nom": "Béoumi",
+   "district": "Vallée du Bandama",
+   "region": "Gbêkê",
+   "osm_id": "relation/19661292"
+  },
+  {
+   "nom": "Dabakala",
+   "district": "Vallée du Bandama",
+   "region": "Hambol",
+   "osm_id": "relation/19661289"
+  },
+  {
+   "nom": "Dabou",
+   "district": "Lagunes",
+   "region": "Grands-Ponts",
+   "osm_id": "relation/19661298"
+  },
+  {
+   "nom": "Daloa",
+   "district": "Sassandra-Marahoué",
+   "region": "Haut-Sassandra",
+   "osm_id": "relation/19660041"
+  },
+  {
+   "nom": "Danané",
+   "district": "Montagnes",
+   "region": "Tonkpi",
+   "osm_id": "relation/19663894"
+  },
+  {
+   "nom": "Daoukro",
+   "district": "Lacs",
+   "region": "Iffou",
+   "osm_id": "relation/19665005"
+  },
+  {
+   "nom": "Dianra",
+   "district": "Woroba",
+   "region": "Worodougou",
+   "osm_id": "relation/19672826"
+  },
+  {
+   "nom": "Didiévi",
+   "district": "Lacs",
+   "region": "Bélier",
+   "osm_id": "relation/19661303"
+  },
+  {
+   "nom": "Dikodougou",
+   "district": "Savanes",
+   "region": "Poro",
+   "osm_id": "relation/19664602"
+  },
+  {
+   "nom": "Dimbokro",
+   "district": "Lacs",
+   "region": "N'Zi",
+   "osm_id": "relation/19665006"
+  },
+  {
+   "nom": "Divo",
+   "district": "Gôh-Djiboua",
+   "region": "Lôh-Djiboua",
+   "osm_id": "relation/19664609"
+  },
+  {
+   "nom": "Djékanou",
+   "district": "Lacs",
+   "region": "Bélier",
+   "osm_id": "relation/19672833"
+  },
+  {
+   "nom": "Doropo",
+   "district": "Zanzan",
+   "region": "Bounkani",
+   "osm_id": "relation/19663532"
+  },
+  {
+   "nom": "Duékoué",
+   "district": "Montagnes",
+   "region": "Guémon",
+   "osm_id": "relation/19663889"
+  },
+  {
+   "nom": "Facobly",
+   "district": "Montagnes",
+   "region": "Guémon",
+   "osm_id": "relation/19672827"
+  },
+  {
+   "nom": "Ferkessédougou",
+   "district": "Savanes",
+   "region": "Tchologo",
+   "osm_id": "relation/19664603"
+  },
+  {
+   "nom": "Fresco",
+   "district": "Bas-Sassandra",
+   "region": "Gbôklé",
+   "osm_id": "relation/19664610"
+  },
+  {
+   "nom": "Gagnoa",
+   "district": "Gôh-Djiboua",
+   "region": "Gôh",
+   "osm_id": "relation/19660043"
+  },
+  {
+   "nom": "Gbéléban",
+   "district": "Denguélé",
+   "region": "Kabadougou",
+   "osm_id": "relation/19672824"
+  },
+  {
+   "nom": "Gohitafla",
+   "district": "Sassandra-Marahoué",
+   "region": "Marahoué",
+   "osm_id": "relation/19673236"
+  },
+  {
+   "nom": "Grand-Bassam",
+   "district": "Comoé",
+   "region": "Sud-Comoé",
+   "osm_id": "relation/19661294"
+  },
+  {
+   "nom": "Grand-Lahou",
+   "district": "Lagunes",
+   "region": "Grands-Ponts",
+   "osm_id": "relation/19661297"
+  },
+  {
+   "nom": "Guiglo",
+   "district": "Montagnes",
+   "region": "Cavally",
+   "osm_id": "relation/19663888"
+  },
+  {
+   "nom": "Guitry",
+   "district": "Gôh-Djiboua",
+   "region": "Lôh-Djiboua",
+   "osm_id": "relation/19664611"
+  },
+  {
+   "nom": "Guéyo",
+   "district": "Bas-Sassandra",
+   "region": "Nawa",
+   "osm_id": "relation/19660052"
+  },
+  {
+   "nom": "Issia",
+   "district": "Sassandra-Marahoué",
+   "region": "Haut-Sassandra",
+   "osm_id": "relation/19660040"
+  },
+  {
+   "nom": "Jacqueville",
+   "district": "Lagunes",
+   "region": "Grands-Ponts",
+   "osm_id": "relation/19663903"
+  },
+  {
+   "nom": "Kani",
+   "district": "Woroba",
+   "region": "Worodougou",
+   "osm_id": "relation/19661285"
+  },
+  {
+   "nom": "Kaniasso",
+   "district": "Denguélé",
+   "region": "Folon",
+   "osm_id": "relation/19660048"
+  },
+  {
+   "nom": "Katiola",
+   "district": "Vallée du Bandama",
+   "region": "Hambol",
+   "osm_id": "relation/19661288"
+  },
+  {
+   "nom": "Kong",
+   "district": "Savanes",
+   "region": "Tchologo",
+   "osm_id": "relation/19672832"
+  },
+  {
+   "nom": "Korhogo",
+   "district": "Savanes",
+   "region": "Poro",
+   "osm_id": "relation/19664604"
+  },
+  {
+   "nom": "Koro",
+   "district": "Woroba",
+   "region": "Bafing",
+   "osm_id": "relation/19660055"
+  },
+  {
+   "nom": "Kouassi-Kouassikro",
+   "district": "Lacs",
+   "region": "N'Zi",
+   "osm_id": "relation/19672831"
+  },
+  {
+   "nom": "Kouibly",
+   "district": "Montagnes",
+   "region": "Guémon",
+   "osm_id": "relation/19663893"
+  },
+  {
+   "nom": "Koun-Fao",
+   "district": "Zanzan",
+   "region": "Gontougo",
+   "osm_id": "relation/19663531"
+  },
+  {
+   "nom": "Kounahiri",
+   "district": "Woroba",
+   "region": "Béré",
+   "osm_id": "relation/19663899"
+  },
+  {
+   "nom": "Kouto",
+   "district": "Savanes",
+   "region": "Bagoué",
+   "osm_id": "relation/19664605"
+  },
+  {
+   "nom": "Lakota",
+   "district": "Gôh-Djiboua",
+   "region": "Lôh-Djiboua",
+   "osm_id": "relation/19664612"
+  },
+  {
+   "nom": "M'Bahiakro",
+   "district": "Lacs",
+   "region": "Iffou",
+   "osm_id": "relation/19665007"
+  },
+  {
+   "nom": "M'Batto",
+   "district": "Lacs",
+   "region": "Moronou",
+   "osm_id": "relation/19666910"
+  },
+  {
+   "nom": "M'Bengué",
+   "district": "Savanes",
+   "region": "Poro",
+   "osm_id": "relation/19672828"
+  },
+  {
+   "nom": "Madinani",
+   "district": "Denguélé",
+   "region": "Kabadougou",
+   "osm_id": "relation/19660047"
+  },
+  {
+   "nom": "Man",
+   "district": "Montagnes",
+   "region": "Tonkpi",
+   "osm_id": "relation/19663892"
+  },
+  {
+   "nom": "Mankono",
+   "district": "Woroba",
+   "region": "Béré",
+   "osm_id": "relation/19661284"
+  },
+  {
+   "nom": "Minignan",
+   "district": "Denguélé",
+   "region": "Folon",
+   "osm_id": "relation/19660046"
+  },
+  {
+   "nom": "Méagui",
+   "district": "Bas-Sassandra",
+   "region": "Nawa",
+   "osm_id": "relation/19672830"
+  },
+  {
+   "nom": "Nassian",
+   "district": "Zanzan",
+   "region": "Bounkani",
+   "osm_id": "relation/19663530"
+  },
+  {
+   "nom": "Niakaramadougou",
+   "district": "Vallée du Bandama",
+   "region": "Hambol",
+   "osm_id": "relation/19661287"
+  },
+  {
+   "nom": "Odienné",
+   "district": "Denguélé",
+   "region": "Kabadougou",
+   "osm_id": "relation/19660045"
+  },
+  {
+   "nom": "Ouangolodougou",
+   "district": "Savanes",
+   "region": "Tchologo",
+   "osm_id": "relation/19664606"
+  },
+  {
+   "nom": "Ouaninou",
+   "district": "Woroba",
+   "region": "Bafing",
+   "osm_id": "relation/19660054"
+  },
+  {
+   "nom": "Ouellé",
+   "district": "Lacs",
+   "region": "Iffou",
+   "osm_id": "relation/19672928"
+  },
+  {
+   "nom": "Oumé",
+   "district": "Gôh-Djiboua",
+   "region": "Gôh",
+   "osm_id": "relation/19660042"
+  },
+  {
+   "nom": "Prikro",
+   "district": "Lacs",
+   "region": "Iffou",
+   "osm_id": "relation/19664600"
+  },
+  {
+   "nom": "Sakassou",
+   "district": "Vallée du Bandama",
+   "region": "Gbêkê",
+   "osm_id": "relation/19661286"
+  },
+  {
+   "nom": "Samatiguila",
+   "district": "Denguélé",
+   "region": "Kabadougou",
+   "osm_id": "relation/19660044"
+  },
+  {
+   "nom": "San-Pédro",
+   "district": "Bas-Sassandra",
+   "region": "San-Pédro",
+   "osm_id": "relation/19660051"
+  },
+  {
+   "nom": "Sandégué",
+   "district": "Zanzan",
+   "region": "Gontougo",
+   "osm_id": "relation/19663529"
+  },
+  {
+   "nom": "Sassandra",
+   "district": "Bas-Sassandra",
+   "region": "Gbôklé",
+   "osm_id": "relation/19660050"
+  },
+  {
+   "nom": "Sikensi",
+   "district": "Lagunes",
+   "region": "Agnéby-Tiassa",
+   "osm_id": "relation/19663901"
+  },
+  {
+   "nom": "Sinfra",
+   "district": "Sassandra-Marahoué",
+   "region": "Marahoué",
+   "osm_id": "relation/19663898"
+  },
+  {
+   "nom": "Sinématiali",
+   "district": "Savanes",
+   "region": "Poro",
+   "osm_id": "relation/19664607"
+  },
+  {
+   "nom": "Sipilou",
+   "district": "Montagnes",
+   "region": "Tonkpi",
+   "osm_id": "relation/19672822"
+  },
+  {
+   "nom": "Soubré",
+   "district": "Bas-Sassandra",
+   "region": "Nawa",
+   "osm_id": "relation/19660049"
+  },
+  {
+   "nom": "Séguéla",
+   "district": "Woroba",
+   "region": "Worodougou",
+   "osm_id": "relation/19663535"
+  },
+  {
+   "nom": "Séguélon",
+   "district": "Denguélé",
+   "region": "Kabadougou",
+   "osm_id": "relation/19672823"
+  },
+  {
+   "nom": "Taabo",
+   "district": "Lagunes",
+   "region": "Agnéby-Tiassa",
+   "osm_id": "relation/19672825"
+  },
+  {
+   "nom": "Tabou",
+   "district": "Bas-Sassandra",
+   "region": "San-Pédro",
+   "osm_id": "relation/19671458"
+  },
+  {
+   "nom": "Tanda",
+   "district": "Zanzan",
+   "region": "Gontougo",
+   "osm_id": "relation/19663528"
+  },
+  {
+   "nom": "Taï",
+   "district": "Montagnes",
+   "region": "Cavally",
+   "osm_id": "relation/19672851"
+  },
+  {
+   "nom": "Tengréla",
+   "district": "Savanes",
+   "region": "Bagoué",
+   "osm_id": "relation/19664608"
+  },
+  {
+   "nom": "Tiapoum",
+   "district": "Comoé",
+   "region": "Sud-Comoé",
+   "osm_id": "relation/19661293"
+  },
+  {
+   "nom": "Tiassalé",
+   "district": "Lagunes",
+   "region": "Agnéby-Tiassa",
+   "osm_id": "relation/19663902"
+  },
+  {
+   "nom": "Tiébissou",
+   "district": "Lacs",
+   "region": "Bélier",
+   "osm_id": "relation/19661302"
+  },
+  {
+   "nom": "Touba",
+   "district": "Woroba",
+   "region": "Bafing",
+   "osm_id": "relation/19660053"
+  },
+  {
+   "nom": "Toulepleu",
+   "district": "Montagnes",
+   "region": "Cavally",
+   "osm_id": "relation/19663887"
+  },
+  {
+   "nom": "Toumodi",
+   "district": "Lacs",
+   "region": "Bélier",
+   "osm_id": "relation/19661301"
+  },
+  {
+   "nom": "Transua",
+   "district": "Zanzan",
+   "region": "Gontougo",
+   "osm_id": "relation/19663526"
+  },
+  {
+   "nom": "Téhini",
+   "district": "Zanzan",
+   "region": "Bounkani",
+   "osm_id": "relation/19663527"
+  },
+  {
+   "nom": "Vavoua",
+   "district": "Sassandra-Marahoué",
+   "region": "Haut-Sassandra",
+   "osm_id": "relation/19660039"
+  },
+  {
+   "nom": "Yakassé-Attobrou",
+   "district": "Lagunes",
+   "region": "La Mé",
+   "osm_id": "relation/19660056"
+  },
+  {
+   "nom": "Yamoussoukro",
+   "district": "Yamoussoukro",
+   "region": null,
+   "osm_id": "relation/19661300"
+  },
+  {
+   "nom": "Zouan-Hounien",
+   "district": "Montagnes",
+   "region": "Tonkpi",
+   "osm_id": "relation/19663891"
+  },
+  {
+   "nom": "Zoukougbeu",
+   "district": "Sassandra-Marahoué",
+   "region": "Haut-Sassandra",
+   "osm_id": "relation/19661305"
+  },
+  {
+   "nom": "Zuénoula",
+   "district": "Sassandra-Marahoué",
+   "region": "Marahoué",
+   "osm_id": "relation/19663897"
+  }
+ ],
+ "sous_prefectures": [
+  {
+   "nom": "Abengourou",
+   "departement": "Abengourou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19638691"
+  },
+  {
+   "nom": "Amélékia",
+   "departement": "Abengourou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19640493"
+  },
+  {
+   "nom": "Aniassué",
+   "departement": "Abengourou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19640489"
+  },
+  {
+   "nom": "Ebilassokro",
+   "departement": "Abengourou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19640487"
+  },
+  {
+   "nom": "Niablé",
+   "departement": "Abengourou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19640482"
+  },
+  {
+   "nom": "Yakassé-Féyassé",
+   "departement": "Abengourou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19640478"
+  },
+  {
+   "nom": "Zaranou",
+   "departement": "Abengourou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19640475"
+  },
+  {
+   "nom": "Abobo",
+   "departement": "Abidjan",
+   "type": "commune",
+   "osm_id": "relation/3377895"
+  },
+  {
+   "nom": "Adjamé",
+   "departement": "Abidjan",
+   "type": "commune",
+   "osm_id": "relation/3377835"
+  },
+  {
+   "nom": "Anyama",
+   "departement": "Abidjan",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619222"
+  },
+  {
+   "nom": "Attécoubé",
+   "departement": "Abidjan",
+   "type": "commune",
+   "osm_id": "relation/3377820"
+  },
+  {
+   "nom": "Bingerville",
+   "departement": "Abidjan",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619219"
+  },
+  {
+   "nom": "Brofodoumé",
+   "departement": "Abidjan",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619217"
+  },
+  {
+   "nom": "Cocody",
+   "departement": "Abidjan",
+   "type": "commune",
+   "osm_id": "relation/3363950"
+  },
+  {
+   "nom": "Koumassi",
+   "departement": "Abidjan",
+   "type": "commune",
+   "osm_id": "relation/3377741"
+  },
+  {
+   "nom": "Marcory",
+   "departement": "Abidjan",
+   "type": "commune",
+   "osm_id": "relation/3308780"
+  },
+  {
+   "nom": "Plateau",
+   "departement": "Abidjan",
+   "type": "commune",
+   "osm_id": "relation/3308306"
+  },
+  {
+   "nom": "Port-Bouët",
+   "departement": "Abidjan",
+   "type": "commune",
+   "osm_id": "relation/3377873"
+  },
+  {
+   "nom": "Songon",
+   "departement": "Abidjan",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619213"
+  },
+  {
+   "nom": "Treichville",
+   "departement": "Abidjan",
+   "type": "commune",
+   "osm_id": "relation/3308305"
+  },
+  {
+   "nom": "Yopougon",
+   "departement": "Abidjan",
+   "type": "commune",
+   "osm_id": "relation/3377881"
+  },
+  {
+   "nom": "Aboisso",
+   "departement": "Aboisso",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543707"
+  },
+  {
+   "nom": "Adaou",
+   "departement": "Aboisso",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543701"
+  },
+  {
+   "nom": "Adjouan",
+   "departement": "Aboisso",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543697"
+  },
+  {
+   "nom": "Ayamé",
+   "departement": "Aboisso",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543693"
+  },
+  {
+   "nom": "Bianouan",
+   "departement": "Aboisso",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543688"
+  },
+  {
+   "nom": "Kouakro",
+   "departement": "Aboisso",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543680"
+  },
+  {
+   "nom": "Maféré",
+   "departement": "Aboisso",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543677"
+  },
+  {
+   "nom": "Yaou",
+   "departement": "Aboisso",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543674"
+  },
+  {
+   "nom": "Adiaké",
+   "departement": "Adiaké",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543670"
+  },
+  {
+   "nom": "Assinie-Mafia",
+   "departement": "Adiaké",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543666"
+  },
+  {
+   "nom": "Etùéboué",
+   "departement": "Adiaké",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543661"
+  },
+  {
+   "nom": "Adzopé",
+   "departement": "Adzopé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591377"
+  },
+  {
+   "nom": "Agou",
+   "departement": "Adzopé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591372"
+  },
+  {
+   "nom": "Annépé",
+   "departement": "Adzopé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591369"
+  },
+  {
+   "nom": "Assikoi",
+   "departement": "Adzopé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591366"
+  },
+  {
+   "nom": "Bécédi-Brignan",
+   "departement": "Adzopé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591364"
+  },
+  {
+   "nom": "Yakassé-Mé",
+   "departement": "Adzopé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591361"
+  },
+  {
+   "nom": "Aboudé",
+   "departement": "Agboville",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591359"
+  },
+  {
+   "nom": "Agboville",
+   "departement": "Agboville",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591352"
+  },
+  {
+   "nom": "Ananguié",
+   "departement": "Agboville",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591357"
+  },
+  {
+   "nom": "Attobrou",
+   "departement": "Agboville",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591350"
+  },
+  {
+   "nom": "Azaguié",
+   "departement": "Agboville",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591348"
+  },
+  {
+   "nom": "Céchi",
+   "departement": "Agboville",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591346"
+  },
+  {
+   "nom": "Grand-Morié",
+   "departement": "Agboville",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591344"
+  },
+  {
+   "nom": "Guessiguié",
+   "departement": "Agboville",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591340"
+  },
+  {
+   "nom": "Loviguié",
+   "departement": "Agboville",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591337"
+  },
+  {
+   "nom": "Oress-Krobou",
+   "departement": "Agboville",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591335"
+  },
+  {
+   "nom": "Rubino",
+   "departement": "Agboville",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591333"
+  },
+  {
+   "nom": "Agnibilékrou",
+   "departement": "Agnibilékrou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19640472"
+  },
+  {
+   "nom": "Akoboissué",
+   "departement": "Agnibilékrou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19640469"
+  },
+  {
+   "nom": "Damé",
+   "departement": "Agnibilékrou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19640467"
+  },
+  {
+   "nom": "Duffrébo",
+   "departement": "Agnibilékrou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19640463"
+  },
+  {
+   "nom": "Tanguélan",
+   "departement": "Agnibilékrou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19640461"
+  },
+  {
+   "nom": "Afféry",
+   "departement": "Akoupé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591331"
+  },
+  {
+   "nom": "Akoupé",
+   "departement": "Akoupé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591327"
+  },
+  {
+   "nom": "Békouéfin",
+   "departement": "Akoupé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591324"
+  },
+  {
+   "nom": "Aboisso-Comoé",
+   "departement": "Alépé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619211"
+  },
+  {
+   "nom": "Allosso",
+   "departement": "Alépé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619203"
+  },
+  {
+   "nom": "Alépé",
+   "departement": "Alépé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619206"
+  },
+  {
+   "nom": "Danguira",
+   "departement": "Alépé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619198"
+  },
+  {
+   "nom": "Oghlwapo",
+   "departement": "Alépé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619194"
+  },
+  {
+   "nom": "Arrah",
+   "departement": "Arrah",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19640450"
+  },
+  {
+   "nom": "Kotobi",
+   "departement": "Arrah",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19640447"
+  },
+  {
+   "nom": "Krégbé",
+   "departement": "Arrah",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19640443"
+  },
+  {
+   "nom": "Attiégouakro",
+   "departement": "Attiégouakro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619290"
+  },
+  {
+   "nom": "Lolobo",
+   "departement": "Attiégouakro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619286"
+  },
+  {
+   "nom": "Bangolo",
+   "departement": "Bangolo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630395"
+  },
+  {
+   "nom": "Bléniméouin",
+   "departement": "Bangolo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630387"
+  },
+  {
+   "nom": "Béoué-Zibiao",
+   "departement": "Bangolo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630389"
+  },
+  {
+   "nom": "Diéouzon",
+   "departement": "Bangolo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630385"
+  },
+  {
+   "nom": "Gohouo-Zagna",
+   "departement": "Bangolo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630383"
+  },
+  {
+   "nom": "Guinglo-Tahouaké",
+   "departement": "Bangolo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630380"
+  },
+  {
+   "nom": "Kahin-Zarabaon",
+   "departement": "Bangolo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630377"
+  },
+  {
+   "nom": "Zou",
+   "departement": "Bangolo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630370"
+  },
+  {
+   "nom": "Zéo",
+   "departement": "Bangolo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630374"
+  },
+  {
+   "nom": "Bettié",
+   "departement": "Bettié",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19640458"
+  },
+  {
+   "nom": "Diamarakro",
+   "departement": "Bettié",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19640454"
+  },
+  {
+   "nom": "Biankouma",
+   "departement": "Biankouma",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630364"
+  },
+  {
+   "nom": "Blapleu",
+   "departement": "Biankouma",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630361"
+  },
+  {
+   "nom": "Gbangbégouiné",
+   "departement": "Biankouma",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630359"
+  },
+  {
+   "nom": "Gbonné",
+   "departement": "Biankouma",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630355"
+  },
+  {
+   "nom": "Gouiné",
+   "departement": "Biankouma",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630351"
+  },
+  {
+   "nom": "Kpata",
+   "departement": "Biankouma",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630348"
+  },
+  {
+   "nom": "Santa",
+   "departement": "Biankouma",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630344"
+  },
+  {
+   "nom": "Bloléquin",
+   "departement": "Bloléquin",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630228"
+  },
+  {
+   "nom": "Diboké",
+   "departement": "Bloléquin",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630225"
+  },
+  {
+   "nom": "Doké",
+   "departement": "Bloléquin",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630222"
+  },
+  {
+   "nom": "Tinhou",
+   "departement": "Bloléquin",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630219"
+  },
+  {
+   "nom": "Zéaglo",
+   "departement": "Bloléquin",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630216"
+  },
+  {
+   "nom": "Bengassou",
+   "departement": "Bocanda",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507585"
+  },
+  {
+   "nom": "Bocanda",
+   "departement": "Bocanda",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507579"
+  },
+  {
+   "nom": "Kouadioblékro",
+   "departement": "Bocanda",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507574"
+  },
+  {
+   "nom": "N'Zécrézessou",
+   "departement": "Bocanda",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507568"
+  },
+  {
+   "nom": "Appimandoum",
+   "departement": "Bondoukou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572960"
+  },
+  {
+   "nom": "Bondo",
+   "departement": "Bondoukou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572955"
+  },
+  {
+   "nom": "Bondoukou",
+   "departement": "Bondoukou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572951"
+  },
+  {
+   "nom": "Gouméré",
+   "departement": "Bondoukou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572947"
+  },
+  {
+   "nom": "Laoudi-Ba",
+   "departement": "Bondoukou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572941"
+  },
+  {
+   "nom": "Pinda-Boroko",
+   "departement": "Bondoukou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572958"
+  },
+  {
+   "nom": "Sapli-Sépingo",
+   "departement": "Bondoukou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572938"
+  },
+  {
+   "nom": "Sorobango",
+   "departement": "Bondoukou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572933"
+  },
+  {
+   "nom": "Tabagne",
+   "departement": "Bondoukou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572928"
+  },
+  {
+   "nom": "Tagadi",
+   "departement": "Bondoukou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572924"
+  },
+  {
+   "nom": "Taoudi",
+   "departement": "Bondoukou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572921"
+  },
+  {
+   "nom": "Andé",
+   "departement": "Bongouanou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507563"
+  },
+  {
+   "nom": "Assié-Koumassi",
+   "departement": "Bongouanou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507561"
+  },
+  {
+   "nom": "Bongouanou",
+   "departement": "Bongouanou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507557"
+  },
+  {
+   "nom": "N'Guessankro",
+   "departement": "Bongouanou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507553"
+  },
+  {
+   "nom": "Bonon",
+   "departement": "Bonon",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619116"
+  },
+  {
+   "nom": "Zaguiéta",
+   "departement": "Bonon",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619094"
+  },
+  {
+   "nom": "Botro",
+   "departement": "Botro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543612"
+  },
+  {
+   "nom": "Diabo",
+   "departement": "Botro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543608"
+  },
+  {
+   "nom": "Krofoinsou",
+   "departement": "Botro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543605"
+  },
+  {
+   "nom": "Languibonou",
+   "departement": "Botro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543601"
+  },
+  {
+   "nom": "Bouaflé",
+   "departement": "Bouaflé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619107"
+  },
+  {
+   "nom": "Bégbessou",
+   "departement": "Bouaflé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619118"
+  },
+  {
+   "nom": "N'Douffoukankro",
+   "departement": "Bouaflé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619104"
+  },
+  {
+   "nom": "Pakouabo",
+   "departement": "Bouaflé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19671978"
+  },
+  {
+   "nom": "Tibéita",
+   "departement": "Bouaflé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619098"
+  },
+  {
+   "nom": "Bouaké",
+   "departement": "Bouaké",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543594"
+  },
+  {
+   "nom": "Bounda",
+   "departement": "Bouaké",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543592"
+  },
+  {
+   "nom": "Brobo",
+   "departement": "Bouaké",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543590"
+  },
+  {
+   "nom": "Djébonoua",
+   "departement": "Bouaké",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543585"
+  },
+  {
+   "nom": "Mamini",
+   "departement": "Bouaké",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543582"
+  },
+  {
+   "nom": "Bouko",
+   "departement": "Bouna",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572919"
+  },
+  {
+   "nom": "Bouna",
+   "departement": "Bouna",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572915"
+  },
+  {
+   "nom": "Ondéfidouo",
+   "departement": "Bouna",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572911"
+  },
+  {
+   "nom": "Youndouo",
+   "departement": "Bouna",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572909"
+  },
+  {
+   "nom": "Baya",
+   "departement": "Boundiali",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507467"
+  },
+  {
+   "nom": "Boundiali",
+   "departement": "Boundiali",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507464"
+  },
+  {
+   "nom": "Ganaoni",
+   "departement": "Boundiali",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507460"
+  },
+  {
+   "nom": "Kasséré",
+   "departement": "Boundiali",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507456"
+  },
+  {
+   "nom": "Siempurgo",
+   "departement": "Boundiali",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507451"
+  },
+  {
+   "nom": "Buyo",
+   "departement": "Buyo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591213"
+  },
+  {
+   "nom": "Dapéoua",
+   "departement": "Buyo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591209"
+  },
+  {
+   "nom": "Ando-Kékrénou",
+   "departement": "Béoumi",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543637"
+  },
+  {
+   "nom": "Bodokro",
+   "departement": "Béoumi",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543625"
+  },
+  {
+   "nom": "Béoumi",
+   "departement": "Béoumi",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543630"
+  },
+  {
+   "nom": "Kondrobo",
+   "departement": "Béoumi",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543615"
+  },
+  {
+   "nom": "Lolobo",
+   "departement": "Béoumi",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543623"
+  },
+  {
+   "nom": "Marabadjassa",
+   "departement": "Béoumi",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19671973"
+  },
+  {
+   "nom": "N'Guessankro",
+   "departement": "Béoumi",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543618"
+  },
+  {
+   "nom": "Bassawa",
+   "departement": "Dabakala",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543577"
+  },
+  {
+   "nom": "Boniérédougou",
+   "departement": "Dabakala",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543572"
+  },
+  {
+   "nom": "Dabakala",
+   "departement": "Dabakala",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19573166"
+  },
+  {
+   "nom": "Foumbolo",
+   "departement": "Dabakala",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19573161"
+  },
+  {
+   "nom": "Niéméné",
+   "departement": "Dabakala",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19671975"
+  },
+  {
+   "nom": "Satama-Sokoro",
+   "departement": "Dabakala",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19573157"
+  },
+  {
+   "nom": "Satama-Sokoura",
+   "departement": "Dabakala",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19573154"
+  },
+  {
+   "nom": "Sokala-Sobara",
+   "departement": "Dabakala",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19573151"
+  },
+  {
+   "nom": "Tendéné-Bambarasso",
+   "departement": "Dabakala",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19573149"
+  },
+  {
+   "nom": "Yaossédougou",
+   "departement": "Dabakala",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19573147"
+  },
+  {
+   "nom": "Dabou",
+   "departement": "Dabou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619189"
+  },
+  {
+   "nom": "Lopou",
+   "departement": "Dabou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619186"
+  },
+  {
+   "nom": "Toupah",
+   "departement": "Dabou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619183"
+  },
+  {
+   "nom": "Bédiala",
+   "departement": "Daloa",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619377"
+  },
+  {
+   "nom": "Daloa",
+   "departement": "Daloa",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619370"
+  },
+  {
+   "nom": "Gadouan",
+   "departement": "Daloa",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619357"
+  },
+  {
+   "nom": "Gboguhé",
+   "departement": "Daloa",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619363"
+  },
+  {
+   "nom": "Gonaté",
+   "departement": "Daloa",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619360"
+  },
+  {
+   "nom": "Zaïbo",
+   "departement": "Daloa",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619355"
+  },
+  {
+   "nom": "Daleu",
+   "departement": "Danané",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630335"
+  },
+  {
+   "nom": "Danané",
+   "departement": "Danané",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630331"
+  },
+  {
+   "nom": "Gbon-Houyé",
+   "departement": "Danané",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630326"
+  },
+  {
+   "nom": "Kouan-Houlé",
+   "departement": "Danané",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630322"
+  },
+  {
+   "nom": "Mahapleu",
+   "departement": "Danané",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630319"
+  },
+  {
+   "nom": "Yelleu",
+   "departement": "Danané",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630316"
+  },
+  {
+   "nom": "Zonneu",
+   "departement": "Danané",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630312"
+  },
+  {
+   "nom": "Daoukro",
+   "departement": "Daoukro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507544"
+  },
+  {
+   "nom": "Ettrokro",
+   "departement": "Daoukro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507540"
+  },
+  {
+   "nom": "N'Gattakro",
+   "departement": "Daoukro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507538"
+  },
+  {
+   "nom": "Samanza",
+   "departement": "Daoukro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507531"
+  },
+  {
+   "nom": "Dianra",
+   "departement": "Dianra",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19573016"
+  },
+  {
+   "nom": "Dianra-Village",
+   "departement": "Dianra",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19573012"
+  },
+  {
+   "nom": "Boli",
+   "departement": "Didiévi",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619284"
+  },
+  {
+   "nom": "Didiévi",
+   "departement": "Didiévi",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619279"
+  },
+  {
+   "nom": "Molonou-Blé",
+   "departement": "Didiévi",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619277"
+  },
+  {
+   "nom": "Raviart",
+   "departement": "Didiévi",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19671984"
+  },
+  {
+   "nom": "Tié-N'Diékro",
+   "departement": "Didiévi",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619269"
+  },
+  {
+   "nom": "Boron",
+   "departement": "Dikodougou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507448"
+  },
+  {
+   "nom": "Dikodougou",
+   "departement": "Dikodougou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507443"
+  },
+  {
+   "nom": "Guiembé",
+   "departement": "Dikodougou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507440"
+  },
+  {
+   "nom": "Abigui",
+   "departement": "Dimbokro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507527"
+  },
+  {
+   "nom": "Diangokro",
+   "departement": "Dimbokro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507523"
+  },
+  {
+   "nom": "Dimbokro",
+   "departement": "Dimbokro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507520"
+  },
+  {
+   "nom": "Nofou",
+   "departement": "Dimbokro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507517"
+  },
+  {
+   "nom": "Chiépo",
+   "departement": "Divo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543786"
+  },
+  {
+   "nom": "Didokro",
+   "departement": "Divo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543775"
+  },
+  {
+   "nom": "Divo",
+   "departement": "Divo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543780"
+  },
+  {
+   "nom": "Hiré",
+   "departement": "Divo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543773"
+  },
+  {
+   "nom": "Nébo",
+   "departement": "Divo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543768"
+  },
+  {
+   "nom": "Ogoudou",
+   "departement": "Divo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543765"
+  },
+  {
+   "nom": "Zégo",
+   "departement": "Divo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619133"
+  },
+  {
+   "nom": "Bonikro",
+   "departement": "Djékanou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19671982"
+  },
+  {
+   "nom": "Djékanou",
+   "departement": "Djékanou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619248"
+  },
+  {
+   "nom": "Angaye",
+   "departement": "Doropo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572905"
+  },
+  {
+   "nom": "Danoa",
+   "departement": "Doropo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572907"
+  },
+  {
+   "nom": "Doropo",
+   "departement": "Doropo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572902"
+  },
+  {
+   "nom": "Kalamon",
+   "departement": "Doropo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572900"
+  },
+  {
+   "nom": "Niamoué",
+   "departement": "Doropo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572897"
+  },
+  {
+   "nom": "Bagohouo",
+   "departement": "Duékoué",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630212"
+  },
+  {
+   "nom": "Duékoué",
+   "departement": "Duékoué",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630208"
+  },
+  {
+   "nom": "Gbapleu",
+   "departement": "Duékoué",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630205"
+  },
+  {
+   "nom": "Guéhiébly",
+   "departement": "Duékoué",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19637364"
+  },
+  {
+   "nom": "Guézon",
+   "departement": "Duékoué",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19637360"
+  },
+  {
+   "nom": "Facobly",
+   "departement": "Facobly",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630308"
+  },
+  {
+   "nom": "Guézon",
+   "departement": "Facobly",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630305"
+  },
+  {
+   "nom": "Koua",
+   "departement": "Facobly",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630302"
+  },
+  {
+   "nom": "Sémien",
+   "departement": "Facobly",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630287"
+  },
+  {
+   "nom": "Tiény-Séably",
+   "departement": "Facobly",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630285"
+  },
+  {
+   "nom": "Ferkessédougou",
+   "departement": "Ferkessédougou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507432"
+  },
+  {
+   "nom": "Koumbala",
+   "departement": "Ferkessédougou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543908"
+  },
+  {
+   "nom": "Togoniéré",
+   "departement": "Ferkessédougou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543903"
+  },
+  {
+   "nom": "Dahiri",
+   "departement": "Fresco",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543760"
+  },
+  {
+   "nom": "Fresco",
+   "departement": "Fresco",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543757"
+  },
+  {
+   "nom": "Gbagbam",
+   "departement": "Fresco",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543754"
+  },
+  {
+   "nom": "Bayota",
+   "departement": "Gagnoa",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619426"
+  },
+  {
+   "nom": "Dahiépa-Kéhi",
+   "departement": "Gagnoa",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619424"
+  },
+  {
+   "nom": "Dignago",
+   "departement": "Gagnoa",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619421"
+  },
+  {
+   "nom": "Dougroupalégnoa",
+   "departement": "Gagnoa",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619418"
+  },
+  {
+   "nom": "Doukouyo",
+   "departement": "Gagnoa",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619416"
+  },
+  {
+   "nom": "Gagnoa",
+   "departement": "Gagnoa",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619411"
+  },
+  {
+   "nom": "Galébré",
+   "departement": "Gagnoa",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619408"
+  },
+  {
+   "nom": "Gnagbodougnoa",
+   "departement": "Gagnoa",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619406"
+  },
+  {
+   "nom": "Guibéroua",
+   "departement": "Gagnoa",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619403"
+  },
+  {
+   "nom": "Ouragahio",
+   "departement": "Gagnoa",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619400"
+  },
+  {
+   "nom": "Sérihio",
+   "departement": "Gagnoa",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619397"
+  },
+  {
+   "nom": "Yopohué",
+   "departement": "Gagnoa",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619395"
+  },
+  {
+   "nom": "Gbéléban",
+   "departement": "Gbéléban",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591106"
+  },
+  {
+   "nom": "Samango",
+   "departement": "Gbéléban",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591099"
+  },
+  {
+   "nom": "Seydougou",
+   "departement": "Gbéléban",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591097"
+  },
+  {
+   "nom": "Gohitafla",
+   "departement": "Gohitafla",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630420"
+  },
+  {
+   "nom": "Iriéfla",
+   "departement": "Gohitafla",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630418"
+  },
+  {
+   "nom": "Maminigui",
+   "departement": "Gohitafla",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630404"
+  },
+  {
+   "nom": "Bongo",
+   "departement": "Grand-Bassam",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543658"
+  },
+  {
+   "nom": "Bonoua",
+   "departement": "Grand-Bassam",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543652"
+  },
+  {
+   "nom": "Grand-Bassam",
+   "departement": "Grand-Bassam",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543650"
+  },
+  {
+   "nom": "Ahouanou",
+   "departement": "Grand-Lahou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619181"
+  },
+  {
+   "nom": "Bacanda",
+   "departement": "Grand-Lahou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619179"
+  },
+  {
+   "nom": "Ebonou",
+   "departement": "Grand-Lahou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619177"
+  },
+  {
+   "nom": "Grand-Lahou",
+   "departement": "Grand-Lahou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619171"
+  },
+  {
+   "nom": "Toukouzou",
+   "departement": "Grand-Lahou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619169"
+  },
+  {
+   "nom": "Bédy-Goazon",
+   "departement": "Guiglo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19637358"
+  },
+  {
+   "nom": "Guiglo",
+   "departement": "Guiglo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19637348"
+  },
+  {
+   "nom": "Kaadé",
+   "departement": "Guiglo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19637353"
+  },
+  {
+   "nom": "Nizahon",
+   "departement": "Guiglo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19637345"
+  },
+  {
+   "nom": "Dairo-Didizo",
+   "departement": "Guitry",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543747"
+  },
+  {
+   "nom": "Guitry",
+   "departement": "Guitry",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543751"
+  },
+  {
+   "nom": "Lauzoua",
+   "departement": "Guitry",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543744"
+  },
+  {
+   "nom": "Yocoboué",
+   "departement": "Guitry",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19648720"
+  },
+  {
+   "nom": "Dabouyo",
+   "departement": "Guéyo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591265"
+  },
+  {
+   "nom": "Guéyo",
+   "departement": "Guéyo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591261"
+  },
+  {
+   "nom": "Boguédia",
+   "departement": "Issia",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619352"
+  },
+  {
+   "nom": "Iboguhé",
+   "departement": "Issia",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619348"
+  },
+  {
+   "nom": "Issia",
+   "departement": "Issia",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619346"
+  },
+  {
+   "nom": "Nahio",
+   "departement": "Issia",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619338"
+  },
+  {
+   "nom": "Namané",
+   "departement": "Issia",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619343"
+  },
+  {
+   "nom": "Saïoua",
+   "departement": "Issia",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619334"
+  },
+  {
+   "nom": "Tapéguia",
+   "departement": "Issia",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619341"
+  },
+  {
+   "nom": "Attoutou",
+   "departement": "Jacqueville",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619161"
+  },
+  {
+   "nom": "Jacqueville",
+   "departement": "Jacqueville",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619156"
+  },
+  {
+   "nom": "Djibrosso",
+   "departement": "Kani",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19573106"
+  },
+  {
+   "nom": "Fadjadougou",
+   "departement": "Kani",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19573103"
+  },
+  {
+   "nom": "Kani",
+   "departement": "Kani",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19573100"
+  },
+  {
+   "nom": "Morondo",
+   "departement": "Kani",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19573098"
+  },
+  {
+   "nom": "Goulia",
+   "departement": "Kaniasso",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591132"
+  },
+  {
+   "nom": "Kaniasso",
+   "departement": "Kaniasso",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591149"
+  },
+  {
+   "nom": "Mahandiana-Sokourani",
+   "departement": "Kaniasso",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591126"
+  },
+  {
+   "nom": "Fronan",
+   "departement": "Katiola",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19573143"
+  },
+  {
+   "nom": "Katiola",
+   "departement": "Katiola",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19573139"
+  },
+  {
+   "nom": "Timbé",
+   "departement": "Katiola",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19573137"
+  },
+  {
+   "nom": "Bilimono",
+   "departement": "Kong",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507438"
+  },
+  {
+   "nom": "Kong",
+   "departement": "Kong",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543911"
+  },
+  {
+   "nom": "Nafana",
+   "departement": "Kong",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507475"
+  },
+  {
+   "nom": "Sikolo",
+   "departement": "Kong",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543905"
+  },
+  {
+   "nom": "Dassoungboho",
+   "departement": "Korhogo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543899"
+  },
+  {
+   "nom": "Kanoroba",
+   "departement": "Korhogo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543897"
+  },
+  {
+   "nom": "Karakoro",
+   "departement": "Korhogo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543923"
+  },
+  {
+   "nom": "Kiémou",
+   "departement": "Korhogo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543915"
+  },
+  {
+   "nom": "Komborodougou",
+   "departement": "Korhogo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543889"
+  },
+  {
+   "nom": "Konbolokoura",
+   "departement": "Korhogo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543893"
+  },
+  {
+   "nom": "Koni",
+   "departement": "Korhogo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543884"
+  },
+  {
+   "nom": "Korhogo",
+   "departement": "Korhogo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543876"
+  },
+  {
+   "nom": "Lataha",
+   "departement": "Korhogo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543872"
+  },
+  {
+   "nom": "N'Ganon",
+   "departement": "Korhogo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19671983"
+  },
+  {
+   "nom": "Nafoun",
+   "departement": "Korhogo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543865"
+  },
+  {
+   "nom": "Napié",
+   "departement": "Korhogo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543863"
+  },
+  {
+   "nom": "Niofoin",
+   "departement": "Korhogo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543857"
+  },
+  {
+   "nom": "Sirasso",
+   "departement": "Korhogo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543853"
+  },
+  {
+   "nom": "Sohouo",
+   "departement": "Korhogo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19671974"
+  },
+  {
+   "nom": "Tioroniaradougou",
+   "departement": "Korhogo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543850"
+  },
+  {
+   "nom": "Booko",
+   "departement": "Koro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591312"
+  },
+  {
+   "nom": "Borotou",
+   "departement": "Koro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591310"
+  },
+  {
+   "nom": "Koro",
+   "departement": "Koro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591306"
+  },
+  {
+   "nom": "Mahandougou",
+   "departement": "Koro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591304"
+  },
+  {
+   "nom": "Niokosso",
+   "departement": "Koro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591301"
+  },
+  {
+   "nom": "Kouassi-Kouassikro",
+   "departement": "Kouassi-Kouassikro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507570"
+  },
+  {
+   "nom": "Mékro",
+   "departement": "Kouassi-Kouassikro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19671980"
+  },
+  {
+   "nom": "Kouibly",
+   "departement": "Kouibly",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630298"
+  },
+  {
+   "nom": "Nidrou",
+   "departement": "Kouibly",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630295"
+  },
+  {
+   "nom": "Ouyably-Gnondrou",
+   "departement": "Kouibly",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630290"
+  },
+  {
+   "nom": "Totrodrou",
+   "departement": "Kouibly",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630281"
+  },
+  {
+   "nom": "Boahia",
+   "departement": "Koun-Fao",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572895"
+  },
+  {
+   "nom": "Kokomian",
+   "departement": "Koun-Fao",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572874"
+  },
+  {
+   "nom": "Kouassi-Datékro",
+   "departement": "Koun-Fao",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572890"
+  },
+  {
+   "nom": "Koun-Fao",
+   "departement": "Koun-Fao",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572883"
+  },
+  {
+   "nom": "Tankessé",
+   "departement": "Koun-Fao",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572878"
+  },
+  {
+   "nom": "Tienkoikro",
+   "departement": "Koun-Fao",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572870"
+  },
+  {
+   "nom": "Kongasso",
+   "departement": "Kounahiri",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619090"
+  },
+  {
+   "nom": "Kounahiri",
+   "departement": "Kounahiri",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619082"
+  },
+  {
+   "nom": "Blességué",
+   "departement": "Kouto",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543847"
+  },
+  {
+   "nom": "Gbon",
+   "departement": "Kouto",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543843"
+  },
+  {
+   "nom": "Kolia",
+   "departement": "Kouto",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543839"
+  },
+  {
+   "nom": "Kouto",
+   "departement": "Kouto",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543834"
+  },
+  {
+   "nom": "Sianhala",
+   "departement": "Kouto",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543829"
+  },
+  {
+   "nom": "Djidji",
+   "departement": "Lakota",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543739"
+  },
+  {
+   "nom": "Gagoré",
+   "departement": "Lakota",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543735"
+  },
+  {
+   "nom": "Goudouko",
+   "departement": "Lakota",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543731"
+  },
+  {
+   "nom": "Lakota",
+   "departement": "Lakota",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543720"
+  },
+  {
+   "nom": "Niambézaria",
+   "departement": "Lakota",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543714"
+  },
+  {
+   "nom": "Zikisso",
+   "departement": "Lakota",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543711"
+  },
+  {
+   "nom": "Bonguéra",
+   "departement": "M'Bahiakro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507513"
+  },
+  {
+   "nom": "Kondossou",
+   "departement": "M'Bahiakro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507510"
+  },
+  {
+   "nom": "M'Bahiakro",
+   "departement": "M'Bahiakro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507507"
+  },
+  {
+   "nom": "Anoumaba",
+   "departement": "M'Batto",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507501"
+  },
+  {
+   "nom": "Assahara",
+   "departement": "M'Batto",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507498"
+  },
+  {
+   "nom": "M'Batto",
+   "departement": "M'Batto",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507494"
+  },
+  {
+   "nom": "Tiémélékro",
+   "departement": "M'Batto",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507488"
+  },
+  {
+   "nom": "Bougou",
+   "departement": "M'Bengué",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630211"
+  },
+  {
+   "nom": "Katiali",
+   "departement": "M'Bengué",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543921"
+  },
+  {
+   "nom": "Katogo",
+   "departement": "M'Bengué",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543919"
+  },
+  {
+   "nom": "M'Bengué",
+   "departement": "M'Bengué",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543868"
+  },
+  {
+   "nom": "Fengolo",
+   "departement": "Madinani",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591144"
+  },
+  {
+   "nom": "Madinani",
+   "departement": "Madinani",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591140"
+  },
+  {
+   "nom": "N'Goloblasso",
+   "departement": "Madinani",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591137"
+  },
+  {
+   "nom": "Bogouiné",
+   "departement": "Man",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630277"
+  },
+  {
+   "nom": "Fagnampleu",
+   "departement": "Man",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630275"
+  },
+  {
+   "nom": "Gbangbégouiné-Yati",
+   "departement": "Man",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630272"
+  },
+  {
+   "nom": "Logoualé",
+   "departement": "Man",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630269"
+  },
+  {
+   "nom": "Man",
+   "departement": "Man",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630264"
+  },
+  {
+   "nom": "Podiagouiné",
+   "departement": "Man",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630262"
+  },
+  {
+   "nom": "Sandougou-Soba",
+   "departement": "Man",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630259"
+  },
+  {
+   "nom": "Sangouiné",
+   "departement": "Man",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630254"
+  },
+  {
+   "nom": "Yapleu",
+   "departement": "Man",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630252"
+  },
+  {
+   "nom": "Zagoué",
+   "departement": "Man",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630257"
+  },
+  {
+   "nom": "Ziogouiné",
+   "departement": "Man",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630248"
+  },
+  {
+   "nom": "Bouandougou",
+   "departement": "Mankono",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19573019"
+  },
+  {
+   "nom": "Mankono",
+   "departement": "Mankono",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19573007"
+  },
+  {
+   "nom": "Marandallah",
+   "departement": "Mankono",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19573003"
+  },
+  {
+   "nom": "Sarhala",
+   "departement": "Mankono",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572999"
+  },
+  {
+   "nom": "Tiéningboué",
+   "departement": "Mankono",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572993"
+  },
+  {
+   "nom": "Kimbirila-Nord",
+   "departement": "Minignan",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591131"
+  },
+  {
+   "nom": "Minignan",
+   "departement": "Minignan",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591123"
+  },
+  {
+   "nom": "Sokoro",
+   "departement": "Minignan",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591121"
+  },
+  {
+   "nom": "Tienko",
+   "departement": "Minignan",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591118"
+  },
+  {
+   "nom": "Gnanmangui",
+   "departement": "Méagui",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591205"
+  },
+  {
+   "nom": "Méagui",
+   "departement": "Méagui",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591187"
+  },
+  {
+   "nom": "Oupoyo",
+   "departement": "Méagui",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591176"
+  },
+  {
+   "nom": "Bogofa",
+   "departement": "Nassian",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572868"
+  },
+  {
+   "nom": "Kakpin",
+   "departement": "Nassian",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572857"
+  },
+  {
+   "nom": "Kotouba",
+   "departement": "Nassian",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572865"
+  },
+  {
+   "nom": "Nassian",
+   "departement": "Nassian",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572860"
+  },
+  {
+   "nom": "Sominassé",
+   "departement": "Nassian",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572855"
+  },
+  {
+   "nom": "Arikokaha",
+   "departement": "Niakaramadougou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19573135"
+  },
+  {
+   "nom": "Badikaha",
+   "departement": "Niakaramadougou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19573132"
+  },
+  {
+   "nom": "Niakaramadougou",
+   "departement": "Niakaramadougou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19573126"
+  },
+  {
+   "nom": "Niédékaha",
+   "departement": "Niakaramadougou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19573123"
+  },
+  {
+   "nom": "Tafiré",
+   "departement": "Niakaramadougou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19573121"
+  },
+  {
+   "nom": "Tortiya",
+   "departement": "Niakaramadougou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19573118"
+  },
+  {
+   "nom": "Bako",
+   "departement": "Odienné",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591113"
+  },
+  {
+   "nom": "Bougousso",
+   "departement": "Odienné",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591111"
+  },
+  {
+   "nom": "Dioulatièdougou",
+   "departement": "Odienné",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591108"
+  },
+  {
+   "nom": "Odienné",
+   "departement": "Odienné",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591103"
+  },
+  {
+   "nom": "Tiémélékro",
+   "departement": "Odienné",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591095"
+  },
+  {
+   "nom": "Diawala",
+   "departement": "Ouangolodougou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543825"
+  },
+  {
+   "nom": "Kaouara",
+   "departement": "Ouangolodougou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543823"
+  },
+  {
+   "nom": "Niellé",
+   "departement": "Ouangolodougou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543821"
+  },
+  {
+   "nom": "Ouangolodougou",
+   "departement": "Ouangolodougou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543818"
+  },
+  {
+   "nom": "Toumoukoro",
+   "departement": "Ouangolodougou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543813"
+  },
+  {
+   "nom": "Gbèlo",
+   "departement": "Ouaninou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591298"
+  },
+  {
+   "nom": "Gouékan",
+   "departement": "Ouaninou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591296"
+  },
+  {
+   "nom": "Koonan",
+   "departement": "Ouaninou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19637357"
+  },
+  {
+   "nom": "Ouaninou",
+   "departement": "Ouaninou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591289"
+  },
+  {
+   "nom": "Saboudougou",
+   "departement": "Ouaninou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591287"
+  },
+  {
+   "nom": "Santa",
+   "departement": "Ouaninou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591285"
+  },
+  {
+   "nom": "Akpassanou",
+   "departement": "Ouellé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507551"
+  },
+  {
+   "nom": "Ananda",
+   "departement": "Ouellé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507548"
+  },
+  {
+   "nom": "Ouellé",
+   "departement": "Ouellé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507534"
+  },
+  {
+   "nom": "Diégonéfla",
+   "departement": "Oumé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619391"
+  },
+  {
+   "nom": "Guépahouo",
+   "departement": "Oumé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619389"
+  },
+  {
+   "nom": "Oumé",
+   "departement": "Oumé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619384"
+  },
+  {
+   "nom": "Tonla",
+   "departement": "Oumé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619381"
+  },
+  {
+   "nom": "Anianou",
+   "departement": "Prikro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507486"
+  },
+  {
+   "nom": "Famienkro",
+   "departement": "Prikro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507484"
+  },
+  {
+   "nom": "Koffi-Amonkro",
+   "departement": "Prikro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507479"
+  },
+  {
+   "nom": "Nafana",
+   "departement": "Prikro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507475"
+  },
+  {
+   "nom": "Prikro",
+   "departement": "Prikro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19507471"
+  },
+  {
+   "nom": "Ayaou-Sokpa",
+   "departement": "Sakassou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19573116"
+  },
+  {
+   "nom": "Dibri-Asrikro",
+   "departement": "Sakassou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19573113"
+  },
+  {
+   "nom": "Sakassou",
+   "departement": "Sakassou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19573110"
+  },
+  {
+   "nom": "Toumodi-Sakassou",
+   "departement": "Sakassou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19573108"
+  },
+  {
+   "nom": "Kimbirila-Sud",
+   "departement": "Samatiguila",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591093"
+  },
+  {
+   "nom": "Samatiguila",
+   "departement": "Samatiguila",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591091"
+  },
+  {
+   "nom": "Doba",
+   "departement": "San-Pédro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591255"
+  },
+  {
+   "nom": "Dogbo",
+   "departement": "San-Pédro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591253"
+  },
+  {
+   "nom": "Gabiadji",
+   "departement": "San-Pédro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591248"
+  },
+  {
+   "nom": "Grand-Béréby",
+   "departement": "San-Pédro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591243"
+  },
+  {
+   "nom": "San-Pédro",
+   "departement": "San-Pédro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591238"
+  },
+  {
+   "nom": "Bandakagni-Tomora",
+   "departement": "Sandégué",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572850"
+  },
+  {
+   "nom": "Dimandougou",
+   "departement": "Sandégué",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572853"
+  },
+  {
+   "nom": "Sandégué",
+   "departement": "Sandégué",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572847"
+  },
+  {
+   "nom": "Yorobodi",
+   "departement": "Sandégué",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572843"
+  },
+  {
+   "nom": "Dakpadou",
+   "departement": "Sassandra",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591235"
+  },
+  {
+   "nom": "Grihiri",
+   "departement": "Sassandra",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591232"
+  },
+  {
+   "nom": "Lobakuya",
+   "departement": "Sassandra",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591229"
+  },
+  {
+   "nom": "Médon",
+   "departement": "Sassandra",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591227"
+  },
+  {
+   "nom": "Sago",
+   "departement": "Sassandra",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591223"
+  },
+  {
+   "nom": "Sassandra",
+   "departement": "Sassandra",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591219"
+  },
+  {
+   "nom": "Gomon",
+   "departement": "Sikensi",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619125"
+  },
+  {
+   "nom": "Sikensi",
+   "departement": "Sikensi",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619121"
+  },
+  {
+   "nom": "Bazré",
+   "departement": "Sinfra",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619080"
+  },
+  {
+   "nom": "Kononfla",
+   "departement": "Sinfra",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619078"
+  },
+  {
+   "nom": "Kouétinfla",
+   "departement": "Sinfra",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619076"
+  },
+  {
+   "nom": "Sinfra",
+   "departement": "Sinfra",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630423"
+  },
+  {
+   "nom": "Baouakaha",
+   "departement": "Sinématiali",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19671979"
+  },
+  {
+   "nom": "Kagbolodougou",
+   "departement": "Sinématiali",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543810"
+  },
+  {
+   "nom": "Sediogo",
+   "departement": "Sinématiali",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543808"
+  },
+  {
+   "nom": "Sinématiali",
+   "departement": "Sinématiali",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543802"
+  },
+  {
+   "nom": "Sipilou",
+   "departement": "Sipilou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630340"
+  },
+  {
+   "nom": "Yorodougou",
+   "departement": "Sipilou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630338"
+  },
+  {
+   "nom": "Grand-Zattry",
+   "departement": "Soubré",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591198"
+  },
+  {
+   "nom": "Liliyo",
+   "departement": "Soubré",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591190"
+  },
+  {
+   "nom": "Okrouyo",
+   "departement": "Soubré",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591179"
+  },
+  {
+   "nom": "Soubré",
+   "departement": "Soubré",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591173"
+  },
+  {
+   "nom": "Bobi",
+   "departement": "Séguéla",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19671976"
+  },
+  {
+   "nom": "Diarabana",
+   "departement": "Séguéla",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19671977"
+  },
+  {
+   "nom": "Dualla",
+   "departement": "Séguéla",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572985"
+  },
+  {
+   "nom": "Kamalo",
+   "departement": "Séguéla",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572983"
+  },
+  {
+   "nom": "Massala",
+   "departement": "Séguéla",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572976"
+  },
+  {
+   "nom": "Sifié",
+   "departement": "Séguéla",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572969"
+  },
+  {
+   "nom": "Séguéla",
+   "departement": "Séguéla",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572972"
+  },
+  {
+   "nom": "Worofla",
+   "departement": "Séguéla",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572962"
+  },
+  {
+   "nom": "Gbongaha",
+   "departement": "Séguélon",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591146"
+  },
+  {
+   "nom": "Séguélon",
+   "departement": "Séguélon",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591134"
+  },
+  {
+   "nom": "Pacobo",
+   "departement": "Taabo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619140"
+  },
+  {
+   "nom": "Taabo",
+   "departement": "Taabo",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619134"
+  },
+  {
+   "nom": "Dapo-Iboké",
+   "departement": "Tabou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591170"
+  },
+  {
+   "nom": "Djamandioké",
+   "departement": "Tabou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591167"
+  },
+  {
+   "nom": "Djouroutou",
+   "departement": "Tabou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591161"
+  },
+  {
+   "nom": "Grabo",
+   "departement": "Tabou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591157"
+  },
+  {
+   "nom": "Olodio",
+   "departement": "Tabou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591154"
+  },
+  {
+   "nom": "Tabou",
+   "departement": "Tabou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591151"
+  },
+  {
+   "nom": "Amanvi",
+   "departement": "Tanda",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572841"
+  },
+  {
+   "nom": "Diamba",
+   "departement": "Tanda",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572837"
+  },
+  {
+   "nom": "Tanda",
+   "departement": "Tanda",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572832"
+  },
+  {
+   "nom": "Tchèdio",
+   "departement": "Tanda",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572828"
+  },
+  {
+   "nom": "Taï",
+   "departement": "Taï",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19637341"
+  },
+  {
+   "nom": "Zagné",
+   "departement": "Taï",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19637337"
+  },
+  {
+   "nom": "Débété",
+   "departement": "Tengréla",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543800"
+  },
+  {
+   "nom": "Kanakono",
+   "departement": "Tengréla",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543798"
+  },
+  {
+   "nom": "Papara",
+   "departement": "Tengréla",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543795"
+  },
+  {
+   "nom": "Tengréla",
+   "departement": "Tengréla",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543789"
+  },
+  {
+   "nom": "Nouamou",
+   "departement": "Tiapoum",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19638703"
+  },
+  {
+   "nom": "Noé",
+   "departement": "Tiapoum",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543647"
+  },
+  {
+   "nom": "Tiapoum",
+   "departement": "Tiapoum",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19543640"
+  },
+  {
+   "nom": "Gbolouville",
+   "departement": "Tiassalé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619152"
+  },
+  {
+   "nom": "Morokro",
+   "departement": "Tiassalé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619148"
+  },
+  {
+   "nom": "N'Douci",
+   "departement": "Tiassalé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619143"
+  },
+  {
+   "nom": "Tiassalé",
+   "departement": "Tiassalé",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619128"
+  },
+  {
+   "nom": "Lomokankro",
+   "departement": "Tiébissou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619266"
+  },
+  {
+   "nom": "Molonou",
+   "departement": "Tiébissou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619263"
+  },
+  {
+   "nom": "Tiébissou",
+   "departement": "Tiébissou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619258"
+  },
+  {
+   "nom": "Yakpabo-Sakassou",
+   "departement": "Tiébissou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619254"
+  },
+  {
+   "nom": "Dioman",
+   "departement": "Touba",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591282"
+  },
+  {
+   "nom": "Foungbesso",
+   "departement": "Touba",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591277"
+  },
+  {
+   "nom": "Guintéguéla",
+   "departement": "Touba",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591273"
+  },
+  {
+   "nom": "Touba",
+   "departement": "Touba",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591268"
+  },
+  {
+   "nom": "Bakoubli",
+   "departement": "Toulepleu",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19637334"
+  },
+  {
+   "nom": "Méo",
+   "departement": "Toulepleu",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19637330"
+  },
+  {
+   "nom": "Nézobly",
+   "departement": "Toulepleu",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19637327"
+  },
+  {
+   "nom": "Péhé",
+   "departement": "Toulepleu",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19638704"
+  },
+  {
+   "nom": "Tiobly",
+   "departement": "Toulepleu",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19638700"
+  },
+  {
+   "nom": "Toulépleu",
+   "departement": "Toulepleu",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19638695"
+  },
+  {
+   "nom": "Angonda",
+   "departement": "Toumodi",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619251"
+  },
+  {
+   "nom": "Kokumbo",
+   "departement": "Toumodi",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619245"
+  },
+  {
+   "nom": "Kpouèbo",
+   "departement": "Toumodi",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619240"
+  },
+  {
+   "nom": "Toumodi",
+   "departement": "Toumodi",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619236"
+  },
+  {
+   "nom": "Assuéfry",
+   "departement": "Transua",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572819"
+  },
+  {
+   "nom": "Kouassia-Niaguini",
+   "departement": "Transua",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572815"
+  },
+  {
+   "nom": "Transua",
+   "departement": "Transua",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572811"
+  },
+  {
+   "nom": "Gogo",
+   "departement": "Téhini",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572829"
+  },
+  {
+   "nom": "Tougbo",
+   "departement": "Téhini",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572823"
+  },
+  {
+   "nom": "Téhini",
+   "departement": "Téhini",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19572826"
+  },
+  {
+   "nom": "Bazra Nattis",
+   "departement": "Vavoua",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619329"
+  },
+  {
+   "nom": "Dananon",
+   "departement": "Vavoua",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619310"
+  },
+  {
+   "nom": "Dania",
+   "departement": "Vavoua",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619325"
+  },
+  {
+   "nom": "Kétro Bassam",
+   "departement": "Vavoua",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619322"
+  },
+  {
+   "nom": "Séitifla",
+   "departement": "Vavoua",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619315"
+  },
+  {
+   "nom": "Vavoua",
+   "departement": "Vavoua",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619306"
+  },
+  {
+   "nom": "Abongoua",
+   "departement": "Yakassé-Attobrou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591322"
+  },
+  {
+   "nom": "Biéby",
+   "departement": "Yakassé-Attobrou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591320"
+  },
+  {
+   "nom": "Yakassé-Attobrou",
+   "departement": "Yakassé-Attobrou",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19591316"
+  },
+  {
+   "nom": "Kossou",
+   "departement": "Yamoussoukro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619228"
+  },
+  {
+   "nom": "Yamoussoukro",
+   "departement": "Yamoussoukro",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619231"
+  },
+  {
+   "nom": "Banneu",
+   "departement": "Zouan-Hounien",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630246"
+  },
+  {
+   "nom": "Bin-Houyé",
+   "departement": "Zouan-Hounien",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630244"
+  },
+  {
+   "nom": "Goulaleu",
+   "departement": "Zouan-Hounien",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630241"
+  },
+  {
+   "nom": "Téapleu",
+   "departement": "Zouan-Hounien",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630237"
+  },
+  {
+   "nom": "Yelleu",
+   "departement": "Zouan-Hounien",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630235"
+  },
+  {
+   "nom": "Zouan-Hounien",
+   "departement": "Zouan-Hounien",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630230"
+  },
+  {
+   "nom": "Domangbeu",
+   "departement": "Zoukougbeu",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619304"
+  },
+  {
+   "nom": "Grégbeu",
+   "departement": "Zoukougbeu",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619300"
+  },
+  {
+   "nom": "Guessabo",
+   "departement": "Zoukougbeu",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619297"
+  },
+  {
+   "nom": "Zoukougbeu",
+   "departement": "Zoukougbeu",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19619294"
+  },
+  {
+   "nom": "Kanzra",
+   "departement": "Zuénoula",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630414"
+  },
+  {
+   "nom": "Vouéboufla",
+   "departement": "Zuénoula",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630410"
+  },
+  {
+   "nom": "Zanzra",
+   "departement": "Zuénoula",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630407"
+  },
+  {
+   "nom": "Zuénoula",
+   "departement": "Zuénoula",
+   "type": "sous_prefecture",
+   "osm_id": "relation/19630399"
+  }
+ ]
+}

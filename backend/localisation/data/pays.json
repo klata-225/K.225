@@ -1,0 +1,1251 @@
+{
+ "source": "Codes : norme ISO 3166-1 (liste du projet Debian iso-codes, LGPL-2.1). Noms français : i18n-iso-countries 7.11.0 (MIT), revus pour la graphie usuelle.",
+ "nombre": 249,
+ "pays": [
+  {
+   "code": "AD",
+   "code_alpha3": "AND",
+   "nom": "Andorre"
+  },
+  {
+   "code": "AE",
+   "code_alpha3": "ARE",
+   "nom": "Émirats arabes unis"
+  },
+  {
+   "code": "AF",
+   "code_alpha3": "AFG",
+   "nom": "Afghanistan"
+  },
+  {
+   "code": "AG",
+   "code_alpha3": "ATG",
+   "nom": "Antigua-et-Barbuda"
+  },
+  {
+   "code": "AI",
+   "code_alpha3": "AIA",
+   "nom": "Anguilla"
+  },
+  {
+   "code": "AL",
+   "code_alpha3": "ALB",
+   "nom": "Albanie"
+  },
+  {
+   "code": "AM",
+   "code_alpha3": "ARM",
+   "nom": "Arménie"
+  },
+  {
+   "code": "AO",
+   "code_alpha3": "AGO",
+   "nom": "Angola"
+  },
+  {
+   "code": "AQ",
+   "code_alpha3": "ATA",
+   "nom": "Antarctique"
+  },
+  {
+   "code": "AR",
+   "code_alpha3": "ARG",
+   "nom": "Argentine"
+  },
+  {
+   "code": "AS",
+   "code_alpha3": "ASM",
+   "nom": "Samoa américaines"
+  },
+  {
+   "code": "AT",
+   "code_alpha3": "AUT",
+   "nom": "Autriche"
+  },
+  {
+   "code": "AU",
+   "code_alpha3": "AUS",
+   "nom": "Australie"
+  },
+  {
+   "code": "AW",
+   "code_alpha3": "ABW",
+   "nom": "Aruba"
+  },
+  {
+   "code": "AX",
+   "code_alpha3": "ALA",
+   "nom": "Åland"
+  },
+  {
+   "code": "AZ",
+   "code_alpha3": "AZE",
+   "nom": "Azerbaïdjan"
+  },
+  {
+   "code": "BA",
+   "code_alpha3": "BIH",
+   "nom": "Bosnie-Herzégovine"
+  },
+  {
+   "code": "BB",
+   "code_alpha3": "BRB",
+   "nom": "Barbade"
+  },
+  {
+   "code": "BD",
+   "code_alpha3": "BGD",
+   "nom": "Bangladesh"
+  },
+  {
+   "code": "BE",
+   "code_alpha3": "BEL",
+   "nom": "Belgique"
+  },
+  {
+   "code": "BF",
+   "code_alpha3": "BFA",
+   "nom": "Burkina Faso"
+  },
+  {
+   "code": "BG",
+   "code_alpha3": "BGR",
+   "nom": "Bulgarie"
+  },
+  {
+   "code": "BH",
+   "code_alpha3": "BHR",
+   "nom": "Bahreïn"
+  },
+  {
+   "code": "BI",
+   "code_alpha3": "BDI",
+   "nom": "Burundi"
+  },
+  {
+   "code": "BJ",
+   "code_alpha3": "BEN",
+   "nom": "Bénin"
+  },
+  {
+   "code": "BL",
+   "code_alpha3": "BLM",
+   "nom": "Saint-Barthélemy"
+  },
+  {
+   "code": "BM",
+   "code_alpha3": "BMU",
+   "nom": "Bermudes"
+  },
+  {
+   "code": "BN",
+   "code_alpha3": "BRN",
+   "nom": "Brunei"
+  },
+  {
+   "code": "BO",
+   "code_alpha3": "BOL",
+   "nom": "Bolivie"
+  },
+  {
+   "code": "BQ",
+   "code_alpha3": "BES",
+   "nom": "Bonaire, Saint-Eustache et Saba"
+  },
+  {
+   "code": "BR",
+   "code_alpha3": "BRA",
+   "nom": "Brésil"
+  },
+  {
+   "code": "BS",
+   "code_alpha3": "BHS",
+   "nom": "Bahamas"
+  },
+  {
+   "code": "BT",
+   "code_alpha3": "BTN",
+   "nom": "Bhoutan"
+  },
+  {
+   "code": "BV",
+   "code_alpha3": "BVT",
+   "nom": "Île Bouvet"
+  },
+  {
+   "code": "BW",
+   "code_alpha3": "BWA",
+   "nom": "Botswana"
+  },
+  {
+   "code": "BY",
+   "code_alpha3": "BLR",
+   "nom": "Biélorussie"
+  },
+  {
+   "code": "BZ",
+   "code_alpha3": "BLZ",
+   "nom": "Belize"
+  },
+  {
+   "code": "CA",
+   "code_alpha3": "CAN",
+   "nom": "Canada"
+  },
+  {
+   "code": "CC",
+   "code_alpha3": "CCK",
+   "nom": "Îles Cocos"
+  },
+  {
+   "code": "CD",
+   "code_alpha3": "COD",
+   "nom": "République démocratique du Congo"
+  },
+  {
+   "code": "CF",
+   "code_alpha3": "CAF",
+   "nom": "République centrafricaine"
+  },
+  {
+   "code": "CG",
+   "code_alpha3": "COG",
+   "nom": "République du Congo"
+  },
+  {
+   "code": "CH",
+   "code_alpha3": "CHE",
+   "nom": "Suisse"
+  },
+  {
+   "code": "CI",
+   "code_alpha3": "CIV",
+   "nom": "Côte d'Ivoire"
+  },
+  {
+   "code": "CK",
+   "code_alpha3": "COK",
+   "nom": "Îles Cook"
+  },
+  {
+   "code": "CL",
+   "code_alpha3": "CHL",
+   "nom": "Chili"
+  },
+  {
+   "code": "CM",
+   "code_alpha3": "CMR",
+   "nom": "Cameroun"
+  },
+  {
+   "code": "CN",
+   "code_alpha3": "CHN",
+   "nom": "Chine"
+  },
+  {
+   "code": "CO",
+   "code_alpha3": "COL",
+   "nom": "Colombie"
+  },
+  {
+   "code": "CR",
+   "code_alpha3": "CRI",
+   "nom": "Costa Rica"
+  },
+  {
+   "code": "CU",
+   "code_alpha3": "CUB",
+   "nom": "Cuba"
+  },
+  {
+   "code": "CV",
+   "code_alpha3": "CPV",
+   "nom": "Cap-Vert"
+  },
+  {
+   "code": "CW",
+   "code_alpha3": "CUW",
+   "nom": "Curaçao"
+  },
+  {
+   "code": "CX",
+   "code_alpha3": "CXR",
+   "nom": "Île Christmas"
+  },
+  {
+   "code": "CY",
+   "code_alpha3": "CYP",
+   "nom": "Chypre"
+  },
+  {
+   "code": "CZ",
+   "code_alpha3": "CZE",
+   "nom": "Tchéquie"
+  },
+  {
+   "code": "DE",
+   "code_alpha3": "DEU",
+   "nom": "Allemagne"
+  },
+  {
+   "code": "DJ",
+   "code_alpha3": "DJI",
+   "nom": "Djibouti"
+  },
+  {
+   "code": "DK",
+   "code_alpha3": "DNK",
+   "nom": "Danemark"
+  },
+  {
+   "code": "DM",
+   "code_alpha3": "DMA",
+   "nom": "Dominique"
+  },
+  {
+   "code": "DO",
+   "code_alpha3": "DOM",
+   "nom": "République dominicaine"
+  },
+  {
+   "code": "DZ",
+   "code_alpha3": "DZA",
+   "nom": "Algérie"
+  },
+  {
+   "code": "EC",
+   "code_alpha3": "ECU",
+   "nom": "Équateur"
+  },
+  {
+   "code": "EE",
+   "code_alpha3": "EST",
+   "nom": "Estonie"
+  },
+  {
+   "code": "EG",
+   "code_alpha3": "EGY",
+   "nom": "Égypte"
+  },
+  {
+   "code": "EH",
+   "code_alpha3": "ESH",
+   "nom": "Sahara occidental"
+  },
+  {
+   "code": "ER",
+   "code_alpha3": "ERI",
+   "nom": "Érythrée"
+  },
+  {
+   "code": "ES",
+   "code_alpha3": "ESP",
+   "nom": "Espagne"
+  },
+  {
+   "code": "ET",
+   "code_alpha3": "ETH",
+   "nom": "Éthiopie"
+  },
+  {
+   "code": "FI",
+   "code_alpha3": "FIN",
+   "nom": "Finlande"
+  },
+  {
+   "code": "FJ",
+   "code_alpha3": "FJI",
+   "nom": "Fidji"
+  },
+  {
+   "code": "FK",
+   "code_alpha3": "FLK",
+   "nom": "Îles Malouines (Falkland)"
+  },
+  {
+   "code": "FM",
+   "code_alpha3": "FSM",
+   "nom": "Micronésie"
+  },
+  {
+   "code": "FO",
+   "code_alpha3": "FRO",
+   "nom": "Îles Féroé"
+  },
+  {
+   "code": "FR",
+   "code_alpha3": "FRA",
+   "nom": "France"
+  },
+  {
+   "code": "GA",
+   "code_alpha3": "GAB",
+   "nom": "Gabon"
+  },
+  {
+   "code": "GB",
+   "code_alpha3": "GBR",
+   "nom": "Royaume-Uni"
+  },
+  {
+   "code": "GD",
+   "code_alpha3": "GRD",
+   "nom": "Grenade"
+  },
+  {
+   "code": "GE",
+   "code_alpha3": "GEO",
+   "nom": "Géorgie"
+  },
+  {
+   "code": "GF",
+   "code_alpha3": "GUF",
+   "nom": "Guyane française"
+  },
+  {
+   "code": "GG",
+   "code_alpha3": "GGY",
+   "nom": "Guernesey"
+  },
+  {
+   "code": "GH",
+   "code_alpha3": "GHA",
+   "nom": "Ghana"
+  },
+  {
+   "code": "GI",
+   "code_alpha3": "GIB",
+   "nom": "Gibraltar"
+  },
+  {
+   "code": "GL",
+   "code_alpha3": "GRL",
+   "nom": "Groenland"
+  },
+  {
+   "code": "GM",
+   "code_alpha3": "GMB",
+   "nom": "Gambie"
+  },
+  {
+   "code": "GN",
+   "code_alpha3": "GIN",
+   "nom": "Guinée"
+  },
+  {
+   "code": "GP",
+   "code_alpha3": "GLP",
+   "nom": "Guadeloupe"
+  },
+  {
+   "code": "GQ",
+   "code_alpha3": "GNQ",
+   "nom": "Guinée équatoriale"
+  },
+  {
+   "code": "GR",
+   "code_alpha3": "GRC",
+   "nom": "Grèce"
+  },
+  {
+   "code": "GS",
+   "code_alpha3": "SGS",
+   "nom": "Géorgie du Sud-et-les Îles Sandwich du Sud"
+  },
+  {
+   "code": "GT",
+   "code_alpha3": "GTM",
+   "nom": "Guatemala"
+  },
+  {
+   "code": "GU",
+   "code_alpha3": "GUM",
+   "nom": "Guam"
+  },
+  {
+   "code": "GW",
+   "code_alpha3": "GNB",
+   "nom": "Guinée-Bissau"
+  },
+  {
+   "code": "GY",
+   "code_alpha3": "GUY",
+   "nom": "Guyana"
+  },
+  {
+   "code": "HK",
+   "code_alpha3": "HKG",
+   "nom": "Hong Kong"
+  },
+  {
+   "code": "HM",
+   "code_alpha3": "HMD",
+   "nom": "Îles Heard-et-MacDonald"
+  },
+  {
+   "code": "HN",
+   "code_alpha3": "HND",
+   "nom": "Honduras"
+  },
+  {
+   "code": "HR",
+   "code_alpha3": "HRV",
+   "nom": "Croatie"
+  },
+  {
+   "code": "HT",
+   "code_alpha3": "HTI",
+   "nom": "Haïti"
+  },
+  {
+   "code": "HU",
+   "code_alpha3": "HUN",
+   "nom": "Hongrie"
+  },
+  {
+   "code": "ID",
+   "code_alpha3": "IDN",
+   "nom": "Indonésie"
+  },
+  {
+   "code": "IE",
+   "code_alpha3": "IRL",
+   "nom": "Irlande"
+  },
+  {
+   "code": "IL",
+   "code_alpha3": "ISR",
+   "nom": "Israël"
+  },
+  {
+   "code": "IM",
+   "code_alpha3": "IMN",
+   "nom": "Île de Man"
+  },
+  {
+   "code": "IN",
+   "code_alpha3": "IND",
+   "nom": "Inde"
+  },
+  {
+   "code": "IO",
+   "code_alpha3": "IOT",
+   "nom": "Territoire britannique de l'océan Indien"
+  },
+  {
+   "code": "IQ",
+   "code_alpha3": "IRQ",
+   "nom": "Irak"
+  },
+  {
+   "code": "IR",
+   "code_alpha3": "IRN",
+   "nom": "Iran"
+  },
+  {
+   "code": "IS",
+   "code_alpha3": "ISL",
+   "nom": "Islande"
+  },
+  {
+   "code": "IT",
+   "code_alpha3": "ITA",
+   "nom": "Italie"
+  },
+  {
+   "code": "JE",
+   "code_alpha3": "JEY",
+   "nom": "Jersey"
+  },
+  {
+   "code": "JM",
+   "code_alpha3": "JAM",
+   "nom": "Jamaïque"
+  },
+  {
+   "code": "JO",
+   "code_alpha3": "JOR",
+   "nom": "Jordanie"
+  },
+  {
+   "code": "JP",
+   "code_alpha3": "JPN",
+   "nom": "Japon"
+  },
+  {
+   "code": "KE",
+   "code_alpha3": "KEN",
+   "nom": "Kenya"
+  },
+  {
+   "code": "KG",
+   "code_alpha3": "KGZ",
+   "nom": "Kirghizistan"
+  },
+  {
+   "code": "KH",
+   "code_alpha3": "KHM",
+   "nom": "Cambodge"
+  },
+  {
+   "code": "KI",
+   "code_alpha3": "KIR",
+   "nom": "Kiribati"
+  },
+  {
+   "code": "KM",
+   "code_alpha3": "COM",
+   "nom": "Comores"
+  },
+  {
+   "code": "KN",
+   "code_alpha3": "KNA",
+   "nom": "Saint-Christophe-et-Niévès"
+  },
+  {
+   "code": "KP",
+   "code_alpha3": "PRK",
+   "nom": "Corée du Nord"
+  },
+  {
+   "code": "KR",
+   "code_alpha3": "KOR",
+   "nom": "Corée du Sud"
+  },
+  {
+   "code": "KW",
+   "code_alpha3": "KWT",
+   "nom": "Koweït"
+  },
+  {
+   "code": "KY",
+   "code_alpha3": "CYM",
+   "nom": "Îles Caïmans"
+  },
+  {
+   "code": "KZ",
+   "code_alpha3": "KAZ",
+   "nom": "Kazakhstan"
+  },
+  {
+   "code": "LA",
+   "code_alpha3": "LAO",
+   "nom": "Laos"
+  },
+  {
+   "code": "LB",
+   "code_alpha3": "LBN",
+   "nom": "Liban"
+  },
+  {
+   "code": "LC",
+   "code_alpha3": "LCA",
+   "nom": "Sainte-Lucie"
+  },
+  {
+   "code": "LI",
+   "code_alpha3": "LIE",
+   "nom": "Liechtenstein"
+  },
+  {
+   "code": "LK",
+   "code_alpha3": "LKA",
+   "nom": "Sri Lanka"
+  },
+  {
+   "code": "LR",
+   "code_alpha3": "LBR",
+   "nom": "Libéria"
+  },
+  {
+   "code": "LS",
+   "code_alpha3": "LSO",
+   "nom": "Lesotho"
+  },
+  {
+   "code": "LT",
+   "code_alpha3": "LTU",
+   "nom": "Lituanie"
+  },
+  {
+   "code": "LU",
+   "code_alpha3": "LUX",
+   "nom": "Luxembourg"
+  },
+  {
+   "code": "LV",
+   "code_alpha3": "LVA",
+   "nom": "Lettonie"
+  },
+  {
+   "code": "LY",
+   "code_alpha3": "LBY",
+   "nom": "Libye"
+  },
+  {
+   "code": "MA",
+   "code_alpha3": "MAR",
+   "nom": "Maroc"
+  },
+  {
+   "code": "MC",
+   "code_alpha3": "MCO",
+   "nom": "Monaco"
+  },
+  {
+   "code": "MD",
+   "code_alpha3": "MDA",
+   "nom": "Moldavie"
+  },
+  {
+   "code": "ME",
+   "code_alpha3": "MNE",
+   "nom": "Monténégro"
+  },
+  {
+   "code": "MF",
+   "code_alpha3": "MAF",
+   "nom": "Saint-Martin (partie française)"
+  },
+  {
+   "code": "MG",
+   "code_alpha3": "MDG",
+   "nom": "Madagascar"
+  },
+  {
+   "code": "MH",
+   "code_alpha3": "MHL",
+   "nom": "Îles Marshall"
+  },
+  {
+   "code": "MK",
+   "code_alpha3": "MKD",
+   "nom": "Macédoine du Nord"
+  },
+  {
+   "code": "ML",
+   "code_alpha3": "MLI",
+   "nom": "Mali"
+  },
+  {
+   "code": "MM",
+   "code_alpha3": "MMR",
+   "nom": "Myanmar (Birmanie)"
+  },
+  {
+   "code": "MN",
+   "code_alpha3": "MNG",
+   "nom": "Mongolie"
+  },
+  {
+   "code": "MO",
+   "code_alpha3": "MAC",
+   "nom": "Macao"
+  },
+  {
+   "code": "MP",
+   "code_alpha3": "MNP",
+   "nom": "Îles Mariannes du Nord"
+  },
+  {
+   "code": "MQ",
+   "code_alpha3": "MTQ",
+   "nom": "Martinique"
+  },
+  {
+   "code": "MR",
+   "code_alpha3": "MRT",
+   "nom": "Mauritanie"
+  },
+  {
+   "code": "MS",
+   "code_alpha3": "MSR",
+   "nom": "Montserrat"
+  },
+  {
+   "code": "MT",
+   "code_alpha3": "MLT",
+   "nom": "Malte"
+  },
+  {
+   "code": "MU",
+   "code_alpha3": "MUS",
+   "nom": "Maurice"
+  },
+  {
+   "code": "MV",
+   "code_alpha3": "MDV",
+   "nom": "Maldives"
+  },
+  {
+   "code": "MW",
+   "code_alpha3": "MWI",
+   "nom": "Malawi"
+  },
+  {
+   "code": "MX",
+   "code_alpha3": "MEX",
+   "nom": "Mexique"
+  },
+  {
+   "code": "MY",
+   "code_alpha3": "MYS",
+   "nom": "Malaisie"
+  },
+  {
+   "code": "MZ",
+   "code_alpha3": "MOZ",
+   "nom": "Mozambique"
+  },
+  {
+   "code": "NA",
+   "code_alpha3": "NAM",
+   "nom": "Namibie"
+  },
+  {
+   "code": "NC",
+   "code_alpha3": "NCL",
+   "nom": "Nouvelle-Calédonie"
+  },
+  {
+   "code": "NE",
+   "code_alpha3": "NER",
+   "nom": "Niger"
+  },
+  {
+   "code": "NF",
+   "code_alpha3": "NFK",
+   "nom": "Île Norfolk"
+  },
+  {
+   "code": "NG",
+   "code_alpha3": "NGA",
+   "nom": "Nigéria"
+  },
+  {
+   "code": "NI",
+   "code_alpha3": "NIC",
+   "nom": "Nicaragua"
+  },
+  {
+   "code": "NL",
+   "code_alpha3": "NLD",
+   "nom": "Pays-Bas"
+  },
+  {
+   "code": "NO",
+   "code_alpha3": "NOR",
+   "nom": "Norvège"
+  },
+  {
+   "code": "NP",
+   "code_alpha3": "NPL",
+   "nom": "Népal"
+  },
+  {
+   "code": "NR",
+   "code_alpha3": "NRU",
+   "nom": "Nauru"
+  },
+  {
+   "code": "NU",
+   "code_alpha3": "NIU",
+   "nom": "Niué"
+  },
+  {
+   "code": "NZ",
+   "code_alpha3": "NZL",
+   "nom": "Nouvelle-Zélande"
+  },
+  {
+   "code": "OM",
+   "code_alpha3": "OMN",
+   "nom": "Oman"
+  },
+  {
+   "code": "PA",
+   "code_alpha3": "PAN",
+   "nom": "Panama"
+  },
+  {
+   "code": "PE",
+   "code_alpha3": "PER",
+   "nom": "Pérou"
+  },
+  {
+   "code": "PF",
+   "code_alpha3": "PYF",
+   "nom": "Polynésie française"
+  },
+  {
+   "code": "PG",
+   "code_alpha3": "PNG",
+   "nom": "Papouasie-Nouvelle-Guinée"
+  },
+  {
+   "code": "PH",
+   "code_alpha3": "PHL",
+   "nom": "Philippines"
+  },
+  {
+   "code": "PK",
+   "code_alpha3": "PAK",
+   "nom": "Pakistan"
+  },
+  {
+   "code": "PL",
+   "code_alpha3": "POL",
+   "nom": "Pologne"
+  },
+  {
+   "code": "PM",
+   "code_alpha3": "SPM",
+   "nom": "Saint-Pierre-et-Miquelon"
+  },
+  {
+   "code": "PN",
+   "code_alpha3": "PCN",
+   "nom": "Îles Pitcairn"
+  },
+  {
+   "code": "PR",
+   "code_alpha3": "PRI",
+   "nom": "Porto Rico"
+  },
+  {
+   "code": "PS",
+   "code_alpha3": "PSE",
+   "nom": "Palestine"
+  },
+  {
+   "code": "PT",
+   "code_alpha3": "PRT",
+   "nom": "Portugal"
+  },
+  {
+   "code": "PW",
+   "code_alpha3": "PLW",
+   "nom": "Palaos"
+  },
+  {
+   "code": "PY",
+   "code_alpha3": "PRY",
+   "nom": "Paraguay"
+  },
+  {
+   "code": "QA",
+   "code_alpha3": "QAT",
+   "nom": "Qatar"
+  },
+  {
+   "code": "RE",
+   "code_alpha3": "REU",
+   "nom": "Réunion"
+  },
+  {
+   "code": "RO",
+   "code_alpha3": "ROU",
+   "nom": "Roumanie"
+  },
+  {
+   "code": "RS",
+   "code_alpha3": "SRB",
+   "nom": "Serbie"
+  },
+  {
+   "code": "RU",
+   "code_alpha3": "RUS",
+   "nom": "Russie"
+  },
+  {
+   "code": "RW",
+   "code_alpha3": "RWA",
+   "nom": "Rwanda"
+  },
+  {
+   "code": "SA",
+   "code_alpha3": "SAU",
+   "nom": "Arabie saoudite"
+  },
+  {
+   "code": "SB",
+   "code_alpha3": "SLB",
+   "nom": "Îles Salomon"
+  },
+  {
+   "code": "SC",
+   "code_alpha3": "SYC",
+   "nom": "Seychelles"
+  },
+  {
+   "code": "SD",
+   "code_alpha3": "SDN",
+   "nom": "Soudan"
+  },
+  {
+   "code": "SE",
+   "code_alpha3": "SWE",
+   "nom": "Suède"
+  },
+  {
+   "code": "SG",
+   "code_alpha3": "SGP",
+   "nom": "Singapour"
+  },
+  {
+   "code": "SH",
+   "code_alpha3": "SHN",
+   "nom": "Sainte-Hélène"
+  },
+  {
+   "code": "SI",
+   "code_alpha3": "SVN",
+   "nom": "Slovénie"
+  },
+  {
+   "code": "SJ",
+   "code_alpha3": "SJM",
+   "nom": "Svalbard et Île Jan Mayen"
+  },
+  {
+   "code": "SK",
+   "code_alpha3": "SVK",
+   "nom": "Slovaquie"
+  },
+  {
+   "code": "SL",
+   "code_alpha3": "SLE",
+   "nom": "Sierra Leone"
+  },
+  {
+   "code": "SM",
+   "code_alpha3": "SMR",
+   "nom": "Saint-Marin"
+  },
+  {
+   "code": "SN",
+   "code_alpha3": "SEN",
+   "nom": "Sénégal"
+  },
+  {
+   "code": "SO",
+   "code_alpha3": "SOM",
+   "nom": "Somalie"
+  },
+  {
+   "code": "SR",
+   "code_alpha3": "SUR",
+   "nom": "Suriname"
+  },
+  {
+   "code": "SS",
+   "code_alpha3": "SSD",
+   "nom": "Soudan du Sud"
+  },
+  {
+   "code": "ST",
+   "code_alpha3": "STP",
+   "nom": "São Tomé-et-Principe"
+  },
+  {
+   "code": "SV",
+   "code_alpha3": "SLV",
+   "nom": "El Salvador"
+  },
+  {
+   "code": "SX",
+   "code_alpha3": "SXM",
+   "nom": "Saint-Martin (partie néerlandaise)"
+  },
+  {
+   "code": "SY",
+   "code_alpha3": "SYR",
+   "nom": "Syrie"
+  },
+  {
+   "code": "SZ",
+   "code_alpha3": "SWZ",
+   "nom": "Eswatini"
+  },
+  {
+   "code": "TC",
+   "code_alpha3": "TCA",
+   "nom": "Îles Turques-et-Caïques"
+  },
+  {
+   "code": "TD",
+   "code_alpha3": "TCD",
+   "nom": "Tchad"
+  },
+  {
+   "code": "TF",
+   "code_alpha3": "ATF",
+   "nom": "Terres australes et antarctiques françaises"
+  },
+  {
+   "code": "TG",
+   "code_alpha3": "TGO",
+   "nom": "Togo"
+  },
+  {
+   "code": "TH",
+   "code_alpha3": "THA",
+   "nom": "Thaïlande"
+  },
+  {
+   "code": "TJ",
+   "code_alpha3": "TJK",
+   "nom": "Tadjikistan"
+  },
+  {
+   "code": "TK",
+   "code_alpha3": "TKL",
+   "nom": "Tokelau"
+  },
+  {
+   "code": "TL",
+   "code_alpha3": "TLS",
+   "nom": "Timor-Leste"
+  },
+  {
+   "code": "TM",
+   "code_alpha3": "TKM",
+   "nom": "Turkménistan"
+  },
+  {
+   "code": "TN",
+   "code_alpha3": "TUN",
+   "nom": "Tunisie"
+  },
+  {
+   "code": "TO",
+   "code_alpha3": "TON",
+   "nom": "Tonga"
+  },
+  {
+   "code": "TR",
+   "code_alpha3": "TUR",
+   "nom": "Turquie"
+  },
+  {
+   "code": "TT",
+   "code_alpha3": "TTO",
+   "nom": "Trinité-et-Tobago"
+  },
+  {
+   "code": "TV",
+   "code_alpha3": "TUV",
+   "nom": "Tuvalu"
+  },
+  {
+   "code": "TW",
+   "code_alpha3": "TWN",
+   "nom": "Taïwan"
+  },
+  {
+   "code": "TZ",
+   "code_alpha3": "TZA",
+   "nom": "Tanzanie"
+  },
+  {
+   "code": "UA",
+   "code_alpha3": "UKR",
+   "nom": "Ukraine"
+  },
+  {
+   "code": "UG",
+   "code_alpha3": "UGA",
+   "nom": "Ouganda"
+  },
+  {
+   "code": "UM",
+   "code_alpha3": "UMI",
+   "nom": "Îles mineures éloignées des États-Unis"
+  },
+  {
+   "code": "US",
+   "code_alpha3": "USA",
+   "nom": "États-Unis"
+  },
+  {
+   "code": "UY",
+   "code_alpha3": "URY",
+   "nom": "Uruguay"
+  },
+  {
+   "code": "UZ",
+   "code_alpha3": "UZB",
+   "nom": "Ouzbékistan"
+  },
+  {
+   "code": "VA",
+   "code_alpha3": "VAT",
+   "nom": "Saint-Siège (Vatican)"
+  },
+  {
+   "code": "VC",
+   "code_alpha3": "VCT",
+   "nom": "Saint-Vincent-et-les-Grenadines"
+  },
+  {
+   "code": "VE",
+   "code_alpha3": "VEN",
+   "nom": "Venezuela"
+  },
+  {
+   "code": "VG",
+   "code_alpha3": "VGB",
+   "nom": "Îles Vierges britanniques"
+  },
+  {
+   "code": "VI",
+   "code_alpha3": "VIR",
+   "nom": "Îles Vierges des États-Unis"
+  },
+  {
+   "code": "VN",
+   "code_alpha3": "VNM",
+   "nom": "Vietnam"
+  },
+  {
+   "code": "VU",
+   "code_alpha3": "VUT",
+   "nom": "Vanuatu"
+  },
+  {
+   "code": "WF",
+   "code_alpha3": "WLF",
+   "nom": "Wallis-et-Futuna"
+  },
+  {
+   "code": "WS",
+   "code_alpha3": "WSM",
+   "nom": "Samoa"
+  },
+  {
+   "code": "YE",
+   "code_alpha3": "YEM",
+   "nom": "Yémen"
+  },
+  {
+   "code": "YT",
+   "code_alpha3": "MYT",
+   "nom": "Mayotte"
+  },
+  {
+   "code": "ZA",
+   "code_alpha3": "ZAF",
+   "nom": "Afrique du Sud"
+  },
+  {
+   "code": "ZM",
+   "code_alpha3": "ZMB",
+   "nom": "Zambie"
+  },
+  {
+   "code": "ZW",
+   "code_alpha3": "ZWE",
+   "nom": "Zimbabwe"
+  }
+ ]
+}

@@ -54,6 +54,15 @@ class DeclarationDecouverte(StandardModel):
         blank=True,
         verbose_name="Information complémentaire"
     )
+    # Utile pour les passeports ; CNI et permis sont ivoiriens
+    pays_delivrance = models.ForeignKey(
+        'localisation.Pays',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='+',
+        verbose_name="Pays de délivrance"
+    )
     photo_document = models.ImageField(
         upload_to=upload_documents_trouves,
         blank=True,

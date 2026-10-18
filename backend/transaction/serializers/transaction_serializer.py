@@ -6,6 +6,7 @@ from document.apercu import apercu
 from document.models.perdu import DeclarationPerte
 from document.models.trouver import DeclarationDecouverte
 from document.serializers.perdu_serializer import valider_date_passee, valider_lieu, valider_nom_complet
+from document.serializers.type_document_serializer import exiger_numero
 from transaction.models.transaction import Transaction
 
 
@@ -29,6 +30,7 @@ class ResumePerteSerializer(serializers.ModelSerializer):
         model = DeclarationPerte
         fields = [
             'id', 'type_document', 'nom_proprietaire', 'date_naissance', 'lieu_naissance',
+            'pays_naissance', 'pays_delivrance',
             'date_perte', 'lieu_perte', 'description_perte', 'statut',
         ]
         read_only_fields = fields
@@ -229,6 +231,8 @@ class ReclamationSerializer(serializers.Serializer):
             raise serializers.ValidationError({
                 c: "Ce champ est obligatoire sans déclaration de perte." for c in manquants
             })
+        exiger_numero({'type_document': data['decouverte'].type_document,
+                       'numero_document': data.get('numero_document')})
         return data
 
     def infos_perte(self):
