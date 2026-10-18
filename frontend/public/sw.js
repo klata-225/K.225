@@ -4,7 +4,7 @@
  * - fichiers de l'application (/assets, icônes) : cache d'abord, ils ne changent pas de nom ;
  * - API et fichiers envoyés (/api, /media) : jamais mis en cache (données personnelles).
  */
-const CACHE = 'klata-v1';
+const CACHE = 'klata-v3';
 const COQUILLE = ['/', '/manifest.webmanifest', '/favicon.svg', '/icon-192.png'];
 
 self.addEventListener('install', event => {
