@@ -44,6 +44,20 @@ export interface ApiCompte {
   is_staff: boolean;
   piece_identite_recto: string | null;
   piece_identite_verso: string | null;
+  /**
+   * Consentement aux CGU : version acceptée par ce compte (null si jamais),
+   * date d'acceptation, et version en vigueur. Absents tant que le backend ne
+   * les expose pas : le consentement reste alors local.
+   */
+  cgu_version?: string | null;
+  cgu_acceptees_le?: string | null;
+  cgu_version_courante?: string | null;
+}
+
+/** POST /compte/consentement/ (201) */
+export interface ApiConsentement {
+  version: string;
+  accepte_le: string;
 }
 
 export interface ApiConnexion {
@@ -99,11 +113,16 @@ export interface ApiDecouverte {
   created_at: string;
 }
 
+/**
+ * Résultat de la recherche publique. Pour un visiteur non connecté, le backend
+ * ne renvoie ni le lieu ni la date de découverte, ni les noms approchants :
+ * ces champs sont donc facultatifs.
+ */
 export interface ApiResultatRecherche {
   id: number;
   type_document: string;
-  date_decouverte: string;
-  lieu_decouverte: string;
+  date_decouverte?: string | null;
+  lieu_decouverte?: string | null;
   /** Nom proche, pas identique : à vérifier */
   approchant?: boolean;
 }

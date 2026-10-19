@@ -10,6 +10,13 @@ Protection des données sensibles (loi ivoirienne n° 2013-450, contrôle ARTCI)
 Clés : CHIFFREMENT_CLES (clés Fernet séparées par des virgules, la première
 chiffre, toutes déchiffrent : rotation sans perte). En développement et en
 test, une clé est dérivée de SECRET_KEY.
+
+Empreintes : EMPREINTE_CLE, séparée des clés de chiffrement, pour qu'une
+rotation de CHIFFREMENT_CLES ne change pas les empreintes déjà stockées.
+Sans EMPREINTE_CLE, la clé est dérivée de la première clé de chiffrement
+(comportement d'origine). Les deux dérivations sont identiques : sur une base
+existante, donner à EMPREINTE_CLE la première clé actuelle de CHIFFREMENT_CLES
+garde toutes les empreintes ; une autre valeur oblige à les recalculer.
 """
 import base64
 import hashlib
@@ -38,7 +45,8 @@ def _fernet():
 
 
 def _cle_empreinte():
-    return hashlib.sha256(f'klata-empreinte:{_cles()[0]}'.encode()).digest()
+    secret = settings.EMPREINTE_CLE.strip() or _cles()[0]
+    return hashlib.sha256(f'klata-empreinte:{secret}'.encode()).digest()
 
 
 def chiffrer(texte):

@@ -1,7 +1,7 @@
 """
 Routage principal de KLATA.
 
-- /admin/        : administration Django
+- /admin/        : administration Django (chemin réglé par ADMIN_URL, autre que admin/ en production)
 - /api/v1/       : API REST, version 1 (voir api/urls.py)
 - /api/v1/docs/  : documentation Swagger (si SWAGGER_ENABLED)
 """
@@ -11,7 +11,7 @@ from django.contrib import admin
 from django.urls import include, path, re_path
 
 urlpatterns = [
-    path('admin/', admin.site.urls),
+    path(settings.ADMIN_URL, admin.site.urls),
     path('api/v1/', include('api.urls')),
 ]
 

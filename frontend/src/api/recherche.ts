@@ -1,7 +1,8 @@
 /**
  * Recherche publique des pièces trouvées. KLATA ne renvoie ni le nom ni le
  * numéro de la pièce : seulement de quoi la reconnaître (type, lieu, date)
- * et l'identifiant à réclamer.
+ * et l'identifiant à réclamer. Pour un visiteur non connecté, le lieu et la
+ * date ne sont pas communiqués : `place` et `date` sont alors vides.
  */
 import { DOCUMENT_CONFIGS } from '../data';
 import { documents } from './klata';
@@ -12,7 +13,9 @@ export interface PieceTrouvee {
   /** Slug du type (cni, passport…) */
   documentTypeId: string;
   docName: string;
+  /** Vide quand le backend ne le communique pas (visiteur non connecté) */
   place: string;
+  /** Vide quand le backend ne le communique pas (visiteur non connecté) */
   date: string;
   /** Nom proche mais pas identique (petite faute) : à vérifier */
   approximate: boolean;
@@ -41,15 +44,31 @@ export const lieuValide = (lieu: string) => {
   return propre.length >= 2 && LETTRE.test(propre);
 };
 
-export async function chercherPieces(nom: string, typeDocument?: string): Promise<PieceTrouvee[]> {
+export interface ResultatRecherche {
+  pieces: PieceTrouvee[];
+  /** Message du backend (en visiteur : « connectez-vous pour la réclamer ») */
+  message: string;
+  /** Lieu et date non communiqués (visiteur non connecté) */
+  detailsMasques: boolean;
+}
+
+export async function chercherPieces(nom: string, typeDocument?: string): Promise<ResultatRecherche> {
   if (!nomComplet(nom)) throw new Error(MESSAGE_NOM_INCOMPLET);
   const reponse = await documents.rechercher(nom.trim(), typeDocument);
-  return reponse.resultats.map(r => ({
+  const pieces = (reponse.resultats ?? []).map(r => ({
     id: String(r.id),
     documentTypeId: r.type_document,
     docName: DOCUMENT_CONFIGS.find(d => d.id === r.type_document)?.name ?? r.type_document,
-    place: r.lieu_decouverte,
+    place: r.lieu_decouverte?.trim() ?? '',
     date: dateFr(r.date_decouverte),
     approximate: Boolean(r.approchant),
   }));
+  return {
+    pieces,
+    message: reponse.message ?? '',
+    detailsMasques: pieces.length > 0 && pieces.every(p => !p.place && !p.date),
+  };
 }
+
+/** Texte affiché à la place du lieu et de la date quand ils ne sont pas communiqués. */
+export const MESSAGE_DETAILS_MASQUES = 'Une pièce correspondante a été déposée : connectez-vous pour la réclamer.';

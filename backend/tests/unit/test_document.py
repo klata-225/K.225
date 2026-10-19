@@ -81,12 +81,15 @@ class AlerteCorrespondanceTestCase(BaseTestCase):
 
         # Numéro vérifié : la déclaration rejoint le compte et l'alerte part
         from document.rattachement import rattacher_declarations
+        from notification.services import traiter_file_sms
         compte = creer_compte(telephone='+2250799999999')
         with mock.patch('notification.services.envoyer_sms') as sms:
             with self.executer_on_commit():
                 self.assertEqual(rattacher_declarations(compte), 1)
+            traiter_file_sms()
         self.assertEqual(self.alertes(compte), 1)
         sms.assert_called_once()
+        self.assertEqual(sms.call_args.args[0], '+2250799999999')
 
     def test_piece_non_publiee_ne_declenche_rien(self):
         with self.executer_on_commit():

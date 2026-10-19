@@ -59,10 +59,14 @@ jobs:
       - name: Build
         run: npm run build
 
+  # Toute la suite deux fois : sur le serveur de développement Vite (projet « dev »)
+  # et sur le site construit servi comme en production (projet « build » : CSP,
+  # modules découpés, service worker). Voir frontend/playwright.config.ts.
   e2e:
-    name: Parcours complet dans un navigateur (Playwright)
+    name: Parcours complet dans un navigateur (Playwright, dev et build)
     runs-on: ubuntu-latest
     needs: [backend, frontend]
+    timeout-minutes: 40
     env:
       PYTHONUTF8: '1'
       E2E_PYTHON: python

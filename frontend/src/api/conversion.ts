@@ -68,6 +68,8 @@ export const versUtilisateur = (compte: ApiCompte): User => ({
   hasIdDocument: Boolean(compte.piece_identite_recto && compte.piece_identite_verso),
   idVerified: compte.identite_verifiee,
   isStaff: compte.is_staff,
+  cguVersion: compte.cgu_version ?? null,
+  cguCurrentVersion: compte.cgu_version_courante ?? null,
 });
 
 // ---------------------------------------------------------------- déclarations

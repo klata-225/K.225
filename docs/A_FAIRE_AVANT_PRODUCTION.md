@@ -46,6 +46,9 @@ Le développement se fait en local. Tout ce qui touche aux services externes (pa
 - [ ] **Supervision** : `LOG_FORMAT=json` et centralisation des journaux (chaque ligne porte l'identifiant de requête) ; `pip install sentry-sdk` et `SENTRY_DSN` ; endpoint de santé à ajouter.
 - [ ] **Chiffrement** : générer `CHIFFREMENT_CLES` (obligatoire en production) et la conserver dans un coffre de secrets : sans elle, les numéros de pièce sont illisibles. Durée de conservation : `DUREE_CONSERVATION_JOURS` (365 par défaut) à valider avec un juriste (ARTCI).
 - [ ] **Frontend** : le serveur web doit renvoyer `index.html` pour toutes les adresses de l'application (`/espace`, `/commissariat`, `/suivi`…). Le service worker (application installable) exige HTTPS.
+- [ ] **En-têtes de sécurité du frontend** : le build pose une CSP en balise meta (`vite.config.ts`, `politiqueSecurite`). La poser aussi en en-tête HTTP sur `index.html`, avec `frame-ancestors` (ignoré en meta) ; ajouter l'origine de l'API dans `img-src` et `connect-src` si elle est sur un autre domaine (`VITE_API_URL`) :
+  `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://api.dicebear.com https://is1-ssl.mzstatic.com; connect-src 'self'; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests`
+  Avec : `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Strict-Transport-Security: max-age=31536000`. Servir `sw.js` et `index.html` sans cache (`Cache-Control: no-cache`) et `/assets/*` en `Cache-Control: public, max-age=31536000, immutable`. Le futur prestataire de paiement (JEKO) devra être ajouté à `connect-src`/`form-action` s'il est appelé depuis la page.
 - [ ] **Environnement de recette** (staging) : même configuration que la production, Genius Pay en bac à sable, pour tester avec de vrais téléphones.
 - [ ] **Secrets** : `SECRET_KEY` longue et aléatoire (et `SECRET_KEY_FALLBACKS` pour la rotation), jeton du webhook, `DEBUG=False`, HTTPS.
 
@@ -57,6 +60,7 @@ Le développement se fait en local. Tout ce qui touche aux services externes (pa
 - [ ] **Jours fériés** : saisir chaque année les fêtes musulmanes (Aïd el-Fitr, Tabaski, Maouloud, lendemain de la Nuit du Destin) dans l'admin « Jours fériés ». Les fêtes fixes et chrétiennes sont chargées jusqu'en 2030.
 - [ ] **Agents** : créer les comptes des agents de chaque poste partenaire (admin : compte, puis profil Agent).
 - [ ] **Mentions légales** : afficher « © contributeurs OpenStreetMap » (licence ODbL) partout où des positions ou des cartes sont montrées.
+- [ ] **Mentions légales à compléter** (`frontend/src/content/legal.tsx`, repères « [À compléter : …] » visibles sur la page) : éditeur (raison sociale, RCCM, siège), directeur de la publication, hébergeur, contact, récépissé ou autorisation ARTCI, durée de conservation, contact pour les droits sur les données.
 
 ## 7. Villes suivantes (versions à venir)
 

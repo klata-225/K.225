@@ -15,13 +15,16 @@ import type { PendingMatch, Wallet } from './components/space/MySpace';
 import { DepositRecord } from './components/commissariat/register';
 import { PoliceStation, StationOption } from './components/commissariat/stations';
 import { Withdrawal } from './components/inventor/withdrawals';
-import { LegalTab, legalTabFromHash, setLegalHash } from './content/legal';
+import { CGU_ACCEPTED_EVENT, LegalTab, legalTabFromHash, OSM_ATTRIBUTION, OSM_COPYRIGHT_URL, setLegalHash } from './content/legal';
+import { enregistrerAcceptationLocale, etatConsentement, versionAccepteeLocalement } from './lib/consentement';
 import TermsConsentBanner from './components/TermsConsentBanner';
+import ErrorBoundary, { ErrorFallbackProps } from './components/ui/ErrorBoundary';
 import { User, DeclarationPerte, DeclarationDecouverte, Demande, Testimonial } from './types';
 import { myFinderDossiers } from './lib/dossiers';
 import { pathOf, sectionFromPath } from './lib/routes';
+import { viderCachesApplication } from './lib/pwa';
 import { argent, commissariat, compte, documents, dossiers, notifications as notificationsApi, temoignages } from './api/klata';
-import { enregistrerJetons, estConnecte, quandSessionExpiree } from './api/client';
+import { ApiError, enregistrerJetons, estConnecte, quandSessionChangeAilleurs, quandSessionExpiree } from './api/client';
 import { ApiAgent, ApiNotification, ApiPerte } from './api/types';
 import {
   dateFr,
@@ -125,6 +128,11 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
   const [isOtpOpen, setIsOtpOpen] = useState(false);
+  /** La modale de connexion n'est téléchargée qu'à sa première ouverture */
+  const [otpMounted, setOtpMounted] = useState(false);
+  useEffect(() => {
+    if (isOtpOpen) setOtpMounted(true);
+  }, [isOtpOpen]);
   const [otpDefaultMode, setOtpDefaultMode] = useState<'login' | 'register'>('login');
   /** Message affiché après le rattachement des déclarations au compte */
   const [mergeNotice, setMergeNotice] = useState('');
@@ -318,12 +326,56 @@ export default function App() {
 
   const deconnecterAgent = async () => {
     await compte.deconnexion('agent').catch(() => undefined);
+    void viderCachesApplication();
     setAgent(null);
     setDeposits([]);
     setUrgentAlerts([]);
   };
 
   // ---------------------------------------------------------------- session
+
+  /** Profil non chargé à cause du réseau : la session est gardée, on réessaie */
+  const [sessionLoadFailed, setSessionLoadFailed] = useState(false);
+
+  /**
+   * Reprend la session citoyen enregistrée. Seul un refus du serveur la ferme
+   * (le client l'a déjà fait sur un 401) ; une coupure réseau la conserve.
+   */
+  const reprendreSessionCitoyen = useCallback(async () => {
+    if (!estConnecte()) {
+      setSessionChecked(true);
+      return;
+    }
+    let user: User;
+    try {
+      user = versUtilisateur(await compte.profil());
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 403) enregistrerJetons(null);
+      else if (estConnecte()) setSessionLoadFailed(true);
+      setSessionChecked(true);
+      return;
+    }
+    setCurrentUser(user);
+    setSessionLoadFailed(false);
+    setSessionChecked(true);
+    try {
+      await chargerEspace(user);
+    } catch (error) {
+      setAppNotice({ tone: 'error', text: errorText(error) });
+    }
+  }, [chargerEspace]);
+
+  const reprendreSessionAgent = useCallback(async () => {
+    if (!estConnecte('agent')) return;
+    try {
+      setAgent(await commissariat.moi());
+    } catch (error) {
+      // Compte sans accès au guichet ; un 401 a déjà fermé la session
+      if (error instanceof ApiError && error.status === 403) enregistrerJetons(null, 'agent');
+      return;
+    }
+    await chargerPoste().catch(() => undefined);
+  }, [chargerPoste]);
 
   // Au chargement : reprise des sessions enregistrées (citoyen et agent, indépendantes)
   useEffect(() => {
@@ -338,40 +390,50 @@ export default function App() {
       }
       setAppNotice({ tone: 'info', text: 'Votre session a expiré. Reconnectez-vous.' });
     });
-    if (estConnecte('agent')) {
-      commissariat
-        .moi()
-        .then(async profil => {
-          setAgent(profil);
-          await chargerPoste();
-        })
-        .catch(() => enregistrerJetons(null, 'agent'));
-    }
-    if (estConnecte()) {
-      compte
-        .profil()
-        .then(async profil => {
-          const user = versUtilisateur(profil);
-          setCurrentUser(user);
-          await chargerEspace(user);
-        })
-        .catch(() => enregistrerJetons(null))
-        .finally(() => setSessionChecked(true));
-    } else {
-      setSessionChecked(true);
-    }
-  }, [chargerEspace, chargerPoste]);
+    // Connexion ou déconnexion dans un autre onglet
+    quandSessionChangeAilleurs((espace, connecte) => {
+      if (espace === 'agent') {
+        if (connecte) void reprendreSessionAgent();
+        else {
+          setAgent(null);
+          setDeposits([]);
+          setUrgentAlerts([]);
+        }
+        return;
+      }
+      if (connecte) {
+        setIsOtpOpen(false);
+        void reprendreSessionCitoyen();
+      } else {
+        setCurrentUser(null);
+        setSessionLoadFailed(false);
+        viderEspace();
+        setAppNotice({ tone: 'info', text: 'Vous vous êtes déconnecté dans un autre onglet.' });
+      }
+    });
+    void reprendreSessionAgent();
+    void reprendreSessionCitoyen();
+  }, [reprendreSessionCitoyen, reprendreSessionAgent]);
+
+  // Le réseau revient : on recharge le profil resté en attente
+  useEffect(() => {
+    if (!sessionLoadFailed) return;
+    const retry = () => void reprendreSessionCitoyen();
+    window.addEventListener('online', retry);
+    return () => window.removeEventListener('online', retry);
+  }, [sessionLoadFailed, reprendreSessionCitoyen]);
 
   // Lien vers l'espace sans être connecté : connexion d'abord, puis retour à cet écran
   useEffect(() => {
     const needsAccount = SPACE_SECTIONS.includes(activeSection) || activeSection === 'supervision';
-    if (!sessionChecked || currentUser || !needsAccount) return;
+    // Session gardée mais profil non chargé (réseau) : pas de nouvelle connexion, l'écran propose de réessayer
+    if (!sessionChecked || currentUser || !needsAccount || estConnecte()) return;
     setReturnSection(activeSection);
     setActiveSectionState('home');
     window.history.replaceState(null, '', '/');
     setOtpDefaultMode('login');
     setIsOtpOpen(true);
-  }, [sessionChecked, currentUser, activeSection]);
+  }, [sessionChecked, currentUser, activeSection, sessionLoadFailed]);
 
   const handleTriggerAuth = (mode: 'login' | 'register' = 'login') => {
     setOtpDefaultMode(mode);
@@ -489,12 +551,68 @@ export default function App() {
     setReturnSection(null);
   };
 
+  /** Profil modifié : un nom ou une pièce changés font revérifier l'identité */
+  const handleUserUpdated = (user: User) => {
+    if (currentUser?.idVerified && !user.idVerified) {
+      setAppNotice({ tone: 'info', text: 'Votre identité sera revérifiée avant votre prochain retrait.' });
+    }
+    setCurrentUser(user);
+  };
+
+  /** Compte supprimé (jetons déjà effacés) : retour à l'accueil, sans rien garder sur l'appareil */
+  const handleAccountDeleted = () => {
+    void viderCachesApplication();
+    setCurrentUser(null);
+    viderEspace();
+    setActiveSection('home');
+    window.scrollTo({ top: 0 });
+    setAppNotice({ tone: 'success', text: 'Votre compte a été supprimé.' });
+  };
+
   const handleLogout = async () => {
     await compte.deconnexion().catch(() => undefined);
+    void viderCachesApplication();
     setCurrentUser(null);
     viderEspace();
     setActiveSection('home');
   };
+
+  // ---------------------------------------------------------------- consentement aux CGU
+
+  /** Connecté : l'accord aux CGU en vigueur est enregistré sur le serveur */
+  const consent = currentUser ? etatConsentement(currentUser.cguVersion, currentUser.cguCurrentVersion) : 'ok';
+  const [consentSending, setConsentSending] = useState(false);
+  const [consentError, setConsentError] = useState('');
+
+  const envoyerConsentement = useCallback(async (version: string) => {
+    setConsentSending(true);
+    setConsentError('');
+    try {
+      const reponse = await compte.consentir(version);
+      enregistrerAcceptationLocale(version);
+      setCurrentUser(user => (user ? { ...user, cguVersion: reponse?.version ?? version } : user));
+    } catch (error) {
+      setConsentError(errorText(error));
+    } finally {
+      setConsentSending(false);
+    }
+  }, []);
+
+  // À la connexion : un accord donné dans ce navigateur pour la version en vigueur est envoyé au serveur
+  useEffect(() => {
+    if (!currentUser?.cguCurrentVersion || consent === 'ok') return;
+    if (versionAccepteeLocalement() === currentUser.cguCurrentVersion) void envoyerConsentement(currentUser.cguCurrentVersion);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser?.id, currentUser?.cguCurrentVersion]);
+
+  // Accord donné (bandeau ou page légale) pendant qu'on est connecté
+  useEffect(() => {
+    const version = currentUser?.cguCurrentVersion;
+    if (!version || consent === 'ok') return;
+    const onAccept = () => void envoyerConsentement(version);
+    window.addEventListener(CGU_ACCEPTED_EVENT, onAccept);
+    return () => window.removeEventListener(CGU_ACCEPTED_EVENT, onAccept);
+  }, [currentUser?.cguCurrentVersion, consent, envoyerConsentement]);
 
   // Décharge : le propriétaire a scanné le QR du guichet avec son téléphone
   useEffect(() => {
@@ -603,6 +721,8 @@ export default function App() {
 
       {/* Main Content Layout with soft fades */}
       <main className="flex-grow">
+        {/* Un écran qui ne se charge pas n'efface jamais la page : la navigation reste, avec « Réessayer » */}
+        <ErrorBoundary resetKey={activeSection} onHome={isStandalonePage ? () => goTo(currentUser ? 'space' : 'home') : undefined}>
         <Suspense
           fallback={
             <div className="flex justify-center py-24" role="status" aria-label="Chargement">
@@ -738,11 +858,30 @@ export default function App() {
               pendingMatches={pendingMatches}
               notifications={notificationList}
               onReadNotifications={() => void lireNotifications()}
-              onUserUpdated={setCurrentUser}
+              onUserUpdated={handleUserUpdated}
+              onAccountDeleted={handleAccountDeleted}
               onClaim={handleClaimAfterDeclaration}
               notice={mergeNotice}
               onDismissNotice={() => setMergeNotice('')}
             />
+          </div>
+        )}
+
+        {(SPACE_SECTIONS.includes(activeSection) || activeSection === 'supervision') && !currentUser && sessionLoadFailed && (
+          <div className="max-w-md mx-auto my-12 sm:my-16 px-4" role="alert" id="space-offline">
+            <div className="p-6 bg-white border border-slate-200 rounded-3xl text-center space-y-4">
+              <p className="font-semibold text-slate-900">Connexion impossible, réessayez</p>
+              <p className="text-sm text-slate-600">
+                Votre espace n’a pas pu être chargé. Vous restez connecté : vérifiez votre réseau, puis réessayez.
+              </p>
+              <button
+                type="button"
+                onClick={() => void reprendreSessionCitoyen()}
+                className="min-h-11 px-4 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 cursor-pointer"
+              >
+                Réessayer
+              </button>
+            </div>
           </div>
         )}
 
@@ -850,6 +989,7 @@ export default function App() {
         )}
 
         </Suspense>
+        </ErrorBoundary>
       </main>
 
       {/* Footer bar (masqué dans l'espace commissariat) */}
@@ -868,7 +1008,7 @@ export default function App() {
               <h2 className="text-sm font-semibold text-white mb-4">Légal & sécurité</h2>
               <ul className="space-y-1 text-sm">
                 {([
-                  ['privacy', 'Protection des données (ARTCI)', 'footer-link-privacy'],
+                  ['privacy', 'Protection des données personnelles', 'footer-link-privacy'],
                   ['cgu', "Conditions générales d'utilisation", 'footer-link-cgu'],
                   ['antifraud', 'Politique anti-fraude (Art. 385)', 'footer-link-antifraud'],
                 ] as const).map(([tab, label, id]) => (
@@ -911,7 +1051,13 @@ export default function App() {
           </div>
 
           <div className="mt-12 pt-6 border-t border-white/10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-indigo-100/50">
-            <p>© 2026 KLATA. Tous droits réservés.</p>
+            <p>
+              © 2026 KLATA. Tous droits réservés. Données de localisation{' '}
+              <a href={OSM_COPYRIGHT_URL} target="_blank" rel="noopener noreferrer" className="underline hover:text-white">
+                {OSM_ATTRIBUTION}
+              </a>
+              .
+            </p>
             <p id="footer-payments">Paiements sécurisés via Orange Money, MTN MoMo et Wave</p>
           </div>
         </div>
@@ -919,18 +1065,81 @@ export default function App() {
       )}
 
       {/* OTP Authentication Modal popup */}
-      <Suspense fallback={null}>
-      <OTPAuthModal
-        isOpen={isOtpOpen}
-        onClose={() => setIsOtpOpen(false)}
-        onLoginSuccess={(user, rattachees) => void handleLoginSuccess(user, rattachees)}
-        defaultMode={otpDefaultMode}
-      />
-      </Suspense>
+      {/* Chargée à la première ouverture, avec sa propre limite d'erreur */}
+      {otpMounted && (
+        <ErrorBoundary
+          resetKey={isOtpOpen}
+          fallback={props => (isOtpOpen ? <OtpLoadError {...props} onClose={() => setIsOtpOpen(false)} /> : null)}
+        >
+          <Suspense fallback={isOtpOpen ? <OtpLoading /> : null}>
+            <OTPAuthModal
+              isOpen={isOtpOpen}
+              onClose={() => setIsOtpOpen(false)}
+              onLoginSuccess={(user, rattachees) => void handleLoginSuccess(user, rattachees)}
+              defaultMode={otpDefaultMode}
+            />
+          </Suspense>
+        </ErrorBoundary>
+      )}
 
       {/* Bannière de Consentement d'accueil (CGU) */}
-      {activeSection !== 'legal' && <TermsConsentBanner onOpenFullTerms={openLegalPage} />}
+      {activeSection !== 'legal' && (
+        <TermsConsentBanner
+          onOpenFullTerms={openLegalPage}
+          account={
+            currentUser?.cguCurrentVersion && consent !== 'ok'
+              ? { state: consent, version: currentUser.cguCurrentVersion, sending: consentSending, error: consentError }
+              : null
+          }
+          hidden={!!currentUser?.cguCurrentVersion && consent === 'ok'}
+        />
+      )}
 
+    </div>
+  );
+}
+
+/** Modale de connexion en cours de téléchargement */
+function OtpLoading() {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40" role="status" aria-label="Chargement">
+      <span className="w-8 h-8 border-[3px] border-white/40 border-t-white rounded-full animate-spin" />
+    </div>
+  );
+}
+
+/** La modale de connexion n'a pas pu se télécharger */
+function OtpLoadError({ horsLigne, reessayer, onClose }: ErrorFallbackProps & { onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="otp-error-title"
+        className="w-full max-w-sm p-6 bg-white rounded-3xl text-center space-y-4 shadow-xl"
+      >
+        <p id="otp-error-title" className="font-semibold text-slate-900">
+          {horsLigne ? 'Vous êtes hors ligne' : 'La connexion n’a pas pu s’ouvrir'}
+        </p>
+        <p className="text-sm text-slate-600">Vérifiez votre réseau, puis réessayez.</p>
+        <div className="flex flex-col xs:flex-row gap-2 justify-center">
+          <button
+            type="button"
+            autoFocus
+            onClick={reessayer}
+            className="min-h-11 px-4 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 cursor-pointer"
+          >
+            Réessayer
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-11 px-4 rounded-xl border border-slate-200 text-sm font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+          >
+            Fermer
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

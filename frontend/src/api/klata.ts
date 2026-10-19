@@ -2,12 +2,13 @@
  * Appels à l'API KLATA, un par action métier. Les écrans passent par ces
  * fonctions ; les conversions sont dans conversion.ts.
  */
-import { api, dataUrlVersFichier, enregistrerJetons, Espace, jetonRefresh, Options, toutesLesPages } from './client';
+import { api, ApiError, dataUrlVersFichier, enregistrerJetons, Espace, estConnecte, jetonRefresh, Options, toutesLesPages } from './client';
 import {
   ApiAgent,
   ApiAlerte,
   ApiCompte,
   ApiConnexion,
+  ApiConsentement,
   ApiCorrespondance,
   ApiDecouverte,
   ApiDepot,
@@ -83,6 +84,18 @@ export const compte = {
     if (recto) formulaire.append('piece_identite_recto', recto);
     if (verso) formulaire.append('piece_identite_verso', verso);
     return api.patch<ApiCompte>('/compte/profil/', formulaire);
+  },
+
+  /** Enregistre l'acceptation des CGU dans cette version (preuve côté serveur). */
+  consentir: (version: string) => api.post<ApiConsentement>('/compte/consentement/', { version }),
+
+  /**
+   * Supprime le compte (204). Refusé (400, message à afficher tel quel) tant
+   * qu'un dossier est en cours, qu'un retrait attend ou que le solde n'est pas nul.
+   */
+  async supprimer() {
+    await api.delete<void>('/compte/profil/');
+    enregistrerJetons(null);
   },
 
   async deconnexion(espace: Espace = 'citoyen') {
@@ -182,17 +195,27 @@ export const documents = {
     return api.post<ApiDecouverte>('/document/decouvertes/', formulaire);
   },
 
-  /** Recherche publique : nom complet obligatoire, type et numéro facultatifs. */
-  rechercher: (nom: string, typeDocument?: string, numero?: string) =>
-    api.post<ApiRecherche>(
-      '/document/pertes/rechercher/',
-      {
-        nom_proprietaire: nom,
-        ...(typeDocument ? { type_document: typeDocument } : {}),
-        ...(numero ? { numero_document: numero } : {}),
-      },
-      { auth: false },
-    ),
+  /**
+   * Recherche publique : nom complet obligatoire, type et numéro facultatifs.
+   * Connecté, le jeton est envoyé (le backend détaille alors lieu et date) ;
+   * une session refusée ne bloque pas la recherche, refaite en visiteur.
+   */
+  async rechercher(nom: string, typeDocument?: string, numero?: string) {
+    const corps = {
+      nom_proprietaire: nom,
+      ...(typeDocument ? { type_document: typeDocument } : {}),
+      ...(numero ? { numero_document: numero } : {}),
+    };
+    if (!estConnecte()) return api.post<ApiRecherche>('/document/pertes/rechercher/', corps, { auth: false });
+    try {
+      return await api.post<ApiRecherche>('/document/pertes/rechercher/', corps);
+    } catch (erreur) {
+      if (erreur instanceof ApiError && erreur.status === 401) {
+        return api.post<ApiRecherche>('/document/pertes/rechercher/', corps, { auth: false });
+      }
+      throw erreur;
+    }
+  },
 };
 
 // ---------------------------------------------------------------- paiements
@@ -263,8 +286,19 @@ export const frais = {
 export const argent = {
   portefeuille: () => api.get<ApiPortefeuille>('/transaction/portefeuille/'),
   retraits: () => toutesLesPages<ApiRetrait>('/transaction/retraits/'),
-  retirer: (montant: number, operateur: string, telephone: string) =>
-    api.post<ApiRetrait>('/transaction/retraits/', { montant: String(montant), operateur, telephone }),
+  /**
+   * Retrait. Vers un autre numéro que celui du compte, `code` (6 chiffres, reçu
+   * par SMS sur le téléphone du compte) est exigé : sinon 400 { code: [...] }.
+   */
+  retirer: (montant: number, operateur: string, telephone: string, code?: string) =>
+    api.post<ApiRetrait>('/transaction/retraits/', {
+      montant: String(montant),
+      operateur,
+      telephone,
+      ...(code ? { code } : {}),
+    }),
+  /** Envoie par SMS, au téléphone du compte, le code qui autorise un retrait vers un autre numéro. */
+  codeRetrait: () => api.post<{ detail?: string }>('/transaction/retraits/code/'),
 };
 
 // ---------------------------------------------------------------- notifications

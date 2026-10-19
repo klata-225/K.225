@@ -2,7 +2,6 @@ import logging
 
 from datetime import timedelta
 
-from django.db import transaction
 from django.utils import timezone
 
 from base.sms import ErreurEnvoiSMS, envoyer_sms
@@ -35,17 +34,19 @@ def _essayer_envoi(envoi):
         envoi.statut = 'envoye'
         envoi.envoye_le = maintenant
         envoi.prochain_essai = None
-    envoi.save(update_fields=['statut', 'tentatives', 'prochain_essai', 'derniere_erreur', 'envoye_le'])
+        # Le texte contient des codes (DEP, RET) : il n'est plus gardé une fois envoyé
+        envoi.texte = ''
+    envoi.save(update_fields=['statut', 'tentatives', 'prochain_essai', 'derniere_erreur', 'envoye_le', 'texte'])
 
 
 def _sms_apres_commit(telephone, texte):
     """
     Enregistre le SMS dans la file, dans la même transaction que l'opération :
-    si elle est annulée, aucun SMS ne part. L'envoi est tenté dès la validation,
-    puis relancé par la tâche de fond en cas d'échec.
+    si elle est annulée, aucun SMS ne part. Rien n'est envoyé pendant la requête
+    (un prestataire lent la bloquerait) : la tâche de fond (lancer_taches,
+    traiter_file_sms) l'envoie au passage suivant, puis le relance en cas d'échec.
     """
-    envoi = EnvoiSMS.objects.create(telephone=telephone, texte=texte, prochain_essai=timezone.now())
-    transaction.on_commit(lambda: _essayer_envoi(envoi))
+    return EnvoiSMS.objects.create(telephone=telephone, texte=texte, prochain_essai=timezone.now())
 
 
 def traiter_file_sms(limite=200):
@@ -66,8 +67,8 @@ def traiter_file_sms(limite=200):
 
 def notifier(destinataire, type_notif, titre, message, canal='LES_DEUX'):
     """
-    Enregistre la notification (visible dans l'application) et envoie le SMS
-    une fois la transaction de base de données validée.
+    Enregistre la notification (visible dans l'application) et met le SMS dans
+    la file d'envoi (envoyé par la tâche de fond, jamais pendant la requête).
     L'envoi Push (Firebase) n'est pas encore branché.
     """
     if destinataire is None:
@@ -79,7 +80,8 @@ def notifier(destinataire, type_notif, titre, message, canal='LES_DEUX'):
         type_notif=type_notif,
         canal=canal,
     )
-    if canal in ('SMS', 'LES_DEUX') and destinataire.telephone:
+    # Compte supprimé à sa demande : numéro remplacé par une valeur non joignable
+    if canal in ('SMS', 'LES_DEUX') and str(destinataire.telephone or '').startswith('+'):
         _sms_apres_commit(destinataire.telephone, f"KLATA - {titre} : {message}")
     return notification
 

@@ -1,6 +1,7 @@
 /**
  * Reçu de dépôt imprimable, remis à la personne qui dépose la pièce.
- * Ouvert dans une nouvelle fenêtre et imprimé (ou enregistré en PDF).
+ * Ouvert dans une nouvelle fenêtre et imprimé (ou enregistré en PDF). Ni style
+ * ni script en ligne (CSP) : la mise en forme vient de public/recu.css.
  */
 import { ApiDepot } from '../api/types';
 
@@ -23,26 +24,28 @@ export function imprimerRecuDepot(depot: ApiDepot) {
   ];
   const html = `<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><title>Reçu de dépôt ${echapper(depot.code_depot)}</title>
-<style>
-  body { font-family: system-ui, sans-serif; color: #0f172a; margin: 24px; }
-  h1 { font-size: 20px; margin: 0 0 4px; }
-  p { margin: 0 0 16px; color: #475569; font-size: 13px; }
-  table { border-collapse: collapse; width: 100%; max-width: 480px; }
-  th, td { text-align: left; padding: 8px 0; border-bottom: 1px solid #e2e8f0; font-size: 14px; }
-  th { color: #64748b; font-weight: 500; width: 40%; }
-  .signature { margin-top: 48px; display: flex; gap: 48px; font-size: 13px; color: #475569; }
-  .signature div { border-top: 1px solid #94a3b8; padding-top: 6px; width: 200px; }
-</style></head>
+<link rel="stylesheet" href="${window.location.origin}/recu.css"></head>
 <body>
   <h1>KLATA — Reçu de dépôt</h1>
   <p>La pièce ci-dessous a été remise au poste. Elle sera rendue à son propriétaire sur présentation de son code de retrait et d'une pièce d'identité.</p>
   <table>${lignes.map(([k, v]) => `<tr><th>${echapper(k)}</th><td>${echapper(v)}</td></tr>`).join('')}</table>
   <div class="signature"><div>Signature de l'agent</div><div>Signature du déposant</div></div>
-  <script>window.onload = () => window.print();</script>
 </body></html>`;
   const fenetre = window.open('', '_blank', 'width=600,height=800');
   if (!fenetre) return false;
   fenetre.document.write(html);
   fenetre.document.close();
+  // Impression lancée d'ici : la CSP interdit les scripts en ligne, y compris dans cette fenêtre
+  let imprime = false;
+  const imprimer = () => {
+    if (imprime || fenetre.closed) return;
+    imprime = true;
+    fenetre.focus();
+    fenetre.print();
+  };
+  if (fenetre.document.readyState === 'complete') setTimeout(imprimer, 300);
+  else fenetre.addEventListener('load', imprimer);
+  // Feuille de style lente ou indisponible : on imprime quand même
+  setTimeout(imprimer, 2500);
   return true;
 }

@@ -180,7 +180,11 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
       // En développement, le backend renvoie le code (EXPOSE_OTP) : pas de SMS en local
       setNotice(reponse.otp ? `Développement : votre code est ${reponse.otp}` : 'Code envoyé par SMS.');
       focusHeading();
-      setTimeout(() => document.getElementById('otp-0')?.focus(), 300);
+      // Pas de vol du focus si la saisie a déjà commencé (sinon un chiffre tapé vite est écrasé)
+      setTimeout(() => {
+        const dejaEnSaisie = otpRef.current.some(Boolean) || document.activeElement?.id?.startsWith('otp-');
+        if (!dejaEnSaisie) document.getElementById('otp-0')?.focus();
+      }, 300);
     } catch (erreur) {
       // Le champ téléphone n'est pas affiché à la dernière étape de l'inscription : message en haut
       setErrors({ phone: messageErreur(erreur), general: messageErreur(erreur) });

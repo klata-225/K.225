@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Search, MapPin, CalendarDays, X, SearchX, ArrowRight } from 'lucide-react';
 import Button from '../ui/Button';
-import { chercherPieces, PieceTrouvee } from '../../api/recherche';
+import { chercherPieces, MESSAGE_DETAILS_MASQUES, PieceTrouvee } from '../../api/recherche';
 import { DOCUMENT_CONFIGS } from '../../data';
 
 interface HeroSearchProps {
@@ -15,6 +15,8 @@ interface HeroSearchProps {
 export default function HeroSearch({ setActiveSection, onDirectClaim, isLoggedIn }: HeroSearchProps) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<PieceTrouvee[] | null>(null);
+  /** Lieu et date non communiqués (visiteur) : message du backend à la place */
+  const [hiddenDetails, setHiddenDetails] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const [error, setError] = useState('');
 
@@ -33,7 +35,9 @@ export default function HeroSearch({ setActiveSection, onDirectClaim, isLoggedIn
     setError('');
     setSearchType(type);
     try {
-      setResults(await chercherPieces(query, type));
+      const resultat = await chercherPieces(query, type);
+      setResults(resultat.pieces);
+      setHiddenDetails(resultat.detailsMasques ? resultat.message || MESSAGE_DETAILS_MASQUES : '');
     } catch (erreur) {
       setError(erreur instanceof Error ? erreur.message : 'La recherche a échoué.');
     } finally {
@@ -141,6 +145,12 @@ export default function HeroSearch({ setActiveSection, onDirectClaim, isLoggedIn
                 </button>
               </div>
 
+              {results.length > 0 && hiddenDetails && (
+                <p className="px-4 pt-3 text-sm text-slate-600" id="search-hidden-details">
+                  {hiddenDetails}
+                </p>
+              )}
+
               {results.length > 0 ? (
                 <ul className="divide-y divide-slate-100 max-h-[26rem] overflow-y-auto">
                   {results.map((res, index) => (
@@ -158,14 +168,20 @@ export default function HeroSearch({ setActiveSection, onDirectClaim, isLoggedIn
                         </span>
                       </div>
 
-                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
-                        <span className="inline-flex items-center gap-1">
-                          <MapPin className="w-3.5 h-3.5" aria-hidden="true" /> {res.place}
-                        </span>
-                        <span className="inline-flex items-center gap-1">
-                          <CalendarDays className="w-3.5 h-3.5" aria-hidden="true" /> {res.date}
-                        </span>
-                      </div>
+                      {(res.place || res.date) && (
+                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+                          {res.place && (
+                            <span className="inline-flex items-center gap-1">
+                              <MapPin className="w-3.5 h-3.5" aria-hidden="true" /> {res.place}
+                            </span>
+                          )}
+                          {res.date && (
+                            <span className="inline-flex items-center gap-1">
+                              <CalendarDays className="w-3.5 h-3.5" aria-hidden="true" /> {res.date}
+                            </span>
+                          )}
+                        </div>
+                      )}
 
                       <Button variant="success" onClick={() => claim(res)} className="w-full xs:w-auto">
                         {isLoggedIn ? "C'est ma pièce, la réclamer" : "C'est ma pièce, m'inscrire pour la récupérer"}

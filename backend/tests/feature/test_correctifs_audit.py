@@ -177,7 +177,10 @@ class NotificationsSansTexteLibreTestCase(DossierTestCase):
 
     def test_sms_a_texte_fixe(self):
         from unittest import mock
+        from notification.models import EnvoiSMS
+        from notification.services import traiter_file_sms
         decouverte = creer_decouverte(self.inventeur, numero_document='CI-9')
+        EnvoiSMS.objects.all().delete()
         with mock.patch('notification.services.envoyer_sms') as sms:
             with self.executer_on_commit():
                 self.client_pour(creer_compte()).post(f'{URL}reclamer/', {
@@ -186,6 +189,10 @@ class NotificationsSansTexteLibreTestCase(DossierTestCase):
                     'nom_proprietaire': 'URGENT appelez Moussa et envoyez Argent',
                     'date_perte': '2026-09-01', 'lieu_perte': 'Plateau',
                 }, format='json')
+            # Rien n'est envoyé pendant la requête : le SMS attend dans la file
+            sms.assert_not_called()
+            self.assertEqual(traiter_file_sms(), 1)
+        self.assertEqual(sms.call_args.args[0], self.inventeur.telephone)
         self.assertNotIn('URGENT', sms.call_args.args[1])
 
 

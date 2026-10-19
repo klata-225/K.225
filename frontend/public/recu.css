@@ -1,0 +1,9 @@
+/* Reçu de dépôt imprimable (src/lib/recu.ts) : fichier à part, autorisé par la CSP (style-src 'self') */
+body { font-family: system-ui, sans-serif; color: #0f172a; margin: 24px; }
+h1 { font-size: 20px; margin: 0 0 4px; }
+p { margin: 0 0 16px; color: #475569; font-size: 13px; }
+table { border-collapse: collapse; width: 100%; max-width: 480px; }
+th, td { text-align: left; padding: 8px 0; border-bottom: 1px solid #e2e8f0; font-size: 14px; }
+th { color: #64748b; font-weight: 500; width: 40%; }
+.signature { margin-top: 48px; display: flex; gap: 48px; font-size: 13px; color: #475569; }
+.signature div { border-top: 1px solid #94a3b8; padding-top: 6px; width: 200px; }

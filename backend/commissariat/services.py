@@ -50,8 +50,10 @@ def _code_inconnu(agent, code):
     except ValueError:
         cache.set(cle, 1, timeout=3600)
         echecs = 1
-    logger.warning("Code inconnu au guichet : agent %s (%s), code %s, %s échec(s) sur l'heure.",
-                   agent.matricule, agent.commissariat.code, code, echecs)
+    # Empreinte seulement : un code saisi peut être un vrai code DEP ou RET d'un autre poste
+    from base.chiffrement import empreinte
+    logger.warning("Code inconnu au guichet : agent %s (%s), code (empreinte) %s, %s échec(s) sur l'heure.",
+                   agent.matricule, agent.commissariat.code, empreinte(str(code))[:12] or '-', echecs)
     if echecs >= settings.GUICHET_ECHECS_MAX_HEURE:
         logger.error("Agent %s bloqué au guichet après %s codes inconnus.", agent.matricule, echecs)
 
@@ -162,6 +164,9 @@ def _depot_au_guichet(agent, depot_id):
     return depot
 
 
+MESSAGE_RET_INCONNU = "Aucune pièce en garde ne correspond à ce code."
+
+
 def ouvrir_restitution(agent, code_retrait):
     """Le propriétaire se présente avec son code RET : on retrouve la pièce gardée ici."""
     verifier_guichet_ouvert(agent)
@@ -170,9 +175,11 @@ def ouvrir_restitution(agent, code_retrait):
         raise ErreurMetier("Saisissez le code de retrait (RET-XXXXXX) du propriétaire.")
     dossier = Transaction.objects.filter(code_retrait=code, active=True).first()
     depot = dossier.depot_actuel if dossier else None
-    if depot is None:
+    # Pièce gardée dans un autre poste : traité comme un code inconnu (même message,
+    # même compteur de blocage), pour ne pas révéler qu'un code RET existe ailleurs.
+    if depot is None or depot.commissariat_id != agent.commissariat_id:
         _code_inconnu(agent, code)
-        raise ErreurMetier("Aucune pièce en garde ne correspond à ce code.")
+        raise ErreurMetier(MESSAGE_RET_INCONNU)
     with db_transaction.atomic():
         depot = _depot_au_guichet(agent, depot.pk)
         journaliser('consultation_restitution', agent=agent, depot=depot)

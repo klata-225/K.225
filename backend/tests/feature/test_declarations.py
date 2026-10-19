@@ -208,8 +208,13 @@ class RecherchePubliqueTestCase(BaseTestCase):
         self.assertEqual(reponse.status_code, 200)
         self.assertTrue(reponse.json()['correspondance'])
         resultat = reponse.json()['resultats'][0]
-        # L'identifiant permet de réclamer ; ni nom ni numéro ne sont renvoyés
-        self.assertEqual(set(resultat), {'id', 'type_document', 'date_decouverte', 'lieu_decouverte', 'approchant'})
+        # L'identifiant permet de réclamer ; sans connexion, ni nom, ni numéro, ni date, ni lieu
+        self.assertEqual(set(resultat), {'id', 'type_document'})
+        # Connecté : date et lieu de découverte en plus
+        connecte = self.client_pour(creer_compte()).post(URL_RECHERCHE, {
+            'type_document': 'cni', 'nom_proprietaire': 'Kouassi Aya Marie', 'numero_document': 'ci 998877',
+        }, format='json').json()['resultats'][0]
+        self.assertEqual(set(connecte), {'id', 'type_document', 'date_decouverte', 'lieu_decouverte', 'approchant'})
 
     def test_par_nom_complet(self):
         self.assertTrue(self.rechercher(nom_proprietaire='Aya Marie Kouassi').json()['correspondance'])

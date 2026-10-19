@@ -1,6 +1,7 @@
-from drf_yasg.utils import swagger_auto_schema
+from drf_yasg.utils import no_body, swagger_auto_schema
 from rest_framework import mixins, permissions, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -149,6 +150,7 @@ class RetraitViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Retr
     """
     serializer_class = RetraitSerializer
     permission_classes = [permissions.IsAuthenticated]
+    throttle_scope = None  # défini sur l'envoi du code (otp_burst)
 
     def get_queryset(self):
         if getattr(self, 'swagger_fake_view', False):
@@ -156,13 +158,38 @@ class RetraitViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Retr
         return Retrait.objects.filter(inventeur=self.request.user)
 
     def create(self, request, *args, **kwargs):
+        """
+        Demande de retrait. Vers un autre numéro que celui du compte, `code` (reçu
+        par SMS après POST retraits/code/) est obligatoire : sinon 400 sur le champ `code`.
+        """
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         donnees = serializer.validated_data
         try:
             retrait = portefeuille.demander_retrait(
                 request.user, donnees['montant'], donnees['operateur'], donnees['telephone'],
+                code=donnees.get('code'),
             )
+        except portefeuille.ErreurCodeRetrait as exc:
+            raise ValidationError({'code': [str(exc)]})
         except portefeuille.ErreurRetrait as exc:
             return erreur(str(exc))
         return Response(self.get_serializer(retrait).data, status=status.HTTP_201_CREATED)
+
+    @swagger_auto_schema(request_body=no_body, responses={200: 'Code envoyé'})
+    @action(detail=False, methods=['post'], url_path='code', throttle_scope='otp_burst')
+    def code(self, request):
+        """
+        Envoie un code à 6 chiffres au téléphone du compte : il autorise un
+        retrait vers un autre numéro (champ `code` de la demande de retrait).
+        """
+        from base.sms import ErreurEnvoiSMS
+        from compte.otp import ErreurOTP
+
+        try:
+            portefeuille.envoyer_code_retrait(request.user)
+        except ErreurOTP as exc:
+            return erreur(str(exc), exc.statut_http)
+        except ErreurEnvoiSMS:
+            return erreur("Le SMS n'a pas pu être envoyé. Réessayez plus tard.", status.HTTP_503_SERVICE_UNAVAILABLE)
+        return Response({'detail': "Un code a été envoyé par SMS au numéro de votre compte."})

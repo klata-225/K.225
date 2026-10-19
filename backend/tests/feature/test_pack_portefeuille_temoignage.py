@@ -300,8 +300,10 @@ class PortefeuilleTestCase(DossierTestCase):
     def test_solde_et_retrait(self):
         solde = self.client_inventeur.get('/api/v1/transaction/portefeuille/').json()
         self.assertEqual(Decimal(solde['disponible']), 4000)
+        # Numéro du compte, saisi avec des espaces : normalisé, aucun code demandé
+        tel = self.inventeur.telephone
         reponse = self.client_inventeur.post('/api/v1/transaction/retraits/', {
-            'montant': '3000', 'operateur': 'wave', 'telephone': '+225 07 11 22 33 44',
+            'montant': '3000', 'operateur': 'wave', 'telephone': f'{tel[:4]} {tel[4:6]} {tel[6:8]} {tel[8:]}',
         }, format='json')
         self.assertEqual(reponse.status_code, 201, reponse.content)
         self.assertEqual(Decimal(self.client_inventeur.get('/api/v1/transaction/portefeuille/').json()['disponible']), 1000)
@@ -315,7 +317,7 @@ class PortefeuilleTestCase(DossierTestCase):
 
     def test_rejet_rend_le_montant(self):
         from transaction import portefeuille
-        retrait = portefeuille.demander_retrait(self.inventeur, 4000, 'mtn', '+2250511223344')
+        retrait = portefeuille.demander_retrait(self.inventeur, 4000, 'mtn', self.inventeur.telephone)
         portefeuille.rejeter(retrait, creer_compte(is_staff=True), "numéro incorrect")
         self.assertEqual(portefeuille.solde(self.inventeur)['disponible'], 4000)
         self.assertEqual(Retrait.objects.get().statut, 'rejete')
