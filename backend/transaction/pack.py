@@ -104,12 +104,14 @@ def creer_lot(perdant, dossiers_ids):
     if len(ids) < settings.PACK_MIN_DOCUMENTS:
         raise ErreurPack(f"Le pack s'applique à partir de {settings.PACK_MIN_DOCUMENTS} pièces.")
     with db_transaction.atomic():
-        dossiers = list(Transaction.objects.select_for_update().filter(pk__in=ids).order_by('pk'))
+        # Les dossiers d'autrui sont « introuvables », comme ceux qui n'existent pas :
+        # la réponse ne révèle pas qu'un identifiant existe chez quelqu'un d'autre.
+        dossiers = list(
+            Transaction.objects.select_for_update().filter(pk__in=ids, perdant=perdant).order_by('pk')
+        )
         if len(dossiers) != len(ids):
             raise ErreurPack("Dossier introuvable.")
         for dossier in dossiers:
-            if dossier.perdant_id != perdant.pk:
-                raise ErreurPack("Ces dossiers ne sont pas tous à vous.")
             if not dossier.active or dossier.statut_acces != 'accorde' or dossier.statut not in ('en_attente', 'echoue'):
                 raise ErreurPack("Chaque pièce doit avoir un accès accordé et ne pas être déjà payée.")
             if dossier.lot_id and dossier.lot.statut != 'dissous':

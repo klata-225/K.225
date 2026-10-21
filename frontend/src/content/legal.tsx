@@ -15,6 +15,8 @@ import {
   FileText,
   ShieldCheck,
   AlertTriangle,
+  UserCog,
+  Info,
 } from 'lucide-react';
 
 export type LegalTab = 'cgu' | 'privacy' | 'antifraud';
@@ -49,6 +51,18 @@ const Callout = ({ tone = 'warning', children }: { tone?: 'warning' | 'info'; ch
     <div>{children}</div>
   </div>
 );
+
+/**
+ * Mention légale obligatoire pas encore fournie : affichée telle quelle, bien
+ * visible, pour qu'aucune information ne soit inventée.
+ */
+const ACompleter = ({ children }: { children: React.ReactNode }) => (
+  <mark className="px-1 rounded bg-amber-100 text-amber-900 font-medium">[À compléter : {children}]</mark>
+);
+
+/** Attribution des données de localisation (licence ODbL) */
+export const OSM_ATTRIBUTION = '© contributeurs OpenStreetMap';
+export const OSM_COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
 
 export const LEGAL_DOCUMENTS: LegalDocument[] = [
   {
@@ -125,7 +139,7 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
                 <p className="font-display text-3xl font-semibold text-emerald-800">4&nbsp;000&nbsp;F</p>
                 <p className="mt-1 font-semibold text-slate-900">Gratification de l'inventeur</p>
                 <p className="mt-1 text-sm text-slate-600 leading-relaxed">
-                  Versée sur le compte Mobile Money de l'inventeur dès validation par QR code de décharge.
+                  Créditée sur le solde KLATA de l'inventeur après la remise (QR code de décharge). L'inventeur en demande ensuite le retrait vers son Mobile Money ; les retraits sont traités par l'équipe KLATA.
                 </p>
               </div>
               <div className="p-5 rounded-2xl border border-slate-200 bg-slate-50">
@@ -148,7 +162,7 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
               propre barème, publié sur la page Tarifs.
             </p>
             <p>
-              <strong>Garantie de remboursement :</strong> si la pièce déclarée s'avère non conforme ou n'est pas déposée dans les délais, l'intégralité des fonds consignés est immédiatement recréditée au propriétaire, sans pénalité.
+              <strong>Remboursement :</strong> si la pièce déclarée s'avère non conforme ou n'est pas déposée dans les délais, l'intégralité des fonds consignés est remboursée au propriétaire, sans pénalité. Le remboursement est traité par l'équipe KLATA : il n'est pas instantané.
             </p>
           </>
         ),
@@ -178,7 +192,9 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
             <p>
               Le scan ou la saisie du jeton du <strong>QR code de décharge</strong> émis par le terminal de l'officier constitue la <strong>preuve irrévocable de la remise matérielle</strong>.
             </p>
-            <p>Ce scan déclenche automatiquement le virement de la récompense vers l'inventeur et clôture définitivement le dossier sur la plateforme.</p>
+            <p>
+              Ce scan clôture définitivement le dossier et libère la récompense sur le solde KLATA de l'inventeur. Le versement vers son compte Mobile Money a lieu sur sa demande de retrait, traitée par l'équipe KLATA : il n'est pas automatique.
+            </p>
           </>
         ),
       },
@@ -197,6 +213,51 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
           </>
         ),
       },
+      {
+        id: 'art-7',
+        title: 'Mentions légales',
+        icon: Info,
+        body: (
+          <>
+            <dl className="space-y-2">
+              <div>
+                <dt className="font-semibold text-slate-900">Éditeur de la plateforme</dt>
+                <dd>
+                  <ACompleter>raison sociale, forme juridique, capital, numéro RCCM, siège social</ACompleter>
+                </dd>
+              </div>
+              <div>
+                <dt className="font-semibold text-slate-900">Directeur de la publication</dt>
+                <dd>
+                  <ACompleter>nom et qualité</ACompleter>
+                </dd>
+              </div>
+              <div>
+                <dt className="font-semibold text-slate-900">Hébergement</dt>
+                <dd>
+                  <ACompleter>nom, adresse et téléphone de l'hébergeur</ACompleter>
+                </dd>
+              </div>
+              <div>
+                <dt className="font-semibold text-slate-900">Contact</dt>
+                <dd>
+                  <ACompleter>adresse électronique et téléphone du service client</ACompleter>
+                </dd>
+              </div>
+              <div>
+                <dt className="font-semibold text-slate-900">Données de localisation</dt>
+                <dd>
+                  Les listes de villes, communes et lieux utilisent des données{' '}
+                  <a href={OSM_COPYRIGHT_URL} target="_blank" rel="noopener noreferrer" className="underline">
+                    {OSM_ATTRIBUTION}
+                  </a>
+                  , disponibles sous licence ODbL.
+                </dd>
+              </div>
+            </dl>
+          </>
+        ),
+      },
     ],
   },
   {
@@ -205,8 +266,23 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
     shortLabel: 'Données',
     icon: ShieldCheck,
     title: 'Protection des données personnelles',
-    summary: "Conforme à la loi n° 2013-450 relative à la protection des données à caractère personnel en Côte d'Ivoire (ARTCI / APDP-CI).",
+    summary: "Comment KLATA traite vos données, au regard de la loi n° 2013-450 relative à la protection des données à caractère personnel en Côte d'Ivoire.",
     articles: [
+      {
+        id: 'priv-0',
+        title: 'Responsable du traitement et formalités',
+        icon: Scale,
+        body: (
+          <>
+            <p>
+              Le responsable du traitement est l'éditeur de KLATA : <ACompleter>raison sociale et adresse</ACompleter>.
+            </p>
+            <p>
+              Formalité auprès de l'Autorité de protection (ARTCI) : <ACompleter>numéro et date du récépissé de déclaration ou de l'autorisation, une fois obtenus</ACompleter>.
+            </p>
+          </>
+        ),
+      },
       {
         id: 'priv-1',
         title: 'Masquage et floutage automatique',
@@ -229,12 +305,33 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
       },
       {
         id: 'priv-3',
-        title: "Droit d'accès et purge après clôture",
+        title: 'Conservation et suppression des données',
         icon: Trash2,
         body: (
           <p>
-            Dès qu'une restitution est certifiée et clôturée, les informations d'identification détaillées sont archivées dans un coffre-fort chiffré pendant la durée légale requise, puis définitivement supprimées.
+            Les numéros de pièces enregistrés sont chiffrés dans notre base de données. Après la clôture d'un dossier, les
+            données qui le concernent sont conservées pendant la durée de conservation{' '}
+            (<ACompleter>durée retenue et fondement</ACompleter>), puis supprimées.
           </p>
+        ),
+      },
+      {
+        id: 'priv-4',
+        title: 'Vos droits et la suppression de votre compte',
+        icon: UserCog,
+        body: (
+          <>
+            <p>
+              Vous pouvez demander l'accès à vos données, leur rectification ou leur suppression, et vous opposer à leur
+              traitement : <ACompleter>adresse de contact pour les demandes relatives aux données</ACompleter>.
+            </p>
+            <p>
+              Vous pouvez aussi <strong>supprimer votre compte vous-même</strong>, depuis votre espace (rubrique « Mon
+              compte »). La suppression est refusée tant qu'un dossier est en cours, qu'un retrait est en attente ou que
+              votre solde n'est pas nul : terminez-les d'abord. Les informations que la loi impose de garder (par exemple
+              les traces des paiements) sont conservées pour la durée prévue, puis supprimées.
+            </p>
+          </>
         ),
       },
     ],
@@ -273,7 +370,7 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
         icon: Scale,
         body: (
           <p>
-            Chaque action sur la plateforme (dépôt, validation OTP, tentative de scan) est horodatée et archivée sur des registres infalsifiables, mis à la disposition des enquêteurs en cas de réquisition officielle.
+            Chaque action sur la plateforme (dépôt, validation OTP, tentative de scan) est horodatée et journalisée. Ces journaux peuvent être communiqués aux enquêteurs sur réquisition officielle.
           </p>
         ),
       },

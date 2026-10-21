@@ -140,8 +140,10 @@ class ProfilTestCase(BaseTestCase):
         self.assertNotEqual(self.compte.telephone, '+2250711111111')
         self.assertFalse(self.compte.is_verified)
 
-    def test_suppression_interdite(self):
-        self.assertEqual(self.client.delete('/api/v1/compte/profil/').status_code, 405)
+    def test_suppression_sans_argent_en_jeu(self):
+        self.assertEqual(self.client.delete('/api/v1/compte/profil/').status_code, 204)
+        self.compte.refresh_from_db()
+        self.assertFalse(self.compte.is_active)
 
     def test_anonyme_refuse(self):
         self.assertEqual(APIClient().get('/api/v1/compte/profil/').status_code, 401)

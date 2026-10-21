@@ -1,7 +1,7 @@
 from django.contrib import admin, messages
 from django.utils import timezone
 from django.contrib.auth.admin import UserAdmin
-from compte.models import CodeOTP, Compte
+from compte.models import CodeOTP, Compte, Consentement
 
 
 @admin.register(Compte)
@@ -68,10 +68,25 @@ class CompteAdmin(UserAdmin):
 @admin.register(CodeOTP)
 class CodeOTPAdmin(admin.ModelAdmin):
     """Suivi des envois de codes (abus, numéros bloqués). Consultation seulement."""
-    list_display = ['telephone', 'created_at', 'tentatives', 'utilise', 'expire_le']
-    list_filter = ['utilise']
+    list_display = ['telephone', 'usage', 'created_at', 'tentatives', 'utilise', 'expire_le']
+    list_filter = ['utilise', 'usage']
     search_fields = ['telephone']
-    readonly_fields = ['telephone', 'code_hash', 'expire_le', 'tentatives', 'utilise', 'created_at']
+    readonly_fields = ['telephone', 'usage', 'code_hash', 'expire_le', 'tentatives', 'utilise', 'created_at']
 
     def has_add_permission(self, request):
+        return False
+
+
+@admin.register(Consentement)
+class ConsentementAdmin(admin.ModelAdmin):
+    """Preuves d'accord aux conditions d'utilisation. Consultation seulement."""
+    list_display = ['compte', 'version', 'accepte_le', 'adresse_ip']
+    list_filter = ['version']
+    search_fields = ['compte__telephone']
+    readonly_fields = ['compte', 'version', 'accepte_le', 'adresse_ip']
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
         return False

@@ -4,9 +4,12 @@ from django.db import models
 class EnvoiSMS(models.Model):
     """
     File d'envoi des SMS de notification : chaque SMS est enregistré avec
-    l'opération qui le déclenche, envoyé aussitôt, puis relancé en cas
-    d'échec (prestataire indisponible, réseau) au lieu d'être perdu.
-    Les codes OTP ne passent pas par la file : la personne attend le code.
+    l'opération qui le déclenche, envoyé par la tâche de fond (lancer_taches,
+    chaque minute), jamais pendant la requête, puis relancé en cas d'échec
+    (prestataire indisponible, réseau) au lieu d'être perdu. Le texte est
+    vidé une fois le SMS envoyé (il contient des codes DEP ou RET).
+    Les codes OTP (connexion, retrait) ne passent pas par la file : la
+    personne attend le code.
     """
 
     class Meta:

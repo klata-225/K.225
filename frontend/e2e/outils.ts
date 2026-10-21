@@ -1,5 +1,8 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, Page } from '@playwright/test';
+import { expect, Page, test } from '@playwright/test';
 
 /**
  * Outils communs aux tests de bout en bout (parcours, validations).
@@ -42,7 +45,15 @@ export async function saisirCode(page: Page) {
   const notice = page.getByText(/votre code est \d{6}/);
   await expect(notice).toBeVisible();
   const code = (await notice.textContent())!.match(/(\d{6})/)![1];
-  for (let i = 0; i < 6; i += 1) await page.locator(`#otp-${i}`).fill(code[i]);
+  // Comme une personne : laisser passer la mise en place de la fenêtre (elle place
+  // le curseur dans la première case 300 ms après l'envoi, pas toujours), cliquer
+  // dans la première case puis taper ; chaque chiffre fait passer à la case suivante.
+  // (Avant correction, taper avant ces 300 ms faisait perdre un chiffre : le focus
+  // retardé de OTPAuthModal ramenait le curseur sur la première case en pleine saisie.)
+  await page.waitForTimeout(400);
+  await page.locator('#otp-0').click();
+  await page.keyboard.type(code);
+  for (let i = 0; i < 6; i += 1) await expect(page.locator(`#otp-${i}`)).toHaveValue(code[i]);
   await page.locator('#submit-otp-btn').click();
 }
 
@@ -59,4 +70,100 @@ export async function inscrire(page: Page, prenom: string, nom: string, telephon
   await page.locator('#submit-phone-btn').click();
   await saisirCode(page);
   await expect(page.locator('#otp-auth-modal')).toBeHidden();
+}
+
+// ---------------------------------------------------------------- données du banc
+
+/** Exécute e2e/donnees.py (préparation dans la base du backend de test) ; renvoie son JSON */
+export function donnees(...args: string[]) {
+  const script = path.join(test.info().project.testDir, 'donnees.py');
+  const sortie = execFileSync(process.env.E2E_PYTHON ?? 'python', [script, ...args], {
+    encoding: 'utf8',
+    env: { ...process.env, PYTHONUTF8: '1' },
+  });
+  return JSON.parse(sortie.trim().split('\n').pop()!);
+}
+
+/**
+ * Numéro unique pour ce passage : 05 kk ppppp 0 (kk : clé choisie par le test,
+ * ppppp : passage). Les fichiers de tests existants utilisent 01 et 07.
+ */
+const PASSAGE = String(Date.now() % 100_000).padStart(5, '0');
+export const telephone = (cle: number) => {
+  const chiffres = `05${String(cle).padStart(2, '0')}${PASSAGE}0`;
+  return { api: `+225${chiffres}`, saisie: chiffres.replace(/(\d\d)(?=\d)/g, '$1 ') };
+};
+/** Lettres propres au passage, pour les noms (qui n'admettent que des lettres) */
+export const marquePassage = PASSAGE.replace(/\d/g, c => 'abcdefghij'[Number(c)]);
+
+/**
+ * Poste de police réservé à un test : les deux projets (dev, build) partagent le
+ * même backend, chaque projet a donc ses propres postes (registre, inventaire,
+ * compteur des codes inconnus). ABJ-12 reste au parcours complet.
+ */
+export const poste = (n: number) => {
+  const numero = (test.info().project.name === 'build' ? 20 : 1) + n;
+  return `ABJ-${String(numero).padStart(2, '0')}`;
+};
+
+/** Connexion par SMS d'un compte déjà créé (espace citoyen) */
+export async function connecter(page: Page, saisie: string) {
+  await page.goto('/');
+  await accepterConditions(page);
+  await page.locator('#nav-auth-menu-btn').click();
+  await page.locator('#nav-auth-login-btn').click();
+  await page.locator('#auth-phone').fill(saisie);
+  await page.locator('#submit-phone-btn').click();
+  await saisirCode(page);
+  await expect(page.locator('#otp-auth-modal')).toBeHidden();
+}
+
+/** Connexion d'un agent au guichet (/commissariat) */
+export async function connecterAgent(page: Page, saisie: string) {
+  await page.goto('/commissariat');
+  await accepterConditions(page);
+  await page.locator('#agent-phone').fill(saisie);
+  await page.locator('#commissariat-send-code-btn').click();
+  const notice = page.getByText(/votre code est \d{6}/);
+  await expect(notice).toBeVisible();
+  await page.locator('#agent-code').fill((await notice.textContent())!.match(/(\d{6})/)![1]);
+  await page.locator('#commissariat-login-btn').click();
+  await expect(page.getByRole('button', { name: /Enregistrer un dépôt/ }).first()).toBeVisible();
+}
+
+/**
+ * Boîte SMS de test (e2e/backend.py) : dernier SMS reçu par ce numéro dont le
+ * texte correspond au motif, attendu quelques secondes.
+ */
+export async function dernierSms(telephoneApi: string, motif: RegExp) {
+  const fichier = process.env.E2E_SMS!;
+  let trouve: string | undefined;
+  await expect
+    .poll(() => {
+      const lignes = fs.existsSync(fichier) ? fs.readFileSync(fichier, 'utf8').trim().split('\n').filter(Boolean) : [];
+      trouve = lignes
+        .map(l => JSON.parse(l) as { telephone: string; message: string })
+        .filter(s => s.telephone === telephoneApi && motif.test(s.message))
+        .pop()?.message;
+      return trouve;
+    }, { message: `SMS ${motif} pour ${telephoneApi}` })
+    .toBeTruthy();
+  return trouve!;
+}
+
+/** Les confirmations natives (window.confirm) reçoivent cette réponse, une fois */
+export const repondreConfirmation = (page: Page, accepter: boolean) =>
+  page.once('dialog', dialogue => void (accepter ? dialogue.accept() : dialogue.dismiss()));
+
+/**
+ * Lit l'API avec la session citoyenne de cette page (état du serveur). Préféré à
+ * l'interception d'une réponse de la page quand une navigation suit : le corps
+ * d'une réponse est perdu si la page change entre-temps.
+ */
+export async function lireApi<T = any>(page: Page, chemin: string): Promise<T> {
+  const jetons = await page.evaluate(() => JSON.parse(localStorage.getItem('klata.jetons') ?? 'null'));
+  expect(jetons, 'session citoyenne dans la page').not.toBeNull();
+  const reponse = await page.request.get(chemin, { headers: { Authorization: `Bearer ${jetons.access}` } });
+  expect(reponse.ok(), `${chemin} : ${reponse.status()}`).toBe(true);
+  return (await reponse.json()) as T;
 }

@@ -7,7 +7,7 @@ import Button from './ui/Button';
 import { documents, frais } from '../api/klata';
 import { ApiError } from '../api/client';
 import { telephoneApi, telephoneValide } from '../api/conversion';
-import { nomComplet, lieuValide, MESSAGE_NOM_INCOMPLET } from '../api/recherche';
+import { nomComplet, lieuValide, MESSAGE_DETAILS_MASQUES, MESSAGE_NOM_INCOMPLET } from '../api/recherche';
 import { Field, inputClass, DocTypeGrid, PhotoSlot, SHORT_DOC_NAMES, docIcon } from './declaration/formKit';
 import FeePaymentModal from './declaration/FeePaymentModal';
 import { CODE_COTE_IVOIRE, LieuInput, PaysSelect, SAUF_COTE_IVOIRE, usePays } from './declaration/localisationKit';
@@ -190,6 +190,10 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
   const [description, setDescription] = useState('');
   /** Numéro du déclarant : il n'a pas de compte, c'est ce numéro qui le retrouvera */
   const [ownerPhone, setOwnerPhone] = useState(currentUser?.phone ?? '');
+  // Le profil peut arriver après l'affichage (page rechargée) : préremplir sans écraser une saisie
+  useEffect(() => {
+    if (currentUser?.phone) setOwnerPhone(actuel => actuel || currentUser.phone);
+  }, [currentUser?.phone]);
 
   /**
    * Déclarations déjà enregistrées pendant cet envoi : si la suite échoue
@@ -413,7 +417,7 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
         try {
           const resultat = await documents.rechercher(ownerName, docId);
           resultat.resultats.forEach(r =>
-            matches.push({ id: String(r.id), documentTypeId: r.type_document, foundPlace: r.lieu_decouverte, lossId })
+            matches.push({ id: String(r.id), documentTypeId: r.type_document, foundPlace: r.lieu_decouverte?.trim() ?? '', lossId })
           );
         } catch {
           // Recherche indisponible : la déclaration reste enregistrée, mais on ne peut pas dire qu'aucune pièce n'a été trouvée
@@ -583,7 +587,13 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
                               <span className="block font-semibold text-slate-900 truncate">
                                 {SHORT_DOC_NAMES[f.documentTypeId] ?? f.documentTypeId}
                               </span>
-                              <span className="block text-sm text-slate-600 truncate">Trouvée à {f.foundPlace}</span>
+                              <span className="block text-sm text-slate-600">
+                                {f.foundPlace
+                                  ? `Trouvée à ${f.foundPlace}`
+                                  : currentUser
+                                    ? 'Une pièce correspondante a été déposée.'
+                                    : MESSAGE_DETAILS_MASQUES}
+                              </span>
                             </span>
                           </div>
                           <Button variant="success" className="w-full" onClick={() => onClaim(f.id, f.lossId)}>

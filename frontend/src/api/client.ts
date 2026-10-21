@@ -5,6 +5,10 @@
  *   Se connecter à l'un ne déconnecte pas l'autre.
  * - Jetons JWT gardés dans le navigateur ; le jeton d'accès (15 min) est
  *   renouvelé automatiquement avec le jeton de rafraîchissement sur un 401.
+ *   Seul un refus du serveur (400/401) met fin à la session : une coupure
+ *   réseau ou une panne serveur pendant le renouvellement la conserve.
+ * - Plusieurs onglets partagent la même session (localStorage) : un
+ *   renouvellement fait ailleurs est repris sans nouvel appel.
  * - Toutes les erreurs deviennent une ApiError { status, message, champs } :
  *   `message` est toujours affichable, `champs` sert aux formulaires.
  */
@@ -41,14 +45,22 @@ export class ApiError extends Error {
 
 // ---------------------------------------------------------------- jetons
 
-const lireJetons = (espace: Espace): Jetons | null => {
+/**
+ * Jetons enregistrés dans le navigateur : null si la session est absente,
+ * undefined si le stockage est indisponible (navigation privée stricte).
+ */
+const lireStockage = (espace: Espace): Jetons | null | undefined => {
   try {
     const brut = localStorage.getItem(CLES[espace]);
-    return brut ? (JSON.parse(brut) as Jetons) : null;
+    if (!brut) return null;
+    const jetons = JSON.parse(brut) as Partial<Jetons>;
+    return typeof jetons?.access === 'string' && typeof jetons?.refresh === 'string' ? (jetons as Jetons) : null;
   } catch {
-    return null;
+    return undefined;
   }
 };
+
+const lireJetons = (espace: Espace): Jetons | null => lireStockage(espace) ?? null;
 
 const jetonsEnMemoire: Record<Espace, Jetons | null> = {
   citoyen: lireJetons('citoyen'),
@@ -79,37 +91,116 @@ export const enregistrerJetons = (jetons: Jetons | null, espace: Espace = 'citoy
 export const estConnecte = (espace: Espace = 'citoyen') => jetonsEnMemoire[espace] !== null;
 export const jetonRefresh = (espace: Espace = 'citoyen') => jetonsEnMemoire[espace]?.refresh ?? null;
 
-/** Appelé quand une session est perdue (refresh expiré) : l'application déconnecte cet espace. */
+/** Appelé quand une session est perdue (refresh refusé) : l'application déconnecte cet espace. */
 let surSessionExpiree: ((espace: Espace) => void) | null = null;
 export const quandSessionExpiree = (rappel: (espace: Espace) => void) => {
   surSessionExpiree = rappel;
 };
 
-const rafraichissementEnCours: Record<Espace, Promise<boolean> | null> = { citoyen: null, agent: null };
-
-const rafraichir = (espace: Espace): Promise<boolean> => {
-  const jetons = jetonsEnMemoire[espace];
-  if (!jetons) return Promise.resolve(false);
-  if (!rafraichissementEnCours[espace]) {
-    const refresh = jetons.refresh;
-    rafraichissementEnCours[espace] = fetch(`${BASE}/compte/token/refresh/`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refresh }),
-    })
-      .then(async reponse => {
-        if (!reponse.ok) return false;
-        const corps = (await reponse.json()) as Partial<Jetons>;
-        enregistrerJetons({ access: corps.access!, refresh: corps.refresh ?? refresh }, espace);
-        return true;
-      })
-      .catch(() => false)
-      .finally(() => {
-        rafraichissementEnCours[espace] = null;
-      });
-  }
-  return rafraichissementEnCours[espace]!;
+/**
+ * Plusieurs onglets : une connexion ou une déconnexion faite dans un autre
+ * onglet est suivie ici (`connecte` : état de la session après le changement).
+ * Un simple renouvellement des jetons par l'autre onglet est repris en silence.
+ */
+type ChangementSession = (espace: Espace, connecte: boolean) => void;
+let surChangementSession: ChangementSession | null = null;
+export const quandSessionChangeAilleurs = (rappel: ChangementSession) => {
+  surChangementSession = rappel;
 };
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', evenement => {
+    // localStorage.clear() dans un autre onglet : key === null
+    (Object.keys(CLES) as Espace[])
+      .filter(espace => evenement.key === null || evenement.key === CLES[espace])
+      .forEach(espace => {
+        const avant = jetonsEnMemoire[espace];
+        const apres = lireJetons(espace);
+        jetonsEnMemoire[espace] = apres;
+        if (!avant === !apres) return; // renouvellement : les nouveaux jetons suffisent
+        surChangementSession?.(espace, apres !== null);
+      });
+  });
+}
+
+/**
+ * Résultat d'un renouvellement :
+ * - 'ok' : nouveaux jetons en mémoire ;
+ * - 'expiree' : le serveur refuse le jeton de rafraîchissement (400/401), ou un
+ *   autre onglet s'est déconnecté ;
+ * - 'reseau' : réseau coupé ou serveur indisponible : la session est gardée.
+ */
+type Renouvellement = 'ok' | 'expiree' | 'reseau';
+
+const rafraichissementEnCours: Record<Espace, Promise<Renouvellement> | null> = { citoyen: null, agent: null };
+
+/**
+ * Renouvelle le jeton d'accès refusé `accesRefuse`. Les appels concurrents d'un
+ * même onglet partagent le même renouvellement ; si un autre onglet a déjà
+ * renouvelé la session, ses jetons sont repris sans appel au serveur.
+ */
+const rafraichir = (espace: Espace, accesRefuse: string): Promise<Renouvellement> => {
+  const enCours = rafraichissementEnCours[espace];
+  if (enCours) return enCours;
+
+  const tache = (async (): Promise<Renouvellement> => {
+    // 1. Un autre onglet a-t-il déjà renouvelé (ou fermé) la session ?
+    const stockes = lireStockage(espace);
+    if (stockes === null) return 'expiree';
+    if (stockes && stockes.access !== accesRefuse) {
+      jetonsEnMemoire[espace] = stockes;
+      return 'ok';
+    }
+    const jetons = stockes ?? jetonsEnMemoire[espace];
+    if (!jetons) return 'expiree';
+    // Stockage indisponible : un renouvellement de cet onglet a pu aboutir entre-temps
+    if (jetons.access !== accesRefuse) return 'ok';
+
+    // 2. Renouvellement auprès du serveur
+    let reponse: Response;
+    try {
+      reponse = await fetch(`${BASE}/compte/token/refresh/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ refresh: jetons.refresh }),
+      });
+    } catch {
+      return 'reseau';
+    }
+
+    if (reponse.ok) {
+      try {
+        const corps = (await reponse.json()) as Partial<Jetons>;
+        if (!corps.access) return 'reseau';
+        enregistrerJetons({ access: corps.access, refresh: corps.refresh ?? jetons.refresh }, espace);
+        return 'ok';
+      } catch {
+        return 'reseau';
+      }
+    }
+
+    if (reponse.status === 400 || reponse.status === 401) {
+      // Course entre onglets : l'autre a renouvelé pendant ce temps (rotation du jeton)
+      const apres = lireStockage(espace);
+      if (apres && apres.refresh !== jetons.refresh) {
+        jetonsEnMemoire[espace] = apres;
+        return 'ok';
+      }
+      return 'expiree';
+    }
+
+    // 5xx, 429, proxy indisponible… : la session reste valable
+    return 'reseau';
+  })().finally(() => {
+    rafraichissementEnCours[espace] = null;
+  });
+
+  rafraichissementEnCours[espace] = tache;
+  return tache;
+};
+
+/** Message affiché quand le renouvellement n'a pas pu joindre le serveur (session conservée). */
+export const MESSAGE_CONNEXION_IMPOSSIBLE = 'Connexion impossible, réessayez.';
 
 // ---------------------------------------------------------------- requêtes
 
@@ -158,9 +249,15 @@ async function envoyer<T>(methode: string, chemin: string, corps?: Corps, option
   }
 
   if (reponse.status === 401 && avecJeton && !dejaRafraichi) {
-    if (await rafraichir(espace)) return envoyer<T>(methode, chemin, corps, options, true);
-    enregistrerJetons(null, espace);
-    surSessionExpiree?.(espace);
+    const resultat = await rafraichir(espace, jetons!.access);
+    if (resultat === 'ok') return envoyer<T>(methode, chemin, corps, options, true);
+    // Réseau coupé ou serveur indisponible : la session est gardée, la personne réessaiera
+    if (resultat === 'reseau') throw new ApiError(0, MESSAGE_CONNEXION_IMPOSSIBLE);
+    // Session réellement expirée (une seule fois, même si plusieurs appels échouent ensemble)
+    if (jetonsEnMemoire[espace] !== null) {
+      enregistrerJetons(null, espace);
+      surSessionExpiree?.(espace);
+    }
   }
   if (!reponse.ok) throw await versErreur(reponse);
   if (reponse.status === 204) return undefined as T;

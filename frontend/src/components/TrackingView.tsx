@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Search, ShieldCheck, MapPin, Calendar, Compass, ArrowRight, UserCheck, AlertCircle, FileText, Sparkles, RefreshCw } from 'lucide-react';
 import { User } from '../types';
-import { chercherPieces, PieceTrouvee } from '../api/recherche';
+import { chercherPieces, MESSAGE_DETAILS_MASQUES, PieceTrouvee } from '../api/recherche';
 import { documents } from '../api/klata';
 import { ApiSuivi } from '../api/types';
 import { telephoneApi } from '../api/conversion';
@@ -22,6 +22,8 @@ export default function TrackingView({
 }: TrackingViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<PieceTrouvee[] | null>(null);
+  /** Lieu et date non communiqués (visiteur) : message du backend à la place */
+  const [hiddenDetails, setHiddenDetails] = useState('');
   const [hasSearched, setHasSearched] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
@@ -64,7 +66,9 @@ export default function TrackingView({
     setSearchError('');
     setSearchType(type);
     try {
-      setSearchResults(await chercherPieces(searchQuery, type));
+      const resultat = await chercherPieces(searchQuery, type);
+      setSearchResults(resultat.pieces);
+      setHiddenDetails(resultat.detailsMasques ? resultat.message || MESSAGE_DETAILS_MASQUES : '');
     } catch (erreur) {
       setSearchError(erreur instanceof Error ? erreur.message : 'La recherche a échoué.');
       setHasSearched(false);
@@ -147,6 +151,12 @@ export default function TrackingView({
                   </span>
                 </div>
 
+                {searchResults.length > 0 && hiddenDetails && (
+                  <p className="text-sm text-slate-600" id="tracking-hidden-details">
+                    {hiddenDetails}
+                  </p>
+                )}
+
                 {searchResults.length > 0 ? (
                   <div className="space-y-3">
                     {searchResults.map((res, idx) => (
@@ -171,16 +181,22 @@ export default function TrackingView({
                             Type : <span className="text-slate-800 font-bold">{res.docName}</span>
                           </div>
 
-                          <div className="flex items-center gap-3 text-[10px] text-slate-500 font-medium">
-                            <span className="flex items-center gap-0.5">
-                              <MapPin className="w-3 h-3 text-slate-400" />
-                              {res.place}
-                            </span>
-                            <span className="flex items-center gap-0.5">
-                              <Calendar className="w-3 h-3 text-slate-400" />
-                              Le {res.date}
-                            </span>
-                          </div>
+                          {(res.place || res.date) && (
+                            <div className="flex flex-wrap items-center gap-3 text-[10px] text-slate-500 font-medium">
+                              {res.place && (
+                                <span className="flex items-center gap-0.5">
+                                  <MapPin className="w-3 h-3 text-slate-400" aria-hidden="true" />
+                                  {res.place}
+                                </span>
+                              )}
+                              {res.date && (
+                                <span className="flex items-center gap-0.5">
+                                  <Calendar className="w-3 h-3 text-slate-400" aria-hidden="true" />
+                                  Le {res.date}
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
 
                         {(

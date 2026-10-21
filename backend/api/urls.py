@@ -1,5 +1,6 @@
 from django.urls import path, include
 
+from api.sante import SanteView
 from api.supervision import SupervisionView
 
 urlpatterns = [
@@ -11,4 +12,5 @@ urlpatterns = [
     path('localisation/', include('localisation.urls')),
     path('temoignages/', include('temoignage.urls')),
     path('supervision/', SupervisionView.as_view(), name='supervision'),
+    path('sante/', SanteView.as_view(), name='sante'),
 ]

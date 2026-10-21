@@ -65,6 +65,8 @@ interface MySpaceProps {
   onReadNotifications: () => void;
   /** Profil mis à jour (pièce d'identité envoyée) */
   onUserUpdated: (user: User) => void;
+  /** Compte supprimé : l'application déconnecte et revient à l'accueil */
+  onAccountDeleted: () => void;
   /** Message de bienvenue après rattachement des déclarations */
   notice?: string;
   onDismissNotice?: () => void;
@@ -167,6 +169,7 @@ export default function MySpace({
   notifications,
   onReadNotifications,
   onUserUpdated,
+  onAccountDeleted,
   notice,
   onDismissNotice,
 }: MySpaceProps) {
@@ -250,6 +253,13 @@ export default function MySpace({
   const [wError, setWError] = useState<Record<string, string>>({});
   const [wDone, setWDone] = useState<Withdrawal | null>(null);
   const [wSending, setWSending] = useState(false);
+  /** Retrait vers un autre numéro : code SMS envoyé au téléphone du compte */
+  const [wCode, setWCode] = useState('');
+  const [wCodeSent, setWCodeSent] = useState(false);
+  const [wCodeSending, setWCodeSending] = useState(false);
+  const [wCodeInfo, setWCodeInfo] = useState('');
+  /** Le backend a exigé un code pour ce numéro */
+  const [wCodeRequired, setWCodeRequired] = useState(false);
 
   // Pack : pièces trouvées par une même personne, payées en une fois
   const [packOffers, setPackOffers] = useState<ApiPropositionPack[]>([]);
@@ -264,6 +274,24 @@ export default function MySpace({
   const [editSaving, setEditSaving] = useState(false);
   /** Déclaration, dossier ou pack en cours d'action (suppression, retrait, activation) */
   const [pendingId, setPendingId] = useState<string | null>(null);
+
+  // Suppression du compte : confirmation dans la page
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+
+  const deleteAccount = async () => {
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await compte.supprimer();
+      onAccountDeleted();
+    } catch (error) {
+      // Message du serveur tel quel (dossier en cours, retrait en attente, solde non nul)
+      setDeleteError(errorText(error));
+      setDeleting(false);
+    }
+  };
 
   /** Message affiché en haut de l'espace (avis envoyé, pack payé…) */
   const [spaceNotice, setSpaceNotice] = useState('');
@@ -390,6 +418,26 @@ export default function MySpace({
     }
   };
 
+  /** Le numéro saisi n'est pas celui du compte : un code SMS est exigé */
+  const otherNumber =
+    wCodeRequired || (telephoneValide(wPhone) && telephoneApi(wPhone) !== telephoneApi(currentUser.phone ?? ''));
+
+  const sendWithdrawalCode = async () => {
+    setWCodeSending(true);
+    setWError({});
+    setWCodeInfo('');
+    try {
+      const reponse = await argent.codeRetrait();
+      setWCodeSent(true);
+      setWCode('');
+      setWCodeInfo(reponse?.detail || `Code envoyé par SMS au ${currentUser.phone}.`);
+    } catch (error) {
+      setWError({ code: errorText(error) });
+    } finally {
+      setWCodeSending(false);
+    }
+  };
+
   const submitWithdrawal = async () => {
     const amount = Number(wAmount);
     const errors: Record<string, string> = {};
@@ -397,18 +445,32 @@ export default function MySpace({
     else if (amount < minWithdrawal) errors.amount = `Minimum ${fcfa(minWithdrawal)}.`;
     else if (amount > balance) errors.amount = `Vous avez ${fcfa(balance)} disponibles.`;
     if (!telephoneValide(wPhone)) errors.phone = 'Numéro ivoirien à 10 chiffres.';
+    else if (otherNumber && !wCodeSent) errors.code = 'Recevez d’abord un code sur le téléphone de votre compte.';
+    else if (otherNumber && !/^\d{6}$/.test(wCode)) errors.code = 'Saisissez les 6 chiffres du code reçu par SMS.';
     if (Object.keys(errors).length) return setWError(errors);
 
     setWSending(true);
     try {
-      await argent.retirer(amount, wMethod, telephoneApi(wPhone));
+      await argent.retirer(amount, wMethod, telephoneApi(wPhone), otherNumber ? wCode : undefined);
       await onRefresh();
       setWAmount('');
       setWError({});
+      setWCode('');
+      setWCodeSent(false);
+      setWCodeInfo('');
+      setWCodeRequired(false);
       setWDone({ id: '', amount, method: wMethod, phone: telephoneApi(wPhone), createdAt: new Date().toISOString(), status: 'demande' });
     } catch (error) {
-      const champ = error instanceof ApiError ? error.champ('telephone') : undefined;
-      setWError(champ ? { phone: champ } : { amount: errorText(error) });
+      const api = error instanceof ApiError ? error : null;
+      const code = api?.champ('code');
+      const phone = api?.champ('telephone');
+      // Numéro différent sans code valide : message sous le code (le bouton « Renvoyer » reste proposé)
+      if (code) {
+        setWCodeRequired(true);
+        setWError({ code });
+      }
+      else if (phone) setWError({ phone });
+      else setWError({ amount: errorText(error) });
     } finally {
       setWSending(false);
     }
@@ -789,6 +851,18 @@ export default function MySpace({
             <button type="button" onClick={onDismissNotice} className="p-1 -m-1 cursor-pointer" aria-label="Fermer">
               <X className="w-4 h-4" />
             </button>
+          </p>
+        )}
+
+        {/* Identité à (re)vérifier avant le prochain retrait */}
+        {isHome && currentUser.hasIdDocument && !currentUser.idVerified && (
+          <p className="flex items-start gap-3 p-4 bg-amber-50 text-amber-900 rounded-2xl text-sm" role="status" id="space-identity-check">
+            <ShieldCheck className="w-5 h-5 mt-0.5 shrink-0 text-amber-700" aria-hidden="true" />
+            <span className="flex-1">
+              {withdrawals.some(w => w.status === 'paye')
+                ? 'Votre identité sera revérifiée avant votre prochain retrait. Vos récompenses restent sur votre solde en attendant.'
+                : 'Votre pièce d’identité est en cours de vérification. Elle sera validée avant votre premier retrait.'}
+            </span>
           </p>
         )}
 
@@ -1417,8 +1491,9 @@ export default function MySpace({
             <section className="p-5 sm:p-6 bg-white border border-slate-200 rounded-3xl space-y-5">
               {!currentUser.idVerified && (
                 <p className="p-4 bg-amber-50 text-amber-900 rounded-2xl text-sm">
-                  Votre pièce d'identité est en cours de vérification. Vous pouvez faire la demande : elle sera versée
-                  dès la vérification terminée.
+                  {withdrawals.some(w => w.status === 'paye')
+                    ? 'Votre identité sera revérifiée avant ce retrait (votre nom ou votre pièce a changé). Vous pouvez faire la demande : elle sera versée dès la vérification terminée.'
+                    : "Votre pièce d'identité est en cours de vérification. Vous pouvez faire la demande : elle sera versée dès la vérification terminée."}
                 </p>
               )}
               <div className="p-4 bg-slate-50 rounded-2xl text-center">
@@ -1476,14 +1551,64 @@ export default function MySpace({
                 <input
                   id="withdraw-phone"
                   inputMode="tel"
+                  autoComplete="tel"
                   value={wPhone}
                   onChange={e => {
                     setWPhone(e.target.value);
                     setWError({});
+                    setWCodeSent(false);
+                    setWCode('');
+                    setWCodeInfo('');
+                    setWCodeRequired(false);
                   }}
                   className={`${inputClass(!!wError.phone)} font-mono`}
                 />
               </Field>
+
+              {/* Autre numéro que celui du compte : confirmation par un code envoyé au téléphone du compte */}
+              {otherNumber && (
+                <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl space-y-3" id="withdraw-code-box">
+                  <p className="text-sm text-amber-900">
+                    Ce numéro n’est pas celui de votre compte. Pour vous protéger, confirmez avec le code envoyé par SMS au{' '}
+                    <span className="font-mono whitespace-nowrap">{currentUser.phone}</span>.
+                  </p>
+                  {wCodeSent && (
+                    <Field id="withdraw-code" label="Code reçu par SMS (6 chiffres)" required error={wError.code}>
+                      <input
+                        id="withdraw-code"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        maxLength={6}
+                        value={wCode}
+                        onChange={e => {
+                          setWCode(e.target.value.replace(/\D/g, '').slice(0, 6));
+                          setWError({});
+                        }}
+                        className={`${inputClass(!!wError.code)} font-mono text-xl tracking-[0.4em] text-center`}
+                      />
+                    </Field>
+                  )}
+                  {!wCodeSent && wError.code && (
+                    <p className="text-sm text-rose-700" role="alert">
+                      {wError.code}
+                    </p>
+                  )}
+                  {wCodeInfo && !wError.code && (
+                    <p className="text-sm text-amber-900" role="status">
+                      {wCodeInfo}
+                    </p>
+                  )}
+                  <Button
+                    variant={wCodeSent ? 'ghost' : 'secondary'}
+                    className="w-full"
+                    disabled={wCodeSending}
+                    onClick={sendWithdrawalCode}
+                    id="withdraw-code-send"
+                  >
+                    {wCodeSending ? 'Envoi…' : wCodeSent ? 'Renvoyer le code' : 'Recevoir un code'}
+                  </Button>
+                </div>
+              )}
 
               <p className="text-sm text-slate-500">
                 Votre demande est traitée par l'équipe KLATA, en général dans la journée.
@@ -1496,6 +1621,61 @@ export default function MySpace({
             </section>
             )
           ))}
+
+        {/* ------------------------------------------------ Mon compte */}
+        {isHome && (
+          <section className="p-5 sm:p-6 bg-white border border-slate-200 rounded-3xl space-y-3" id="space-account">
+            <h2 className="text-lg font-semibold text-slate-900">Mon compte</h2>
+            {!deleteOpen ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteOpen(true);
+                  setDeleteError('');
+                }}
+                className="inline-flex items-center min-h-11 text-sm font-semibold text-rose-700 hover:text-rose-800 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-500 rounded-lg"
+                id="account-delete-open"
+              >
+                Supprimer mon compte
+              </button>
+            ) : (
+              <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl space-y-3" id="account-delete-confirm" role="group" aria-labelledby="account-delete-title">
+                <p id="account-delete-title" className="font-semibold text-rose-900">
+                  Supprimer définitivement votre compte ?
+                </p>
+                <p className="text-sm text-rose-900/90 leading-relaxed">
+                  Vos déclarations, votre historique et votre pièce d’identité seront supprimés, et vous serez déconnecté. Ce n’est
+                  possible que sans dossier en cours, sans retrait en attente et avec un solde à zéro.
+                </p>
+                {deleteError && (
+                  <p className="text-sm font-medium text-rose-800" role="alert" id="account-delete-error">
+                    {deleteError}
+                  </p>
+                )}
+                <div className="flex flex-col xs:flex-row gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void deleteAccount()}
+                    disabled={deleting}
+                    className="min-h-11 px-4 rounded-xl bg-rose-700 text-white text-sm font-semibold hover:bg-rose-800 disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-500"
+                    id="account-delete-confirm-btn"
+                  >
+                    {deleting ? 'Suppression…' : 'Oui, supprimer mon compte'}
+                  </button>
+                  <button
+                    type="button"
+                    autoFocus
+                    onClick={() => setDeleteOpen(false)}
+                    disabled={deleting}
+                    className="min-h-11 px-4 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+                  >
+                    Annuler
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+        )}
 
         {/* ------------------------------------------------ Paiements */}
         {view === 'payments' && (

@@ -23,6 +23,10 @@ export interface User {
   idVerified?: boolean;
   /** Membre de l'équipe KLATA : accès à la supervision */
   isStaff?: boolean;
+  /** Version des CGU acceptée par ce compte (serveur), null si jamais */
+  cguVersion?: string | null;
+  /** Version des CGU en vigueur selon le serveur (absente : consentement local seulement) */
+  cguCurrentVersion?: string | null;
 }
 
 export interface DocumentTypeConfig {

@@ -3,6 +3,7 @@ from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from base.authentification import JWTFacultative
 from base.utils import empreinte_numero, normaliser_nom
 from document.matching import (
     calculer_score,
@@ -67,14 +68,21 @@ class DeclarationPerteViewSet(DeclarationMixin, viewsets.ModelViewSet):
     @swagger_auto_schema(request_body=RechercheSerializer)
     @action(detail=False, methods=['post'],
             permission_classes=[permissions.AllowAny],
-            authentication_classes=[],
+            authentication_classes=[JWTFacultative],
             throttle_scope='recherche')
     def rechercher(self, request):
         """
         Recherche publique des pièces trouvées. Il faut le numéro ou le nom
         complet exact : un nom partiel ne renvoie rien. Chaque résultat donne
         l'identifiant à réclamer, jamais le nom ni le numéro de la pièce.
+
+        Sans connexion : seulement l'existence d'une correspondance exacte, avec
+        l'identifiant (pour réclamer après connexion) et le type de pièce ; ni
+        date ni lieu de découverte, et pas de recherche approchante (elle
+        révélerait les pièces de personnes au nom voisin).
+        Connecté : date et lieu de découverte, et recherche approchante.
         """
+        connecte = request.user.is_authenticated
         serializer = RechercheSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
@@ -93,33 +101,33 @@ class DeclarationPerteViewSet(DeclarationMixin, viewsets.ModelViewSet):
         if numero:
             candidats = candidats.filter(numero_normalise__in=(numero, ''))
 
-        resultats = [
-            {
+        def resultat(c, approchant):
+            if not connecte:
+                return {'id': c.pk, 'type_document': c.type_document.slug}
+            return {
                 'id': c.pk,
                 'type_document': c.type_document.slug,
                 'date_decouverte': c.date_decouverte,
                 'lieu_decouverte': c.lieu_decouverte,
-                'approchant': False,
+                'approchant': approchant,
             }
+
+        resultats = [
+            resultat(c, False)
             for c in candidats.order_by('-created_at')[:20]
             if calculer_score(numero, nom, c.numero_normalise, c.nom_normalise)
             or (not c.numero_normalise and c.nom_normalise == nom)
         ]
 
-        # Rien d'exact : avec le type précisé, on accepte une petite faute ou un autre ordre des mots
-        if not resultats and type_document is not None and nom:
+        # Rien d'exact : avec le type précisé, on accepte une petite faute ou un
+        # autre ordre des mots (personnes connectées seulement)
+        if connecte and not resultats and type_document is not None and nom:
             proches = (
                 decouvertes_publiees().filter(type_document=type_document).filter(filtre_pays(pays))
                 .select_related('type_document').order_by('-created_at')[:500]
             )
             resultats = [
-                {
-                    'id': c.pk,
-                    'type_document': c.type_document.slug,
-                    'date_decouverte': c.date_decouverte,
-                    'lieu_decouverte': c.lieu_decouverte,
-                    'approchant': True,
-                }
+                resultat(c, True)
                 for c in proches
                 if nom_approchant(nom, c.nom_normalise)
                 and (not numero or not c.numero_normalise or c.numero_normalise == numero)

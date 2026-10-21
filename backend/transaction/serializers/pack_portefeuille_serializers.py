@@ -38,12 +38,15 @@ class RetraitSerializer(serializers.ModelSerializer):
     operateur_libelle = serializers.CharField(source='get_operateur_display', read_only=True)
     # Normalisé (espaces retirés) avant la validation du format
     telephone = serializers.CharField(max_length=25)
+    # Code reçu par SMS sur le téléphone du compte (POST retraits/code/) : exigé
+    # seulement quand l'argent part vers un autre numéro que celui du compte.
+    code = serializers.CharField(max_length=10, required=False, allow_blank=True, write_only=True)
 
     class Meta:
         model = Retrait
         fields = [
             'id', 'montant', 'operateur', 'operateur_libelle', 'telephone', 'statut',
-            'reference_operateur', 'motif_rejet', 'traite_le', 'created_at',
+            'reference_operateur', 'motif_rejet', 'traite_le', 'created_at', 'code',
         ]
         read_only_fields = ['id', 'statut', 'reference_operateur', 'motif_rejet', 'traite_le', 'created_at']
 

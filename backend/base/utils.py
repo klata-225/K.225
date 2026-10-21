@@ -91,6 +91,11 @@ def upload_photos_depot(instance, filename):
 
 
 def valider_taille_image(fichier):
+    """Poids (MAX_UPLOAD_IMAGE_MB) et nombre de pixels (MAX_UPLOAD_IMAGE_MPX) d'une image téléversée."""
     limite = settings.MAX_UPLOAD_IMAGE_MB * 1024 * 1024
     if fichier.size > limite:
         raise ValidationError(f"L'image ne doit pas dépasser {settings.MAX_UPLOAD_IMAGE_MB} Mo.")
+    if not getattr(fichier, '_committed', False):
+        # Nouvelle image seulement : une image déjà stockée a été contrôlée à son arrivée
+        from base.images import verifier_pixels
+        verifier_pixels(fichier)

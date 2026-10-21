@@ -41,8 +41,22 @@ ALLOWED_HOSTS = env_list('ALLOWED_HOSTS', 'localhost,127.0.0.1')
 # Clés Fernet des données sensibles (numéros de pièce), séparées par des virgules :
 # la première chiffre, toutes déchiffrent. Générer : python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 CHIFFREMENT_CLES = os.environ.get('CHIFFREMENT_CLES', '')
+# Clé des empreintes de rapprochement (numéros de pièce), séparée des clés de
+# chiffrement : la rotation de CHIFFREMENT_CLES ne change plus les empreintes.
+# Absente : dérivée de la première clé de CHIFFREMENT_CLES (comportement d'origine).
+# Pour une base existante, la valeur qui garde les mêmes empreintes est la
+# première clé actuelle de CHIFFREMENT_CLES (voir base/chiffrement.py).
+EMPREINTE_CLE = os.environ.get('EMPREINTE_CLE', '')
 # Données personnelles des dossiers terminés effacées après ce délai (commande purger_donnees)
 DUREE_CONSERVATION_JOURS = int(os.environ.get('DUREE_CONSERVATION_JOURS', '365'))
+# Version des conditions d'utilisation en vigueur : la changer fait redemander l'accord
+CGU_VERSION = os.environ.get('CGU_VERSION', '2026-10').strip()
+# Chemin de l'administration Django (obligatoire et différent de admin/ en production)
+ADMIN_URL = (os.environ.get('ADMIN_URL', '').strip().strip('/') or 'admin') + '/'
+# Santé (GET /api/v1/sante/) : tâches de fond en retard sans battement depuis N minutes
+SANTE_TACHES_RETARD_MINUTES = int(os.environ.get('SANTE_TACHES_RETARD_MINUTES', '10'))
+# Plus grande image acceptée, en millions de pixels (protection mémoire au réencodage)
+MAX_UPLOAD_IMAGE_MPX = int(os.environ.get('MAX_UPLOAD_IMAGE_MPX', '40'))
 
 
 # Application definition
@@ -233,8 +247,12 @@ REST_FRAMEWORK = {
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 20,
     'EXCEPTION_HANDLER': 'base.exceptions.klata_exception_handler',
-    # Nombre de proxys de confiance devant l'application (nginx = 1). À 0,
-    # l'en-tête X-Forwarded-For envoyé par le client est ignoré.
+    # Nombre de proxys de confiance devant l'application (un seul nginx = 1 ;
+    # nginx derrière un équilibreur de charge = 2). À 0, l'adresse est celle de
+    # la connexion (REMOTE_ADDR). Obligatoire en production (DEBUG=False) : une
+    # valeur trop grande laisse un client choisir son adresse via X-Forwarded-For
+    # et contourner les limites de débit ; trop petite, tout le monde partage
+    # l'adresse du proxy et la même limite.
     'NUM_PROXIES': int(os.environ.get('NUM_PROXIES', '0')),
 }
 
@@ -367,6 +385,40 @@ GUICHET_ECHECS_MAX_HEURE = int(os.environ.get('GUICHET_ECHECS_MAX_HEURE', '20'))
 
 # Sécurité en production
 
+def verifier_config_production(environ):
+    """
+    Refuse le démarrage en production (DEBUG=False) plutôt que de tourner avec
+    une configuration dangereuse. Lit `environ` avec les mêmes valeurs par défaut
+    que ci-dessus, pour pouvoir être testée sans relancer Django.
+    """
+    def valeur(nom, defaut=''):
+        return environ.get(nom, defaut).strip()
+
+    if valeur('GENIUS_PAY_MODE', 'simulation').lower() == 'simulation':
+        raise ImproperlyConfigured("GENIUS_PAY_MODE=simulation est interdit en production.")
+    if not valeur('GENIUS_PAY_WEBHOOK_TOKEN'):
+        raise ImproperlyConfigured("GENIUS_PAY_WEBHOOK_TOKEN doit être défini en production.")
+    if not valeur('REDIS_URL'):
+        raise ImproperlyConfigured("REDIS_URL doit être défini en production (limites de débit partagées).")
+    if not valeur('CHIFFREMENT_CLES'):
+        raise ImproperlyConfigured("CHIFFREMENT_CLES doit être défini en production (numéros de pièce chiffrés).")
+    if valeur('SMS_BACKEND', 'console').lower() == 'console':
+        raise ImproperlyConfigured(
+            "SMS_BACKEND=console est interdit en production : les SMS ne partiraient pas. "
+            "Utilisez SMS_BACKEND=africastalking."
+        )
+    if not valeur('NUM_PROXIES'):
+        raise ImproperlyConfigured(
+            "NUM_PROXIES doit être défini en production : nombre de proxys de confiance devant l'application "
+            "(1 derrière un seul nginx, 0 sans proxy). Une valeur fausse fausse les limites de débit par adresse IP."
+        )
+    if valeur('ADMIN_URL').strip('/') in ('', 'admin'):
+        raise ImproperlyConfigured(
+            "ADMIN_URL doit être défini en production avec un chemin propre (ex. gestion-k7q2/), "
+            "différent de admin/."
+        )
+
+
 if not DEBUG and not TESTING:
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
     SECURE_SSL_REDIRECT = env_bool('SECURE_SSL_REDIRECT', True)
@@ -376,14 +428,7 @@ if not DEBUG and not TESTING:
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SECURE_HSTS_PRELOAD = env_bool('SECURE_HSTS_PRELOAD', False)
     SECURE_CONTENT_TYPE_NOSNIFF = True
-    if GENIUS_PAY_MODE == 'simulation':
-        raise ImproperlyConfigured("GENIUS_PAY_MODE=simulation est interdit en production.")
-    if not GENIUS_PAY_WEBHOOK_TOKEN:
-        raise ImproperlyConfigured("GENIUS_PAY_WEBHOOK_TOKEN doit être défini en production.")
-    if not REDIS_URL:
-        raise ImproperlyConfigured("REDIS_URL doit être défini en production (limites de débit partagées).")
-    if not CHIFFREMENT_CLES:
-        raise ImproperlyConfigured("CHIFFREMENT_CLES doit être défini en production (numéros de pièce chiffrés).")
+    verifier_config_production(os.environ)
 
 
 # LOG_FORMAT=json en production : une ligne JSON par événement, avec l'identifiant de requête

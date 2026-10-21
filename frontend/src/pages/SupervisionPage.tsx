@@ -14,7 +14,7 @@ const date = (iso: string | null) =>
 function Stat({ label, value, tone = 'default' }: { label: string; value: React.ReactNode; tone?: 'default' | 'alert' }) {
   return (
     <div className={`p-4 rounded-2xl border ${tone === 'alert' ? 'bg-rose-50 border-rose-200' : 'bg-white border-slate-200'}`}>
-      <p className="text-xs text-slate-500">{label}</p>
+      <p className="text-xs text-slate-600">{label}</p>
       <p className={`mt-1 text-2xl font-semibold ${tone === 'alert' ? 'text-rose-800' : 'text-slate-900'}`}>{value}</p>
     </div>
   );

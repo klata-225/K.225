@@ -135,7 +135,7 @@ class RechercheToleranteTestCase(DossierTestCase):
         creer_decouverte(creer_compte(), nom_sur_document='Kouame Konan Yao', numero_document='')
 
     def test_faute_acceptee_avec_le_type(self):
-        reponse = self.client.post(self.URL, {'nom_proprietaire': 'Konan Kouamee Yao', 'type_document': 'cni'},
+        reponse = self.client_perdant.post(self.URL, {'nom_proprietaire': 'Konan Kouamee Yao', 'type_document': 'cni'},
                                    format='json').json()
         self.assertTrue(reponse['resultats'])
         self.assertTrue(reponse['resultats'][0]['approchant'])
@@ -165,7 +165,7 @@ class IdentiteAvantVersementTestCase(DossierTestCase):
 
     def test_versement_apres_verification_seulement(self):
         donner_piece_identite(self.inventeur)
-        retrait = portefeuille.demander_retrait(self.inventeur, 3000, 'wave', '+2250711223344')
+        retrait = portefeuille.demander_retrait(self.inventeur, 3000, 'wave', self.inventeur.telephone)
         admin = creer_compte(is_staff=True)
         with self.assertRaises(portefeuille.ErreurRetrait):
             portefeuille.marquer_paye(retrait, admin)

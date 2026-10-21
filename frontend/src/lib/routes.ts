@@ -26,6 +26,12 @@ const SECTION_PATHS: Record<string, string> = {
   supervision: '/supervision',
 };
 
+/**
+ * Adresses de l'application. Le service worker ne met en cache que ces pages
+ * (jamais /admin, /api, /media) : la liste lui est injectée au build (vite.config.ts).
+ */
+export const APP_PATHS: string[] = [...new Set(Object.values(SECTION_PATHS))];
+
 const PATH_SECTIONS = Object.fromEntries(Object.entries(SECTION_PATHS).map(([section, path]) => [path, section]));
 
 export const pathOf = (section: string) => SECTION_PATHS[section] ?? '/';

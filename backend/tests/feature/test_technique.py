@@ -55,9 +55,12 @@ class ChiffrementTestCase(BaseTestCase):
 class FileSMSTestCase(BaseTestCase):
 
     def test_echec_puis_relance(self):
-        with mock.patch('notification.services.envoyer_sms', side_effect=ErreurEnvoiSMS('panne')):
+        with mock.patch('notification.services.envoyer_sms', side_effect=ErreurEnvoiSMS('panne')) as envoyer:
             with self.captureOnCommitCallbacks(execute=True):
                 _sms_apres_commit('+2250700000001', 'Bonjour')
+            # Aucun envoi pendant la requête : la tâche de fond s'en charge
+            envoyer.assert_not_called()
+            self.assertEqual(traiter_file_sms(), 0)
         envoi = EnvoiSMS.objects.get()
         self.assertEqual((envoi.statut, envoi.tentatives), ('en_attente', 1))
         self.assertGreater(envoi.prochain_essai, timezone.now())
@@ -67,12 +70,14 @@ class FileSMSTestCase(BaseTestCase):
             self.assertEqual(traiter_file_sms(), 1)
         envoyer.assert_called_once_with('+2250700000001', 'Bonjour')
         self.assertEqual(EnvoiSMS.objects.get().statut, 'envoye')
+        # Le texte (codes DEP, RET) n'est pas gardé après l'envoi
+        self.assertEqual(EnvoiSMS.objects.get().texte, '')
 
     def test_abandon_apres_plusieurs_echecs(self):
         with mock.patch('notification.services.envoyer_sms', side_effect=ErreurEnvoiSMS('panne')):
             with self.captureOnCommitCallbacks(execute=True):
                 _sms_apres_commit('+2250700000001', 'Bonjour')
-            for _ in range(6):
+            for _ in range(7):
                 EnvoiSMS.objects.update(prochain_essai=timezone.now() - timedelta(seconds=1))
                 traiter_file_sms()
         self.assertEqual(EnvoiSMS.objects.get().statut, 'abandonne')
@@ -92,6 +97,9 @@ class PurgeTestCase(DossierTestCase):
         self.payer()
         Transaction.objects.update(statut='libere')
         Transaction.objects.update(updated_at=timezone.now() - timedelta(days=400))
+        # Comme services.liberer (_cloturer_declarations)
+        DeclarationPerte.objects.update(statut='cloture')
+        DeclarationDecouverte.objects.update(statut='cloture')
         compteur = purger(timezone.now() - timedelta(days=365))
         self.assertEqual(compteur['pertes'], 1)
         perte = DeclarationPerte.objects.get()

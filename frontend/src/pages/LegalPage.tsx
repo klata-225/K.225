@@ -4,6 +4,7 @@ import { LEGAL_DOCUMENTS, LegalTab, CGU_ACCEPTED_EVENT } from '../content/legal'
 import Button from '../components/ui/Button';
 import Reveal from '../components/ui/Reveal';
 import { LogoWatermark } from '../components/ui/Logo';
+import { CGU_VERSION, enregistrerAcceptationLocale, versionAccepteeLocalement } from '../lib/consentement';
 
 
 interface LegalPageProps {
@@ -18,13 +19,7 @@ const ESSENTIALS = [
   { icon: EyeOff, title: 'Données masquées', text: "Les numéros de vos pièces ne sont jamais affichés en entier." },
 ];
 
-const hasAccepted = () => {
-  try {
-    return localStorage.getItem('klata_cgu_accepted') === 'true';
-  } catch {
-    return false;
-  }
-};
+const hasAccepted = () => versionAccepteeLocalement() === CGU_VERSION;
 
 export default function LegalPage({ tab, onTabChange, onBack }: LegalPageProps) {
   const doc = LEGAL_DOCUMENTS.find(d => d.id === tab) ?? LEGAL_DOCUMENTS[0];
@@ -60,12 +55,8 @@ export default function LegalPage({ tab, onTabChange, onBack }: LegalPageProps) 
   };
 
   const accept = () => {
-    try {
-      localStorage.setItem('klata_cgu_accepted', 'true');
-      localStorage.setItem('klata_cgu_accepted_date', new Date().toISOString());
-    } catch {
-      // stockage indisponible : l'acceptation vaut pour la session
-    }
+    enregistrerAcceptationLocale();
+    // Connecté : l'application enregistre aussi l'accord sur le serveur
     window.dispatchEvent(new Event(CGU_ACCEPTED_EVENT));
     setAccepted(true);
   };
@@ -95,7 +86,7 @@ export default function LegalPage({ tab, onTabChange, onBack }: LegalPageProps) 
             </p>
             <p className="inline-flex items-center gap-2 text-sm text-indigo-100/70">
               <CalendarDays className="w-4 h-4" aria-hidden="true" />
-              Version 2.4 · 2026 · Droit ivoirien et OHADA
+              Version {CGU_VERSION} · 2026 · Droit ivoirien et OHADA
             </p>
           </div>
 

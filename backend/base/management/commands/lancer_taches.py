@@ -4,7 +4,8 @@ Processus de fond de KLATA : remplace le cron, sans Redis ni Celery.
     python manage.py lancer_taches            # tourne en continu (service systemd, NSSM sous Windows)
     python manage.py lancer_taches --une-fois # un seul passage (cron, tests)
 
-- chaque minute : relance des SMS en échec (file d'envoi) ;
+- chaque minute : envoi des SMS de la file (et relance de ceux en échec), et
+  battement de cœur lu par GET /api/v1/sante/ ;
 - toutes les 15 minutes : délais des dossiers (voir verifier_delais_depot) ;
 - une fois par jour : purge des données personnelles des dossiers terminés (purger_donnees)
   et rapprochement des paiements (rapprocher_paiements).
@@ -19,6 +20,7 @@ from django.core.management.base import BaseCommand
 from django.db import close_old_connections
 from django.utils import timezone
 
+from api.sante import battre
 from base.management.commands.purger_donnees import purger
 from transaction.rapprochement import rapprocher
 
@@ -43,7 +45,7 @@ def passage_delais():
 
 
 class Command(BaseCommand):
-    help = "Tâches de fond : relance des SMS (chaque minute) et délais des dossiers (toutes les 15 minutes)."
+    help = "Tâches de fond : file des SMS (chaque minute) et délais des dossiers (toutes les 15 minutes)."
 
     def add_arguments(self, parser):
         parser.add_argument('--une-fois', action='store_true', help="Un seul passage, puis arrêt.")
@@ -55,15 +57,16 @@ class Command(BaseCommand):
             close_old_connections()
             debut = time.monotonic()
             try:
+                battre()
                 envoyes = traiter_file_sms()
                 if envoyes:
-                    logger.info("%s SMS relancé(s) envoyé(s).", envoyes)
+                    logger.info("%s SMS envoyé(s) depuis la file.", envoyes)
                 if options['une_fois'] or debut - dernier_passage_delais >= INTERVALLE_DELAIS:
                     resultat = passage_delais()
                     dernier_passage_delais = debut
                     logger.info("Délais traités : %s", resultat)
                     if options['une_fois']:
-                        self.stdout.write(f"SMS relancés : {envoyes} ; délais : {resultat}")
+                        self.stdout.write(f"SMS envoyés : {envoyes} ; délais : {resultat}")
                 if not options['une_fois'] and debut - derniere_purge >= INTERVALLE_PURGE:
                     purge = purger(timezone.now() - timedelta(days=settings.DUREE_CONSERVATION_JOURS))
                     derniere_purge = debut

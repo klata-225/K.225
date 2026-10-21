@@ -1,7 +1,7 @@
 # KLATA — Plateforme de récupération de documents perdus
 
 > **État du backend** — démarrage, API, règles métier, correspondance avec le frontend et limites restantes.
-> Le backend a été stabilisé en septembre 2026 et suit le circuit du frontend (demande d'accès, déclaration sans compte, remise au commissariat). Les 15 points de l'audit de septembre 2026 sont corrigés, et le pack, le portefeuille et les témoignages sont en place : il démarre, ses migrations sont à jour et 202 tests passent.
+> Le backend a été stabilisé en septembre 2026 et suit le circuit du frontend (demande d'accès, déclaration sans compte, remise au commissariat). Les 15 points de l'audit de septembre 2026 sont corrigés, et le pack, le portefeuille et les témoignages sont en place : il démarre, ses migrations sont à jour et 382 tests passent. Les points de l'audit avant production d'octobre 2026 hors paiement sont corrigés (`tests/feature/test_correctifs_audit_production.py`).
 > Ce qui reste à brancher avant la production (paiement, SMS, e-mail, OCR, hébergement) : [docs/A_FAIRE_AVANT_PRODUCTION.md](docs/A_FAIRE_AVANT_PRODUCTION.md).
 > Prochaine étape : connecter le frontend (voir section 5 et l'annexe).
 
@@ -34,7 +34,7 @@ copy .env.example .env            # puis adapter les valeurs
 python manage.py migrate          # crée aussi les 6 types de documents et leurs tarifs
 python manage.py createsuperuser  # identifiant = téléphone au format +225XXXXXXXXXX
 python manage.py runserver
-python manage.py test             # 247 tests
+python manage.py test             # 382 tests
 python manage.py lancer_taches    # processus de fond : SMS, délais, purge, rapprochement des paiements
 ```
 
@@ -44,7 +44,8 @@ Frontend (dans un second terminal, backend lancé) :
 cd frontend
 npm install
 npm run dev                       # http://localhost:3000
-npm run test:e2e                  # parcours complet et accessibilité dans Chromium (E2E_PYTHON = Python du backend)
+npm run test:e2e                  # parcours et accessibilité dans Chromium, sur vite dev puis sur le site construit (~20 min ; E2E_PYTHON = Python du backend)
+npm run test:e2e:dev              # seulement vite dev ; test:e2e:build : seulement le site construit (CSP, service worker)
 ```
 
 - Vite relaie `/api` et `/media` vers `http://127.0.0.1:8000` : pas de CORS à configurer. Autre port : `VITE_BACKEND_URL` (voir `frontend/.env.example`).
@@ -53,11 +54,15 @@ npm run test:e2e                  # parcours complet et accessibilité dans Chro
 
 - Documentation interactive : http://127.0.0.1:8000/api/v1/docs/
 - Spécification OpenAPI pour le frontend : `PYTHONUTF8=1 python manage.py generate_swagger -f json -o openapi.json` (`PYTHONUTF8=1` est nécessaire sous Windows pour un fichier en UTF-8).
-- En développement, les SMS (codes OTP, notifications) s'affichent dans la console du serveur.
-  Pour recevoir le code dans la réponse de l'API, mettre `EXPOSE_OTP=True` (ignoré si `DEBUG=False`).
+- En développement, les SMS (codes OTP, notifications) s'affichent dans la console du serveur, numéro et codes masqués
+  (`+225 07••••••44`, `RET-••••••`). Pour recevoir le code de connexion, mettre `EXPOSE_OTP=True` (ignoré si `DEBUG=False`).
+- Les SMS de notification partent par la file d'envoi (`EnvoiSMS`), traitée chaque minute par `lancer_taches` : sans ce
+  processus, aucune notification SMS ne part. Seuls les codes (connexion, retrait vers un autre numéro) sont envoyés pendant la requête.
 - **MySQL** : `pip install mysqlclient`, puis `DB_ENGINE=mysql` et les variables `DB_*` dans `.env`.
 - **Agents de police** : dans l'admin, créer le compte (téléphone) puis le profil « Agent » (matricule, grade, poste). L'agent se connecte ensuite par SMS comme tout le monde.
-- **Production** : `DEBUG=False` exige `SECRET_KEY` et `GENIUS_PAY_WEBHOOK_TOKEN`, et refuse `GENIUS_PAY_MODE=simulation`.
+- **Production** : `DEBUG=False` exige `SECRET_KEY`, `GENIUS_PAY_WEBHOOK_TOKEN`, `REDIS_URL`, `CHIFFREMENT_CLES`, `NUM_PROXIES`
+  (0 permis s'il est donné) et `ADMIN_URL` (différent de `admin/`), et refuse `GENIUS_PAY_MODE=simulation` et `SMS_BACKEND=console`.
+  Toutes les variables sont décrites dans `backend/.env.example`.
 
 ---
 
@@ -77,11 +82,14 @@ Le frontend affiche `erreur`, et place `champs` sous les champs du formulaire.
 | POST | `compte/otp/verifier/` | public | Vérifie le code, renvoie `access` + `refresh` et rattache les déclarations faites sans compte (`declarations_rattachees`) |
 | POST | `compte/token/refresh/` | public | Nouveau jeton d'accès |
 | POST | `compte/deconnexion/` | connecté | Révoque le jeton `refresh` |
-| GET, PATCH | `compte/profil/` | connecté | Profil de l'utilisateur connecté |
+| GET, PATCH | `compte/profil/` | connecté | Profil de l'utilisateur connecté, avec `cgu_version`, `cgu_acceptees_le` (dernier accord) et `cgu_version_courante`. Changer nom, prénom ou photo d'identité annule `identite_verifiee` |
+| DELETE | `compte/profil/` | connecté | Supprime le compte (anonymisé, historique financier gardé) : 400 si dossier en cours, retrait demandé ou solde non nul, sinon 204 |
+| POST | `compte/consentement/` | connecté | Accord aux conditions : `version` (doit valoir `CGU_VERSION`) → 201 |
+| GET | `sante/` | public | `statut` (ok ou degrade), `base`, `taches` (`derniere_execution`, `en_retard`) : 200 ou 503 |
 | GET | `document/types/` | public | Types de documents et grille tarifaire (`libelle`, `montant_recompense`, `montant_inventeur`, `part_police`, `commission_klata`, `part_klata_brute`) |
 | POST | `document/pertes/` | public | Déclare une perte ; sans compte, `telephone_contact` est obligatoire, sans pièce d'identité, et la déclaration n'est active qu'après vérification du numéro par OTP |
 | GET, PATCH, DELETE | `document/pertes/` | connecté | Déclarations de perte de l'utilisateur |
-| POST | `document/pertes/rechercher/` | public | Pièces trouvées correspondantes (nom complet obligatoire, numéro facultatif) : `id`, type, date et lieu |
+| POST | `document/pertes/rechercher/` | public | Pièces trouvées correspondantes (nom complet obligatoire, numéro facultatif). Sans connexion : `id` et type, correspondance exacte seulement ; connecté : aussi date, lieu et recherche approchante |
 | GET | `document/pertes/correspondances/` | connecté | Pièces trouvées, encore disponibles, qui correspondent à mes pertes en recherche (sans nom ni numéro), avec la perte à utiliser pour réclamer |
 | CRUD | `document/decouvertes/` | connecté | Déclarations de découverte de l'utilisateur |
 | GET, POST | `transaction/paiements/` | connecté | Frais d'annonce (100 FCFA) d'un groupe de découvertes |
@@ -103,7 +111,8 @@ Le frontend affiche `erreur`, et place `champs` sous les champs du formulaire.
 | GET | `transaction/packs/propositions/` | perdant | Packs possibles calculés par le serveur (dossiers à regrouper, prix du pack, total au tarif unitaire), sans révéler qui a trouvé les pièces |
 | POST | `transaction/packs/{id}/payer/`, `dissoudre/` | perdant | Paiement unique du pack (15 000 FCFA) ; retour au tarif unitaire |
 | GET | `transaction/portefeuille/` | connecté | Solde : `disponible`, `a_venir`, `total_gagne`, `total_retire`, `retrait_minimum` |
-| GET, POST | `transaction/retraits/` | connecté | Demandes de retrait Mobile Money (`montant`, `operateur` : wave, orange ou mtn, `telephone`) |
+| GET, POST | `transaction/retraits/` | connecté | Demandes de retrait Mobile Money (`montant`, `operateur` : wave, orange ou mtn, `telephone`, `code` si `telephone` n'est pas celui du compte) |
+| POST | `transaction/retraits/code/` | connecté | Envoie par SMS, au téléphone du compte, le code qui autorise un retrait vers un autre numéro |
 | GET | `temoignages/`, `temoignages/statistiques/` | public | Témoignages publiés (nom abrégé), note moyenne |
 | POST | `temoignages/` | parties | Avis sur un dossier terminé : `dossier`, `note` (1 à 5), `texte` |
 | GET | `notification/`, `notification/non_lues/` | connecté | Notifications de l'utilisateur |
@@ -170,7 +179,7 @@ Un paiement échoué peut être retenté. Le webhook est idempotent : une notifi
 
 **Recherche tolérante** : sans résultat exact, et si le type de document est précisé, la recherche accepte une petite faute ou un autre ordre des mots (`RECHERCHE_SEUIL_APPROCHANT`, 0,85). Ces résultats portent `approchant: true` : le frontend demande de vérifier.
 
-**Retraits** : il faut avoir envoyé sa pièce d'identité (recto et verso) pour demander un retrait, et KLATA doit l'avoir validée (admin « Comptes », action « Valider la pièce d'identité ») avant de le marquer payé.
+**Retraits** : il faut avoir envoyé sa pièce d'identité (recto et verso) pour demander un retrait, et KLATA doit l'avoir validée (admin « Comptes », action « Valider la pièce d'identité ») avant de le marquer payé. Changer son nom ou sa photo d'identité annule cette validation. Un retrait vers un autre numéro que celui du compte exige le code envoyé au téléphone du compte (`retraits/code/`, mêmes limites que les codes de connexion).
 
 **Déclarations** : modifiables et supprimables seulement tant qu'aucune correspondance n'est en cours. La suppression est « douce » (`active=False`). Les images sont limitées à 5 Mo et stockées sous un nom aléatoire.
 

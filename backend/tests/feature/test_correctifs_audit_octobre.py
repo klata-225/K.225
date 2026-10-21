@@ -121,6 +121,8 @@ class MasquageAvantPaiementTestCase(MediaTemporaireMixin, DossierTestCase):
         self.detail(self.client_perdant)
         nom = nom_apercu(self.decouverte.photo_document.name)
         Transaction.objects.update(statut='rembourse')
+        # Comme services.rembourser : la pièce trouvée est close
+        DeclarationDecouverte.objects.update(statut='cloture')
         purger(timezone.now() + timedelta(days=1))
         self.assertFalse(default_storage.exists(nom))
 
