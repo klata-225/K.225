@@ -9,13 +9,13 @@ class PaiementDeclarationAdmin(admin.ModelAdmin):
         'inventeur',
         'montant',
         'statut',
-        'reference_genius',
+        'reference_paiement',
         'date_paiement',
         'created_at'
     ]
     list_filter = ['statut']
-    search_fields = ['inventeur__telephone', 'reference_genius']
-    readonly_fields = ['montant', 'reference_genius', 'lien_paiement', 'date_paiement', 'created_at', 'updated_at']
+    search_fields = ['inventeur__telephone', 'reference_paiement']
+    readonly_fields = ['montant', 'reference_paiement', 'lien_paiement', 'date_paiement', 'created_at', 'updated_at']
     raw_id_fields = ['inventeur']
     filter_horizontal = ['declarations']
 
@@ -44,14 +44,14 @@ class TransactionAdmin(admin.ModelAdmin):
     search_fields = [
         'perdant__telephone',
         'inventeur__telephone',
-        'reference_genius',
+        'reference_paiement',
         'code_depot',
         'code_retrait',
     ]
     readonly_fields = [
         'perdant', 'inventeur', 'declaration_perte', 'declaration_decouverte',
         'montant_recompense', 'commission_klata', 'part_police', 'montant_inventeur', 'score_correspondance',
-        'statut_acces', 'date_reponse_acces', 'statut', 'reference_genius', 'lien_paiement', 'date_paiement',
+        'statut_acces', 'date_reponse_acces', 'statut', 'reference_paiement', 'lien_paiement', 'date_paiement',
         'code_depot', 'code_retrait', 'date_limite_depot', 'rappel_depot_envoye', 'rdv_commissariat', 'rdv_date',
         'date_liberation', 'created_at', 'updated_at',
     ]

@@ -107,7 +107,7 @@ class DoubleClicPaiementTestCase(DossierTestCase):
         self.webhook(statut='FAILED')
         self.transaction.refresh_from_db()
         self.assertEqual(self.transaction.statut, 'echoue')
-        # Genius Pay confirme finalement le paiement sur la même référence
+        # Jèko confirme finalement le paiement sur la même référence
         reponse = self.webhook()
         self.assertEqual(reponse.json()['message'], 'Transaction séquestre confirmée')
         self.transaction.refresh_from_db()

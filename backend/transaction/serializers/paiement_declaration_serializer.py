@@ -38,7 +38,7 @@ class PaiementDeclarationSerializer(serializers.ModelSerializer):
             'id',
             'montant',        # fixé par FRAIS_DECLARATION_FCFA
             'statut',         # géré par le webhook
-            'lien_paiement',  # généré par Genius Pay
+            'lien_paiement',  # généré par Jèko
             'date_paiement',
             'created_at',
         ]

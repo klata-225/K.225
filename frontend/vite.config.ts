@@ -105,6 +105,8 @@ export default defineConfig(({mode}) => {
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
       // L'API et les fichiers envoyés passent par le serveur de développement :
       // même origine, donc pas de CORS à configurer en local.
+      // Tunnel HTTPS vers ce serveur (cloudflared) : Jèko ne peut joindre ni localhost ni le webhook sans lui
+      allowedHosts: ['.trycloudflare.com'],
       proxy: {
         '/api': {target: backend, changeOrigin: true},
         '/media': {target: backend, changeOrigin: true},

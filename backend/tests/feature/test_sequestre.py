@@ -38,10 +38,10 @@ class SequestreTestCase(DossierTestCase):
     def test_reference_non_devinable(self):
         self.client_perdant.post(f'{self.url}initier_sequestre/')
         self.transaction.refresh_from_db()
-        self.assertTrue(self.transaction.reference_genius.startswith('KLT-SEQ-'))
-        self.assertGreater(len(self.transaction.reference_genius), 30)
+        self.assertTrue(self.transaction.reference_paiement.startswith('KLT-SEQ-'))
+        self.assertGreater(len(self.transaction.reference_paiement), 30)
 
-    @override_settings(GENIUS_PAY_WEBHOOK_TOKEN='')
+    @override_settings(JEKO_WEBHOOK_SECRET='')
     def test_webhook_refuse_sans_jeton_configure(self):
         self.client_perdant.post(f'{self.url}initier_sequestre/')
         self.assertEqual(self.webhook().status_code, 503)
@@ -59,7 +59,10 @@ class SequestreTestCase(DossierTestCase):
         self.assertEqual(self.transaction.statut, 'en_attente')
 
     def test_webhook_reference_inconnue(self):
-        self.assertEqual(self.webhook(reference='KLT-SEQ-INCONNUE').status_code, 404)
+        # 200 : une référence étrangère à KLATA ne doit pas faire désactiver le webhook par Jèko
+        reponse = self.webhook(reference='KLT-SEQ-INCONNUE')
+        self.assertEqual(reponse.status_code, 200)
+        self.assertEqual(reponse.json()['message'], 'Référence introuvable')
 
     def test_paiement_reussi(self):
         self.payer()

@@ -2,6 +2,11 @@
 Scénario commun : un dossier réclamé par le propriétaire et accordé par la
 personne qui a trouvé la pièce, prêt à être payé.
 """
+import hashlib
+import hmac
+import json
+from decimal import Decimal
+
 from django.test import override_settings
 from rest_framework.test import APIClient
 
@@ -10,8 +15,28 @@ from tests.base_testcase import BaseTestCase
 from tests.support.factories import creer_compte, creer_decouverte, creer_perte
 from transaction.models.transaction import Transaction
 
-URL_WEBHOOK = '/api/v1/transaction/webhook/genius_pay/'
-JETON_WEBHOOK = 'jeton-de-test'
+URL_WEBHOOK = '/api/v1/transaction/webhook/jeko/'
+JETON_WEBHOOK = 'secret-de-test'
+STATUTS_JEKO = {'SUCCESS': 'success', 'FAILED': 'error', 'PENDING': 'pending'}
+
+
+def notifier_jeko(reference, statut='SUCCESS', montant='5000.00', secret=JETON_WEBHOOK,
+                  evenement='TRANSACTION_COMPLETED', type_transaction='payment', avec_reference=True):
+    """Notification Jèko signée, comme l'envoie Jèko (corps sans enveloppe, montant en centimes)."""
+    details = {'id': f'pr-{reference}', 'reference': reference} if avec_reference else {'id': f'pr-{reference}'}
+    corps = json.dumps({
+        'id': f'txn-{reference}',
+        'amount': {'amount': int(Decimal(montant) * 100), 'currency': 'XOF'},
+        'fees': {'amount': 0, 'currency': 'XOF'},
+        'status': STATUTS_JEKO.get(statut, statut),
+        'paymentMethod': 'wave',
+        'transactionType': type_transaction,
+        'executedAt': '2026-10-22 10:00:00',
+        'transactionDetails': details,
+    }).encode()
+    signature = hmac.new(secret.encode(), corps, hashlib.sha256).hexdigest()
+    return APIClient().post(URL_WEBHOOK, corps, content_type='application/json',
+                            HTTP_JEKO_SIGNATURE=signature, HTTP_JEKO_EVENT=evenement)
 
 
 def creer_agent(code_poste='ABJ-01', matricule=None, **extra):
@@ -26,7 +51,7 @@ def creer_agent(code_poste='ABJ-01', matricule=None, **extra):
     )
 
 
-@override_settings(GENIUS_PAY_WEBHOOK_TOKEN=JETON_WEBHOOK)
+@override_settings(JEKO_WEBHOOK_SECRET=JETON_WEBHOOK)
 class DossierTestCase(BaseTestCase):
 
     def setUp(self):
@@ -45,11 +70,7 @@ class DossierTestCase(BaseTestCase):
 
     def webhook(self, statut='SUCCESS', montant='5000.00', jeton=JETON_WEBHOOK, reference=None):
         self.transaction.refresh_from_db()
-        return APIClient().post(URL_WEBHOOK, {
-            'reference': reference or self.transaction.reference_genius,
-            'statut': statut,
-            'montant': montant,
-        }, format='json', HTTP_X_GENIUS_WEBHOOK_TOKEN=jeton)
+        return notifier_jeko(reference or self.transaction.reference_paiement, statut, montant, secret=jeton)
 
     def payer(self):
         reponse = self.client_perdant.post(f'{self.url}initier_sequestre/')

@@ -303,11 +303,21 @@ AFRICASTALKING_API_KEY = os.environ.get('AFRICASTALKING_API_KEY', '')
 AFRICASTALKING_SENDER_ID = os.environ.get('AFRICASTALKING_SENDER_ID', '')
 
 
-# Paiement (Genius Pay)
+# Paiement (Jèko)
 
-# 'simulation' : liens factices pour le développement ; 'live' : API réelle.
-GENIUS_PAY_MODE = os.environ.get('GENIUS_PAY_MODE', 'simulation').strip().lower()
-GENIUS_PAY_WEBHOOK_TOKEN = os.environ.get('GENIUS_PAY_WEBHOOK_TOKEN', '')
+# 'simulation' : liens factices pour le développement ; 'jeko' : API réelle.
+# Jèko n'a pas d'environnement de test : en mode jeko, chaque paiement est réel.
+PAIEMENT_MODE = os.environ.get('PAIEMENT_MODE', 'simulation').strip().lower()
+JEKO_API_URL = os.environ.get('JEKO_API_URL', 'https://api.jeko.africa')
+JEKO_API_KEY = os.environ.get('JEKO_API_KEY', '')
+JEKO_API_KEY_ID = os.environ.get('JEKO_API_KEY_ID', '')
+JEKO_STORE_ID = os.environ.get('JEKO_STORE_ID', '')
+JEKO_WEBHOOK_SECRET = os.environ.get('JEKO_WEBHOOK_SECRET', '')
+JEKO_DELAI_SECONDES = int(os.environ.get('JEKO_DELAI_SECONDES', '15'))
+# Durée pendant laquelle on demande à Jèko l'issue d'un paiement resté sans nouvelles
+PAIEMENT_SUIVI_HEURES = int(os.environ.get('PAIEMENT_SUIVI_HEURES', '48'))
+# Adresse publique de l'application : Jèko y renvoie le payeur après paiement
+SITE_URL = os.environ.get('SITE_URL', 'http://localhost:3000')
 FRAIS_DECLARATION_FCFA = int(os.environ.get('FRAIS_DECLARATION_FCFA', '100'))
 # Demandes d'accès sans réponse qu'une personne peut avoir en même temps
 RECLAMATIONS_EN_ATTENTE_MAX = int(os.environ.get('RECLAMATIONS_EN_ATTENTE_MAX', '5'))
@@ -394,10 +404,13 @@ def verifier_config_production(environ):
     def valeur(nom, defaut=''):
         return environ.get(nom, defaut).strip()
 
-    if valeur('GENIUS_PAY_MODE', 'simulation').lower() == 'simulation':
-        raise ImproperlyConfigured("GENIUS_PAY_MODE=simulation est interdit en production.")
-    if not valeur('GENIUS_PAY_WEBHOOK_TOKEN'):
-        raise ImproperlyConfigured("GENIUS_PAY_WEBHOOK_TOKEN doit être défini en production.")
+    if valeur('PAIEMENT_MODE', 'simulation').lower() != 'jeko':
+        raise ImproperlyConfigured("PAIEMENT_MODE=jeko est obligatoire en production.")
+    for nom in ('JEKO_API_KEY', 'JEKO_API_KEY_ID', 'JEKO_STORE_ID', 'JEKO_WEBHOOK_SECRET'):
+        if not valeur(nom):
+            raise ImproperlyConfigured(f"{nom} doit être défini en production (Dashboard Jèko, Paramètres > API & Webhooks).")
+    if not valeur('SITE_URL').startswith('https://'):
+        raise ImproperlyConfigured("SITE_URL doit être l'adresse https:// de l'application en production.")
     if not valeur('REDIS_URL'):
         raise ImproperlyConfigured("REDIS_URL doit être défini en production (limites de débit partagées).")
     if not valeur('CHIFFREMENT_CLES'):

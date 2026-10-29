@@ -1,6 +1,6 @@
 """
 Audit avant production (octobre 2026, agents Axel, Léa, Ayo, Noam) : un test de
-non-régression par point corrigé. Le paiement (webhook, Genius Pay, montants
+non-régression par point corrigé. Le paiement (webhook, Jèko, montants
 reçus, rapprochement) est hors de ce lot.
 """
 import shutil
@@ -448,7 +448,8 @@ class PhotosTestCase(MediaTemporaireMixin, BaseTestCase):
 # --- 10 et 11. Proxys et chemin de l'administration en production --------------------------
 
 ENV_PRODUCTION = {
-    'GENIUS_PAY_MODE': 'live', 'GENIUS_PAY_WEBHOOK_TOKEN': 'x', 'REDIS_URL': 'redis://localhost:6379/0',
+    'PAIEMENT_MODE': 'jeko', 'JEKO_API_KEY': 'x', 'JEKO_API_KEY_ID': 'x', 'JEKO_STORE_ID': 'x',
+    'JEKO_WEBHOOK_SECRET': 'x', 'SITE_URL': 'https://klata.ci', 'REDIS_URL': 'redis://localhost:6379/0',
     'CHIFFREMENT_CLES': 'x', 'SMS_BACKEND': 'africastalking', 'NUM_PROXIES': '1', 'ADMIN_URL': 'gestion-k7q2/',
 }
 

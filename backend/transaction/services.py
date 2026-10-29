@@ -18,6 +18,7 @@ from document.matching import calculer_score, pays_compatibles
 from document.models.perdu import DeclarationPerte
 from document.models.trouver import DeclarationDecouverte
 from notification.services import notifier
+from transaction.paiement import ErreurPaiement, consulter_paiement
 from transaction.models.lot import Lot
 from transaction.models.paiement_declaration import PaiementDeclaration
 from transaction.models.reference_paiement import ReferencePaiement
@@ -235,10 +236,10 @@ def annuler_demande(dossier_id, demandeur):
 
 # --- Paiements (récompense et frais d'annonce) ------------------------------------
 
-def lien_paiement_existant(objet):
-    """Lien récent encore en attente, à réutiliser plutôt que d'en créer un autre."""
+def lien_paiement_existant(objet, moyen):
+    """Lien récent encore en attente pour ce moyen, à réutiliser plutôt que d'en créer un autre."""
     seuil = timezone.now() - timedelta(minutes=settings.LIEN_PAIEMENT_VALIDITE_MINUTES)
-    return objet.references_paiement.filter(statut='en_attente', created_at__gte=seuil).first()
+    return objet.references_paiement.filter(statut='en_attente', moyen=moyen, created_at__gte=seuil).first()
 
 
 def appliquer_pourboire(sequestre, pourboire):
@@ -264,7 +265,7 @@ def appliquer_pourboire(sequestre, pourboire):
     return sequestre
 
 
-def preparer_paiement_sequestre(sequestre, reference, lien):
+def preparer_paiement_sequestre(sequestre, reference, demande, moyen):
     with db_transaction.atomic():
         sequestre = Transaction.objects.select_for_update().get(pk=sequestre.pk)
         if sequestre.statut_acces != 'accorde' or not sequestre.active:
@@ -274,47 +275,50 @@ def preparer_paiement_sequestre(sequestre, reference, lien):
         if sequestre.lot_id and sequestre.lot.statut == 'en_attente':
             raise ErreurMetier("Cette pièce fait partie d'un pack : payez le pack.")
         ReferencePaiement.objects.create(
-            reference=reference, dossier=sequestre, montant=sequestre.montant_recompense, lien_paiement=lien,
+            reference=reference, dossier=sequestre, montant=sequestre.montant_recompense, lien_paiement=demande.lien,
+            identifiant_prestataire=demande.identifiant, moyen=moyen,
         )
         sequestre.statut = 'en_attente'
-        sequestre.reference_genius = reference
-        sequestre.lien_paiement = lien
-        sequestre.save(update_fields=['statut', 'reference_genius', 'lien_paiement', 'updated_at'])
+        sequestre.reference_paiement = reference
+        sequestre.lien_paiement = demande.lien
+        sequestre.save(update_fields=['statut', 'reference_paiement', 'lien_paiement', 'updated_at'])
     return sequestre
 
 
-def preparer_paiement_lot(lot, reference, lien):
+def preparer_paiement_lot(lot, reference, demande, moyen):
     with db_transaction.atomic():
         lot = Lot.objects.select_for_update().get(pk=lot.pk)
         if lot.statut != 'en_attente':
             raise ErreurMetier("Ce pack n'est plus payable.")
         ReferencePaiement.objects.create(
-            reference=reference, lot=lot, montant=lot.montant_recompense, lien_paiement=lien,
+            reference=reference, lot=lot, montant=lot.montant_recompense, lien_paiement=demande.lien,
+            identifiant_prestataire=demande.identifiant, moyen=moyen,
         )
-        lot.reference_genius = reference
-        lot.lien_paiement = lien
-        lot.save(update_fields=['reference_genius', 'lien_paiement', 'updated_at'])
+        lot.reference_paiement = reference
+        lot.lien_paiement = demande.lien
+        lot.save(update_fields=['reference_paiement', 'lien_paiement', 'updated_at'])
     return lot
 
 
-def preparer_paiement_declaration(paiement, reference, lien):
+def preparer_paiement_declaration(paiement, reference, demande, moyen):
     with db_transaction.atomic():
         paiement = PaiementDeclaration.objects.select_for_update().get(pk=paiement.pk)
         if paiement.statut == 'paye':
             raise ErreurMetier("Ce paiement a déjà été effectué.")
         ReferencePaiement.objects.create(
-            reference=reference, paiement_declaration=paiement, montant=paiement.montant, lien_paiement=lien,
+            reference=reference, paiement_declaration=paiement, montant=paiement.montant, lien_paiement=demande.lien,
+            identifiant_prestataire=demande.identifiant, moyen=moyen,
         )
         paiement.statut = 'en_attente'
-        paiement.reference_genius = reference
-        paiement.lien_paiement = lien
-        paiement.save(update_fields=['statut', 'reference_genius', 'lien_paiement', 'updated_at'])
+        paiement.reference_paiement = reference
+        paiement.lien_paiement = demande.lien
+        paiement.save(update_fields=['statut', 'reference_paiement', 'lien_paiement', 'updated_at'])
     return paiement
 
 
 def traiter_notification_paiement(reference, succes, montant):
     """
-    Applique une notification de paiement reçue de Genius Pay.
+    Applique l'issue d'un paiement, reçue de Jèko (webhook ou interrogation).
     - Toute référence créée pour l'objet est reconnue (pas seulement la dernière).
     - Idempotent : une référence déjà traitée ne change plus rien.
     - Un succès est pris en compte même après un échec ; un succès sur un objet
@@ -341,6 +345,42 @@ def traiter_notification_paiement(reference, succes, montant):
     return True, message
 
 
+def verifier_paiements_en_attente(maintenant=None):
+    """
+    Demande à Jèko l'issue des paiements restés sans nouvelles. Un paiement échoué
+    n'envoie aucun webhook, et un webhook manqué (serveur indisponible plus de
+    trois secondes) n'est jamais renvoyé : sans ce passage, ils resteraient en attente.
+    Renvoie le nombre de paiements tranchés.
+    """
+    if settings.PAIEMENT_MODE != 'jeko':
+        return 0
+    maintenant = maintenant or timezone.now()
+    a_verifier = ReferencePaiement.objects.filter(
+        statut='en_attente',
+        # Laisser au payeur le temps de payer, et au webhook celui d'arriver
+        created_at__lte=maintenant - timedelta(minutes=2),
+        created_at__gte=maintenant - timedelta(hours=settings.PAIEMENT_SUIVI_HEURES),
+    ).exclude(identifiant_prestataire='').order_by('created_at')[:200]
+    tranches = 0
+    for ref in a_verifier:
+        try:
+            statut, montant = consulter_paiement(ref.identifiant_prestataire)
+        except ErreurPaiement:
+            # Jèko injoignable : le passage suivant réessaie
+            break
+        if statut not in ('success', 'error'):
+            continue
+        try:
+            traiter_notification_paiement(
+                ref.reference, statut == 'success', montant if montant is not None else ref.montant,
+            )
+        except ErreurMetier as exc:
+            logger.error("Paiement %s non appliqué : %s", ref.reference, exc)
+            continue
+        tranches += 1
+    return tranches
+
+
 def _marquer_doublon(ref, cible):
     ref.statut = 'doublon'
     logger.error("Paiement reçu en double (référence %s, %s) : à rembourser.", ref.reference, cible)
@@ -351,7 +391,7 @@ def _traiter_paiement_declaration(ref, succes):
     paiement = PaiementDeclaration.objects.select_for_update().get(pk=ref.paiement_declaration_id)
     if not succes:
         ref.statut = 'echoue'
-        if paiement.statut == 'en_attente' and paiement.reference_genius == ref.reference:
+        if paiement.statut == 'en_attente' and paiement.reference_paiement == ref.reference:
             paiement.statut = 'echoue'
             paiement.save(update_fields=['statut', 'updated_at'])
         return 'Paiement déclaration échoué'
@@ -362,8 +402,8 @@ def _traiter_paiement_declaration(ref, succes):
     ref.statut = 'reussi'
     paiement.statut = 'paye'
     paiement.date_paiement = timezone.now()
-    paiement.reference_genius = ref.reference
-    paiement.save(update_fields=['statut', 'date_paiement', 'reference_genius', 'updated_at'])
+    paiement.reference_paiement = ref.reference
+    paiement.save(update_fields=['statut', 'date_paiement', 'reference_paiement', 'updated_at'])
     a_publier = [d.pk for d in declarations if not d.frais_payes]
     DeclarationDecouverte.objects.filter(pk__in=a_publier).update(frais_payes=True)
     # Les pièces publiées déclenchent les alertes de correspondance
@@ -410,7 +450,7 @@ def _traiter_paiement_sequestre(ref, succes):
     sequestre = Transaction.objects.select_for_update().get(pk=ref.dossier_id)
     if not succes:
         ref.statut = 'echoue'
-        if sequestre.statut == 'en_attente' and sequestre.reference_genius == ref.reference:
+        if sequestre.statut == 'en_attente' and sequestre.reference_paiement == ref.reference:
             sequestre.statut = 'echoue'
             sequestre.save(update_fields=['statut', 'updated_at'])
             notifier(sequestre.perdant, 'PAIEMENT', "Paiement échoué",
@@ -437,9 +477,9 @@ def _traiter_paiement_lot(ref, succes):
         return _marquer_doublon(ref, f"pack {lot.pk} ({lot.statut})")
     ref.statut = 'reussi'
     lot.statut = 'paye'
-    lot.reference_genius = ref.reference
+    lot.reference_paiement = ref.reference
     lot.date_paiement = timezone.now()
-    lot.save(update_fields=['statut', 'reference_genius', 'date_paiement', 'updated_at'])
+    lot.save(update_fields=['statut', 'reference_paiement', 'date_paiement', 'updated_at'])
     for dossier in dossiers:
         # La référence (unique) reste sur le pack, pas sur chacun de ses dossiers
         _mettre_en_sequestre(dossier, None)
@@ -450,13 +490,13 @@ def _mettre_en_sequestre(sequestre, reference):
     """Paiement reçu : codes DEP/RET, échéance de dépôt et notifications."""
     maintenant = timezone.now()
     sequestre.statut = 'en_sequestre'
-    sequestre.reference_genius = reference
+    sequestre.reference_paiement = reference
     sequestre.date_paiement = maintenant
     sequestre.date_limite_depot = echeance_depot(maintenant)
     sequestre.code_depot = _code_unique('DEP', 'code_depot')
     sequestre.code_retrait = _code_unique('RET', 'code_retrait')
     sequestre.save(update_fields=[
-        'statut', 'reference_genius', 'date_paiement', 'date_limite_depot', 'code_depot', 'code_retrait',
+        'statut', 'reference_paiement', 'date_paiement', 'date_limite_depot', 'code_depot', 'code_retrait',
         'updated_at',
     ])
     if sequestre.declaration_perte_id:

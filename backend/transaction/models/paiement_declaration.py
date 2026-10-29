@@ -48,12 +48,12 @@ class PaiementDeclaration(StandardModel):
         default='en_attente',
         verbose_name="Statut du paiement",
     )
-    reference_genius = models.CharField(
+    reference_paiement = models.CharField(
         max_length=100,
         blank=True,
         null=True,
         unique=True,
-        verbose_name="Référence Genius Pay"
+        verbose_name="Référence de paiement"
     )
     lien_paiement = models.URLField(
         blank=True,

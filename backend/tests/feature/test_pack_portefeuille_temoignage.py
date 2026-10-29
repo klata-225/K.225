@@ -6,7 +6,7 @@ from rest_framework.test import APIClient
 from tests.base_testcase import BaseTestCase
 from document.models import TypeDocument
 from tests.support.factories import creer_compte, creer_decouverte, creer_perte
-from tests.support.scenarios import JETON_WEBHOOK, URL_WEBHOOK, DossierTestCase
+from tests.support.scenarios import JETON_WEBHOOK, DossierTestCase, notifier_jeko
 from transaction import pack
 from transaction.models import Lot, ReferencePaiement, Retrait
 from transaction.models.transaction import Transaction
@@ -65,7 +65,7 @@ class RepartitionTestCase(BaseTestCase):
         })
 
 
-@override_settings(GENIUS_PAY_WEBHOOK_TOKEN=JETON_WEBHOOK)
+@override_settings(JEKO_WEBHOOK_SECRET=JETON_WEBHOOK)
 class PackTestCase(BaseTestCase):
     """
     3 pièces du même propriétaire trouvées par la même personne (2 CNI à 5 000 et un
@@ -112,8 +112,7 @@ class PackTestCase(BaseTestCase):
 
         self.assertEqual(self.client_proprietaire.post(f"/api/v1/transaction/packs/{lot['id']}/payer/").status_code, 200)
         reference = ReferencePaiement.objects.get(lot_id=lot['id']).reference
-        reponse = APIClient().post(URL_WEBHOOK, {'reference': reference, 'statut': 'SUCCESS', 'montant': '15000.00'},
-                                   format='json', HTTP_X_GENIUS_WEBHOOK_TOKEN=JETON_WEBHOOK)
+        reponse = notifier_jeko(reference, montant='15000.00')
         self.assertEqual(reponse.status_code, 200, reponse.content)
         dossiers = Transaction.objects.filter(pk__in=self.dossiers)
         self.assertTrue(all(d.statut == 'en_sequestre' and d.code_depot for d in dossiers))
@@ -255,9 +254,7 @@ class PackTestCase(BaseTestCase):
         self.assertEqual(Decimal(paiement.json()['montant']), 17000)
         reference = ReferencePaiement.objects.get(lot_id=lot['id'])
         self.assertEqual(reference.montant, 17000)
-        reponse = APIClient().post(URL_WEBHOOK, {'reference': reference.reference, 'statut': 'SUCCESS',
-                                                 'montant': '17000.00'},
-                                   format='json', HTTP_X_GENIUS_WEBHOOK_TOKEN=JETON_WEBHOOK)
+        reponse = notifier_jeko(reference.reference, montant='17000.00')
         self.assertEqual(reponse.status_code, 200, reponse.content)
         dossiers = Transaction.objects.filter(pk__in=self.dossiers)
         self.assertTrue(all(d.statut == 'en_sequestre' for d in dossiers))

@@ -40,7 +40,7 @@ class Lot(StandardModel):
     # {id_dossier: [récompense, commission, part de l'inventeur, part de la police]}
     montants_unitaires = models.JSONField(default=dict, verbose_name="Tarifs unitaires d'origine")
     statut = models.CharField(max_length=12, choices=STATUT_CHOICES, default='en_attente', verbose_name="Statut")
-    reference_genius = models.CharField(max_length=100, blank=True, null=True, verbose_name="Référence courante")
+    reference_paiement = models.CharField(max_length=100, blank=True, null=True, verbose_name="Référence courante")
     lien_paiement = models.URLField(blank=True, null=True, verbose_name="Lien de paiement")
     date_paiement = models.DateTimeField(blank=True, null=True, verbose_name="Date du paiement")
 

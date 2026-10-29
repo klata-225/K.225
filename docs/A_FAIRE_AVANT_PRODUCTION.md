@@ -2,17 +2,26 @@
 
 Le développement se fait en local. Tout ce qui touche aux services externes (paiement, SMS, e-mail, stockage, hébergement) sera branché au passage en production. Cette liste sert à ne rien oublier. Cocher chaque ligne une fois faite.
 
-## 1. Paiement (Genius Pay)
+## 1. Paiement (Jèko)
 
-- [ ] **Encaissement** : écrire le mode `live` dans `backend/transaction/genius_pay.py` (aujourd'hui, seul le mode `simulation` existe, et `GENIUS_PAY_MODE=live` renvoie une erreur 503). Il faut les clés API et la documentation officielle.
-- [ ] **Webhook** : remplacer le jeton partagé (`X-Genius-Webhook-Token`) par la signature HMAC du prestataire si Genius Pay en fournit une, et restreindre les adresses IP autorisées.
+Jèko n'a **pas d'environnement de test** : avec `PAIEMENT_MODE=jeko`, chaque paiement déplace de l'argent réel.
+
+- [x] **Encaissement** : `backend/transaction/paiement.py` (paiement en ligne Jèko, mode `redirect`, montants en centimes). Requête validée par l'outil `review` du serveur MCP Jèko.
+- [x] **Webhook** : `POST /api/v1/transaction/webhook/jeko/`, signature `Jeko-Signature` (HMAC-SHA256 du corps brut) vérifiée avant toute lecture.
+- [x] **Paiements échoués et webhooks manqués** : Jèko n'envoie rien pour un échec, et ne réessaie que trois secondes. `lancer_taches` demande l'issue des paiements en attente toutes les 5 minutes (`verifier_paiements_en_attente`).
+- [ ] **Compte Jèko** : créer le compte entreprise (Dashboard Business), activer l'accès API depuis l'application Jèko Business (sinon `403 business_not_enabled_for_api_access`), créer un **magasin dédié aux tests**.
+- [ ] **Clés** : renseigner `JEKO_API_KEY`, `JEKO_API_KEY_ID`, `JEKO_STORE_ID` (Paramètres > API & Webhooks) et `SITE_URL`.
+- [ ] **Webhook à déclarer à la main** dans le Dashboard (Paramètres > API & Webhooks), au niveau du **magasin** KLATA, puis copier le secret affiché dans `JEKO_WEBHOOK_SECRET` (il n'est montré qu'une fois). Un webhook désactivé après 15 échecs ne se réactive pas seul : le supprimer et le recréer.
+- [ ] **Premier paiement réel** de 100 FCFA (frais d'annonce) sur le magasin de test, avec un vrai téléphone, pour chaque moyen (Wave, Orange Money, MTN MoMo, Moov Money).
+- [ ] **Restriction par adresse IP** (facultatif) : déclarer l'adresse publique du serveur dans le Dashboard, une par une (pas de CIDR).
+- [ ] **Frais Jèko** : 1,5 % sur chaque encaissement et chaque reversement Mobile Money. Ils ne sont pas encore dans la grille (inventeur / police / KLATA) : décider qui les supporte.
 - [ ] **Versements** : aujourd'hui, `liberer` et `rembourser` ne font que changer un statut ; aucun argent ne bouge.
   - Brancher le versement à celui qui a trouvé la pièce (portefeuille, voir ci-dessous).
   - Brancher le remboursement au propriétaire.
-- [ ] **Retraits Mobile Money** (Wave, Orange Money, MTN MoMo) : les demandes de retrait sont traitées **à la main** par l'administration (admin Django « Retraits » : marquer payé ou rejeter). À automatiser avec l'API de versement.
+- [ ] **Retraits Mobile Money** (Wave, Orange Money, MTN MoMo) : les demandes de retrait sont traitées **à la main** par l'administration (admin Django « Retraits » : marquer payé ou rejeter). À automatiser avec les transferts Jèko (contact bénéficiaire puis transfert, débité du solde du magasin).
 - [ ] **Paiements en double** : les traiter (références marquées `doublon` dans l'admin « Références de paiement »), et mettre en place une procédure de remboursement.
 - [x] **Rapprochement interne** : `rapprocher_paiements` (chaque nuit dans `lancer_taches`) signale les écarts entre paiements reçus et dossiers.
-- [ ] **Rapprochement avec Genius Pay** : ajouter à `transaction/rapprochement.py` la comparaison avec le relevé du prestataire (paiements reçus chez lui mais jamais notifiés), dès que l'API live est disponible.
+- [x] **Rapprochement avec Jèko** : chaque paiement en attente est vérifié auprès de Jèko pendant 48 h (`PAIEMENT_SUIVI_HEURES`).
 
 ## 2. SMS (Africa's Talking)
 
@@ -48,8 +57,8 @@ Le développement se fait en local. Tout ce qui touche aux services externes (pa
 - [ ] **Frontend** : le serveur web doit renvoyer `index.html` pour toutes les adresses de l'application (`/espace`, `/commissariat`, `/suivi`…). Le service worker (application installable) exige HTTPS.
 - [ ] **En-têtes de sécurité du frontend** : le build pose une CSP en balise meta (`vite.config.ts`, `politiqueSecurite`). La poser aussi en en-tête HTTP sur `index.html`, avec `frame-ancestors` (ignoré en meta) ; ajouter l'origine de l'API dans `img-src` et `connect-src` si elle est sur un autre domaine (`VITE_API_URL`) :
   `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://api.dicebear.com https://is1-ssl.mzstatic.com; connect-src 'self'; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests`
-  Avec : `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Strict-Transport-Security: max-age=31536000`. Servir `sw.js` et `index.html` sans cache (`Cache-Control: no-cache`) et `/assets/*` en `Cache-Control: public, max-age=31536000, immutable`. Le futur prestataire de paiement (JEKO) devra être ajouté à `connect-src`/`form-action` s'il est appelé depuis la page.
-- [ ] **Environnement de recette** (staging) : même configuration que la production, Genius Pay en bac à sable, pour tester avec de vrais téléphones.
+  Avec : `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Strict-Transport-Security: max-age=31536000`. Servir `sw.js` et `index.html` sans cache (`Cache-Control: no-cache`) et `/assets/*` en `Cache-Control: public, max-age=31536000, immutable`. Jèko n'est jamais appelé depuis la page (le navigateur est simplement redirigé vers sa page de paiement) : rien à ajouter à `connect-src`/`form-action`.
+- [ ] **Environnement de recette** (staging) : même configuration que la production, Jèko sur un magasin dédié aux tests (pas de bac à sable), pour tester avec de vrais téléphones.
 - [ ] **Secrets** : `SECRET_KEY` longue et aléatoire (et `SECRET_KEY_FALLBACKS` pour la rotation), jeton du webhook, `DEBUG=False`, HTTPS.
 
 ## 6. Données à compléter ou vérifier

@@ -1,16 +1,16 @@
 from django.test import override_settings
-from rest_framework.test import APIClient
 
 from notification.models.notification import Notification
 from tests.base_testcase import BaseTestCase
 from tests.support.factories import creer_compte, creer_decouverte
+from tests.support.scenarios import notifier_jeko
 from transaction.models import PaiementDeclaration
 
 URL_PAIEMENTS = '/api/v1/transaction/paiements/'
 JETON = 'jeton-de-test'
 
 
-@override_settings(GENIUS_PAY_WEBHOOK_TOKEN=JETON)
+@override_settings(JEKO_WEBHOOK_SECRET=JETON)
 class PaiementDeclarationTestCase(BaseTestCase):
 
     def setUp(self):
@@ -25,10 +25,8 @@ class PaiementDeclarationTestCase(BaseTestCase):
         paiement_id = reponse.json()['id']
 
         self.assertEqual(self.client.post(f'{URL_PAIEMENTS}{paiement_id}/initier_paiement/').status_code, 200)
-        reference = PaiementDeclaration.objects.get().reference_genius
-        reponse = APIClient().post('/api/v1/transaction/webhook/genius_pay/', {
-            'reference': reference, 'statut': 'SUCCESS', 'montant': '100.00',
-        }, format='json', HTTP_X_GENIUS_WEBHOOK_TOKEN=JETON)
+        reference = PaiementDeclaration.objects.get().reference_paiement
+        reponse = notifier_jeko(reference, montant='100.00', secret=JETON)
         self.assertEqual(reponse.status_code, 200)
         self.decouverte.refresh_from_db()
         self.assertTrue(self.decouverte.frais_payes)

@@ -1,5 +1,5 @@
 """
-Développement local uniquement : sans vraie page Genius Pay, cette route joue
+Développement local uniquement : sans vraie page Jèko, cette route joue
 le rôle du prestataire et confirme (ou fait échouer) un paiement, exactement
 comme le webhook. Elle n'existe qu'en mode simulation avec DEBUG=True.
 """
@@ -21,7 +21,7 @@ class SimulationSerializer(serializers.Serializer):
 
 
 def simulation_active():
-    return settings.GENIUS_PAY_MODE == 'simulation' and settings.DEBUG
+    return settings.PAIEMENT_MODE == 'simulation' and settings.DEBUG
 
 
 class SimulationPaiementView(APIView):

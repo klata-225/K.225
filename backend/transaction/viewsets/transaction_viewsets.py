@@ -12,7 +12,7 @@ from base.exceptions import erreur
 from localisation.models import JourFerie
 
 from transaction import services
-from transaction.genius_pay import ErreurPaiement, initier_paiement, nouvelle_reference
+from transaction.paiement import MOYEN_INCONNU, ErreurPaiement, initier_paiement, lire_moyen, nouvelle_reference
 from transaction.models.transaction import Transaction
 from transaction.serializers.transaction_serializer import (
     PlanificationDepotSerializer,
@@ -112,9 +112,12 @@ class TransactionViewSet(viewsets.ReadOnlyModelViewSet):
             raise PermissionDenied("Seul le propriétaire du document peut payer la récompense.")
         if sequestre.statut not in ('en_attente', 'echoue'):
             return erreur('Transaction déjà traitée')
+        moyen = lire_moyen(request.data)
+        if moyen is None:
+            return erreur(MOYEN_INCONNU)
 
         # Double clic ou retour sur la page : le lien récent est réutilisé (pourboire inchangé)
-        existant = services.lien_paiement_existant(sequestre)
+        existant = services.lien_paiement_existant(sequestre, moyen)
         if existant is None and 'pourboire' in request.data:
             try:
                 sequestre = services.appliquer_pourboire(sequestre, request.data.get('pourboire') or 0)
@@ -131,11 +134,8 @@ class TransactionViewSet(viewsets.ReadOnlyModelViewSet):
 
         reference = nouvelle_reference('SEQ')
         try:
-            lien = initier_paiement(
-                reference, sequestre.montant_recompense, request.user.telephone,
-                f"Récompense KLATA - transaction {sequestre.pk}",
-            )
-            sequestre = services.preparer_paiement_sequestre(sequestre, reference, lien)
+            demande = initier_paiement(reference, sequestre.montant_recompense, moyen)
+            sequestre = services.preparer_paiement_sequestre(sequestre, reference, demande, moyen)
         except ErreurPaiement as exc:
             return erreur(str(exc), status.HTTP_503_SERVICE_UNAVAILABLE)
         except services.ErreurMetier as exc:
@@ -143,7 +143,7 @@ class TransactionViewSet(viewsets.ReadOnlyModelViewSet):
 
         return Response({
             'lien_paiement': sequestre.lien_paiement,
-            'reference': sequestre.reference_genius,
+            'reference': sequestre.reference_paiement,
             'montant': sequestre.montant_recompense,
             'message': 'Procédez au paiement de la récompense'
         }, status=status.HTTP_200_OK)

@@ -101,9 +101,9 @@ class ReversementPoliceAdmin(admin.ModelAdmin):
 class LotAdmin(admin.ModelAdmin):
     list_display = ['pk', 'perdant', 'inventeur', 'montant_recompense', 'statut', 'date_paiement', 'created_at']
     list_filter = ['statut']
-    search_fields = ['perdant__telephone', 'inventeur__telephone', 'reference_genius']
+    search_fields = ['perdant__telephone', 'inventeur__telephone', 'reference_paiement']
     readonly_fields = ['perdant', 'inventeur', 'montant_recompense', 'commission_klata', 'part_police',
-                       'montant_inventeur', 'montants_unitaires', 'statut', 'reference_genius', 'lien_paiement', 'date_paiement',
+                       'montant_inventeur', 'montants_unitaires', 'statut', 'reference_paiement', 'lien_paiement', 'date_paiement',
                        'created_at', 'updated_at']
 
     def has_add_permission(self, request):
@@ -113,12 +113,12 @@ class LotAdmin(admin.ModelAdmin):
 @admin.register(ReferencePaiement)
 class ReferencePaiementAdmin(admin.ModelAdmin):
     """Historique des liens de paiement. Filtrer sur « doublon » pour les paiements à rembourser."""
-    list_display = ['reference', 'montant', 'statut', 'dossier', 'lot', 'paiement_declaration', 'created_at',
+    list_display = ['reference', 'montant', 'moyen', 'statut', 'dossier', 'lot', 'paiement_declaration', 'created_at',
                     'traitee_le']
     list_filter = ['statut']
-    search_fields = ['reference']
-    readonly_fields = ['reference', 'dossier', 'lot', 'paiement_declaration', 'montant', 'lien_paiement', 'statut',
-                       'created_at', 'traitee_le']
+    search_fields = ['reference', 'identifiant_prestataire']
+    readonly_fields = ['reference', 'dossier', 'lot', 'paiement_declaration', 'montant', 'moyen', 'lien_paiement',
+                       'identifiant_prestataire', 'statut', 'created_at', 'traitee_le']
 
     def has_add_permission(self, request):
         return False

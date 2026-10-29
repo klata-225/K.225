@@ -55,7 +55,7 @@ os.environ.update({
     'DJANGO_SETTINGS_MODULE': 'klata.settings',
     'DB_NAME': str(base),
     'DEBUG': 'True',
-    'GENIUS_PAY_MODE': 'simulation',
+    'PAIEMENT_MODE': 'simulation',
     'SMS_BACKEND': 'console',
     'PYTHONUTF8': '1',
 })

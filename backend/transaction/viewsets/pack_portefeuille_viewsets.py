@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 from base.exceptions import erreur
 from base.throttles import LecturePubliqueThrottle
 from transaction import pack, portefeuille, services
-from transaction.genius_pay import ErreurPaiement, initier_paiement, nouvelle_reference
+from transaction.paiement import MOYEN_INCONNU, ErreurPaiement, initier_paiement, lire_moyen, nouvelle_reference
 from transaction.models import Lot, Retrait
 from transaction.serializers.pack_portefeuille_serializers import (
     CreationLotSerializer,
@@ -48,13 +48,15 @@ class LotViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Gene
         lot = self.get_object()
         if lot.statut != 'en_attente':
             return erreur("Ce pack n'est plus payable.")
-        existant = services.lien_paiement_existant(lot)
+        moyen = lire_moyen(request.data)
+        if moyen is None:
+            return erreur(MOYEN_INCONNU)
+        existant = services.lien_paiement_existant(lot, moyen)
         if existant is None:
             reference = nouvelle_reference('PCK')
             try:
-                lien = initier_paiement(reference, lot.montant_recompense, request.user.telephone,
-                                        f"Pack KLATA - {lot.dossiers.count()} pièces")
-                lot = services.preparer_paiement_lot(lot, reference, lien)
+                demande = initier_paiement(reference, lot.montant_recompense, moyen)
+                lot = services.preparer_paiement_lot(lot, reference, demande, moyen)
             except ErreurPaiement as exc:
                 return erreur(str(exc), status.HTTP_503_SERVICE_UNAVAILABLE)
             except services.ErreurMetier as exc:

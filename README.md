@@ -14,7 +14,7 @@
 | Backend | Django 6.0.7 + Django REST Framework 3.17.1 (Python 3.12 ou plus récent) |
 | Auth | OTP par SMS + JWT (SimpleJWT, rotation et liste noire des jetons) |
 | SMS | `console` (logs) en développement, Africa's Talking en production |
-| Paiement | Genius Pay : mode `simulation` uniquement (intégration `live` à faire) |
+| Paiement | Jèko (Wave, Orange Money, MTN MoMo, Moov Money) ; mode `simulation` en local |
 | Base de données | SQLite par défaut, MySQL via `DB_ENGINE=mysql` |
 | Documentation API | Swagger sur `/api/v1/docs/` (activé si `DEBUG=True`) |
 | Frontend | Vite + React (dossier `frontend/`, pas encore connecté au backend) |
@@ -49,7 +49,7 @@ npm run test:e2e:dev              # seulement vite dev ; test:e2e:build : seulem
 ```
 
 - Vite relaie `/api` et `/media` vers `http://127.0.0.1:8000` : pas de CORS à configurer. Autre port : `VITE_BACKEND_URL` (voir `frontend/.env.example`).
-- En local, garder `EXPOSE_OTP=True` (le code s'affiche dans la fenêtre de connexion) et `GENIUS_PAY_MODE=simulation` : les paiements sont confirmés automatiquement par `POST /api/v1/transaction/simulation/payer/`, route qui n'existe qu'avec `DEBUG=True`.
+- En local, garder `EXPOSE_OTP=True` (le code s'affiche dans la fenêtre de connexion) et `PAIEMENT_MODE=simulation` : les paiements sont confirmés automatiquement par `POST /api/v1/transaction/simulation/payer/`, route qui n'existe qu'avec `DEBUG=True`.
 - Le QR de décharge affiché au guichet ouvre `/?decharge=<jeton>` : le propriétaire, connecté, signe la décharge depuis son téléphone.
 
 - Documentation interactive : http://127.0.0.1:8000/api/v1/docs/
@@ -60,8 +60,8 @@ npm run test:e2e:dev              # seulement vite dev ; test:e2e:build : seulem
   processus, aucune notification SMS ne part. Seuls les codes (connexion, retrait vers un autre numéro) sont envoyés pendant la requête.
 - **MySQL** : `pip install mysqlclient`, puis `DB_ENGINE=mysql` et les variables `DB_*` dans `.env`.
 - **Agents de police** : dans l'admin, créer le compte (téléphone) puis le profil « Agent » (matricule, grade, poste). L'agent se connecte ensuite par SMS comme tout le monde.
-- **Production** : `DEBUG=False` exige `SECRET_KEY`, `GENIUS_PAY_WEBHOOK_TOKEN`, `REDIS_URL`, `CHIFFREMENT_CLES`, `NUM_PROXIES`
-  (0 permis s'il est donné) et `ADMIN_URL` (différent de `admin/`), et refuse `GENIUS_PAY_MODE=simulation` et `SMS_BACKEND=console`.
+- **Production** : `DEBUG=False` exige `SECRET_KEY`, `PAIEMENT_MODE=jeko` et les clés `JEKO_*`, `SITE_URL` en https, `REDIS_URL`, `CHIFFREMENT_CLES`, `NUM_PROXIES`
+  (0 permis s'il est donné) et `ADMIN_URL` (différent de `admin/`), et refuse `SMS_BACKEND=console`.
   Toutes les variables sont décrites dans `backend/.env.example`.
 
 ---
@@ -93,7 +93,7 @@ Le frontend affiche `erreur`, et place `champs` sous les champs du formulaire.
 | GET | `document/pertes/correspondances/` | connecté | Pièces trouvées, encore disponibles, qui correspondent à mes pertes en recherche (sans nom ni numéro), avec la perte à utiliser pour réclamer |
 | CRUD | `document/decouvertes/` | connecté | Déclarations de découverte de l'utilisateur |
 | GET, POST | `transaction/paiements/` | connecté | Frais d'annonce (100 FCFA) d'un groupe de découvertes |
-| POST | `transaction/paiements/{id}/initier_paiement/` | connecté | Lien de paiement Genius Pay |
+| POST | `transaction/paiements/{id}/initier_paiement/` | connecté | Lien de paiement Jèko (`moyen` : wave, orange, mtn, moov ou djamo) |
 | GET | `transaction/transactions/` | parties + admin | Dossiers où l'utilisateur est perdant ou inventeur |
 | POST | `transaction/transactions/reclamer/` | connecté | « C'est ma pièce » : `decouverte` + `declaration_perte` ou les infos de perte |
 | POST | `transaction/transactions/{id}/accorder_acces/`, `refuser_acces/` | inventeur | Répond à la demande d'accès |
@@ -102,7 +102,7 @@ Le frontend affiche `erreur`, et place `champs` sous les champs du formulaire.
 | POST | `transaction/transactions/{id}/planifier_depot/` | inventeur | Rendez-vous de dépôt : `commissariat`, `date`, `heure` |
 | GET | `transaction/transactions/creneaux/` | connecté | Créneaux de dépôt (semaine, week-end) |
 | POST | `transaction/transactions/{id}/rembourser/` | admin | Rembourse le perdant tant que la pièce n'est pas déposée ; après dépôt, `forcer=true` (dépôt frauduleux) place le dépôt en litige |
-| POST | `transaction/webhook/genius_pay/` | Genius Pay | Notification de paiement (jeton obligatoire) |
+| POST | `transaction/webhook/jeko/` | Jèko | Notification de paiement (signature `Jeko-Signature` obligatoire) |
 | GET, POST | `transaction/packs/` | perdant | Pack multi-documents : `dossiers` (au moins 3 pièces trouvées par la même personne) |
 | POST | `document/pertes/suivi/` | public | Suivi sans compte : `reference` (PER-XXXXXX) et `telephone` ; renvoie le statut et le nombre de pièces correspondantes |
 | GET | `supervision/` | équipe KLATA | Indicateurs, postes, dossiers en retard, points à traiter |
@@ -156,7 +156,7 @@ Les listes sont paginées (`count`, `next`, `previous`, `results`, 20 éléments
 
    Le SMS envoyé à celui qui a trouvé la pièce a un texte fixe, sans contenu saisi par le demandeur.
 2. La personne qui a trouvé la pièce compare ces informations et **accorde ou refuse l'accès**, sous 48 h : relance à 24 h, puis la demande est annulée et la perte repart en recherche (`RELANCE_ACCES_HEURES`, `DELAI_REPONSE_ACCES_HEURES`). Avant l'accord, le demandeur ne voit ni la photo ni le numéro de la pièce. Accorder réserve la pièce et refuse automatiquement les autres demandes.
-3. Le propriétaire paie (`initier_sequestre`, avec un `pourboire` facultatif de 0 à 5 000 FCFA, ajouté à la récompense et versé en entier à l'inventeur, sans commission) dans les 72 h après l'accord, sinon la pièce redevient réclamable. Il peut aussi se retirer avant de payer. Genius Pay confirme ensuite le paiement par le webhook, qui vérifie le jeton et le montant.
+3. Le propriétaire paie (`initier_sequestre`, avec un `pourboire` facultatif de 0 à 5 000 FCFA, ajouté à la récompense et versé en entier à l'inventeur, sans commission) dans les 72 h après l'accord, sinon la pièce redevient réclamable. Il peut aussi se retirer avant de payer. Jèko confirme ensuite le paiement par le webhook, qui vérifie la signature et le montant ; les échecs et les webhooks manqués sont rattrapés en interrogeant Jèko toutes les 5 minutes.
    - Toutes les références de paiement sont conservées (`ReferencePaiement`) : un double clic réutilise le même lien, un paiement fait avec un ancien lien est reconnu, un succès arrivant après un échec est pris en compte, et un paiement en double est marqué « à rembourser ».
 4. Le paiement crée le code de dépôt `DEP-XXXXXX` (montré à celui qui a trouvé la pièce), le code de retrait `RET-XXXXXX` (montré au propriétaire une fois la pièce déposée) et une échéance de 48 heures ouvrées (le week-end ne compte pas : paiement le vendredi à 14 h, échéance le mardi à 14 h). Celui qui a trouvé choisit un rendez-vous : poste ouvert, créneau de 08:00 à 17:00 (08:00 à 11:00 le week-end, seulement dans les postes ouverts ce jour-là), avant l'échéance.
 5. **Dépôt au commissariat** : l'agent saisit le code DEP, vérifie l'identité du déposant et la pièce, note son état et la photographie (`photo`, preuve de l'état en cas de contestation ; exigée par le frontend, facultative dans l'API). Le poste enregistré est celui de l'agent connecté. Le propriétaire est prévenu avec son code RET.
@@ -240,7 +240,7 @@ Données OpenStreetMap : © contributeurs OpenStreetMap, licence ODbL (mention �
 
 ## 6. Limites restantes
 
-- **Genius Pay `live`** : non implémenté (clés et documentation officielle nécessaires). Le démarrage en production est bloqué tant que ce n'est pas fait.
+- **Jèko** : intégration écrite et testée sans appel réel ; compte, clés et premier paiement réel restent à faire (voir docs/A_FAIRE_AVANT_PRODUCTION.md).
 - **Africa's Talking** : implémenté mais non testé avec de vrais identifiants.
 - **Notifications Push (Firebase)** : non branchées ; les notifications sont enregistrées et envoyées par SMS.
 - **Retraits Mobile Money** : les demandes sont traitées à la main dans l'admin (« Retraits » : marquer payé ou rejeter) en attendant l'API de versement.
@@ -263,7 +263,7 @@ backend/
 ├── base/             # StandardModel, utilitaires, SMS, gestion d'erreurs
 ├── compte/           # Utilisateur (téléphone), OTP, JWT, profil
 ├── document/         # Types de documents, pertes, découvertes, rapprochement
-├── transaction/      # Dossiers, séquestre, pack, portefeuille, retraits, webhook Genius Pay
+├── transaction/      # Dossiers, séquestre, pack, portefeuille, retraits, webhook Jèko
 ├── notification/     # Notifications (enregistrement + SMS)
 ├── commissariat/     # Postes, agents, registre des dépôts, restitution, alertes
 ├── localisation/     # Villes de Côte d'Ivoire, communes d'Abidjan, jours fériés

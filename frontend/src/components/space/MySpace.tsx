@@ -26,6 +26,8 @@ import { QRCodeSVG } from 'qrcode.react';
 import { ApiError } from '../../api/client';
 import { dateFr, dateIso, telephoneApi, telephoneValide } from '../../api/conversion';
 import Button from '../ui/Button';
+import MoyenPaiementChoix from '../ui/MoyenPaiementChoix';
+import { moyenRetenu, retenirMoyen, type MoyenPaiement } from '../../lib/moyenPaiement';
 import { Field, inputClass, PhotoSlot, SHORT_DOC_NAMES } from '../declaration/formKit';
 import TestimonialForm from '../TestimonialForm';
 import PhotoCarousel, { CarouselPhoto } from './PhotoCarousel';
@@ -237,6 +239,7 @@ export default function MySpace({
   const [payError, setPayError] = useState('');
   /** Pourboire facultatif, versé en entier à la personne qui a trouvé la pièce */
   const [tip, setTip] = useState(0);
+  const [payMethod, setPayMethod] = useState<MoyenPaiement>(moyenRetenu);
 
   // Pièce d'identité, exigée avant un retrait
   const [idRecto, setIdRecto] = useState<string | null>(null);
@@ -408,7 +411,8 @@ export default function MySpace({
     setPayError('');
     setIsPaying(true);
     try {
-      await dossiers.payerRecompense(payingDemande.id, tip);
+      retenirMoyen(payMethod);
+      await dossiers.payerRecompense(payingDemande.id, tip, payMethod);
       await onRefresh();
       setPayDone(true);
     } catch (error) {
@@ -1761,8 +1765,9 @@ export default function MySpace({
                   </div>
                 </fieldset>
 
+                <MoyenPaiementChoix value={payMethod} onChange={setPayMethod} disabled={isPaying} />
+
                 <p className="p-4 bg-slate-50 rounded-2xl text-sm text-slate-700">
-                  Vous choisirez Wave, Orange Money, MTN MoMo ou la carte bancaire sur la page sécurisée de Genius Pay.
                   L'argent reste bloqué chez KLATA jusqu'à la remise de la pièce au commissariat.
                 </p>
 
@@ -1781,7 +1786,7 @@ export default function MySpace({
                   ) : (
                     <>
                       <Coins className="w-5 h-5" aria-hidden="true" />
-                      Payer {fcfa(payTotal)} avec Genius Pay
+                      Payer {fcfa(payTotal)}
                     </>
                   )}
                 </Button>

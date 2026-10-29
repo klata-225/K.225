@@ -1,19 +1,22 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { X, Lock, AlertTriangle } from 'lucide-react';
 import Button from '../ui/Button';
+import MoyenPaiementChoix from '../ui/MoyenPaiementChoix';
+import { moyenRetenu, retenirMoyen, type MoyenPaiement } from '../../lib/moyenPaiement';
 
 interface FeePaymentModalProps {
   isPaying: boolean;
-  onConfirm: () => void;
+  onConfirm: (moyen: MoyenPaiement) => void;
   onCancel: () => void;
   /** Nombre d'annonces activées ensemble (un seul paiement de 100 FCFA) */
   count?: number;
 }
 
-/** Frais d'annonce : le moyen de paiement se choisit sur la page sécurisée de Genius Pay. */
+/** Frais d'annonce : choix du Mobile Money, puis paiement sur la page sécurisée de Jèko. */
 export default function FeePaymentModal({ isPaying, onConfirm, onCancel, count = 1 }: FeePaymentModalProps) {
   const amount = 100;
+  const [moyen, setMoyen] = useState<MoyenPaiement>(moyenRetenu);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !isPaying && onCancel();
@@ -62,11 +65,20 @@ export default function FeePaymentModal({ isPaying, onConfirm, onCancel, count =
             déclaration d'une pièce expirée ou non conforme.
           </span>
         </p>
-        <p className="mt-3 p-3.5 bg-slate-50 rounded-xl text-sm text-slate-700">
-          Vous choisirez Wave, Orange Money, MTN MoMo ou la carte bancaire sur la page sécurisée de Genius Pay.
-        </p>
+        <div className="mt-4">
+          <MoyenPaiementChoix value={moyen} onChange={setMoyen} disabled={isPaying} />
+        </div>
 
-        <Button size="lg" className="mt-5 w-full" disabled={isPaying} onClick={onConfirm} id="confirm-fee-payment-btn">
+        <Button
+          size="lg"
+          className="mt-5 w-full"
+          disabled={isPaying}
+          onClick={() => {
+            retenirMoyen(moyen);
+            onConfirm(moyen);
+          }}
+          id="confirm-fee-payment-btn"
+        >
           {isPaying ? (
             <>
               <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" aria-hidden="true" />
@@ -75,7 +87,7 @@ export default function FeePaymentModal({ isPaying, onConfirm, onCancel, count =
           ) : (
             <>
               <Lock className="w-4 h-4" aria-hidden="true" />
-              Payer avec Genius Pay
+              Payer {amount.toLocaleString('fr-FR')} FCFA
             </>
           )}
         </Button>
