@@ -376,7 +376,7 @@ class JournauxSansSecretsTestCase(BaseTestCase):
     def test_code_inconnu_au_guichet_journalise_par_empreinte(self):
         agent = creer_agent()
         with self.assertLogs('klata.guichet', 'WARNING') as journaux:
-            self.assertEqual(deposer(self.client_pour(agent.compte), 'DEP-482913').status_code, 400)
+            self.assertEqual(deposer(self.client_guichet(agent), 'DEP-482913').status_code, 400)
         self.assertNotIn('482913', '\n'.join(journaux.output))
 
     def test_console_interdit_en_production(self):
@@ -393,7 +393,7 @@ class CodeRetraitAutrePosteTestCase(DossierTestCase):
 
     def test_meme_reponse_qu_un_code_inconnu(self):
         self.payer()
-        self.assertEqual(deposer(self.client_pour(creer_agent('ABJ-01').compte),
+        self.assertEqual(deposer(self.client_guichet(creer_agent('ABJ-01')),
                                  self.transaction.code_depot).status_code, 201)
         autre = creer_agent('ABJ-02')
         cache.delete(guichet._cle_echecs(autre))
@@ -448,8 +448,10 @@ class PhotosTestCase(MediaTemporaireMixin, BaseTestCase):
 # --- 10 et 11. Proxys et chemin de l'administration en production --------------------------
 
 ENV_PRODUCTION = {
-    'GENIUS_PAY_MODE': 'live', 'GENIUS_PAY_WEBHOOK_TOKEN': 'x', 'REDIS_URL': 'redis://localhost:6379/0',
+    'PAIEMENT_MODE': 'jeko', 'JEKO_API_KEY': 'x', 'JEKO_API_KEY_ID': 'x', 'JEKO_STORE_ID': 'x',
+    'JEKO_WEBHOOK_SECRET': 'x', 'SITE_URL': 'https://klata.ci', 'REDIS_URL': 'redis://localhost:6379/0',
     'CHIFFREMENT_CLES': 'x', 'SMS_BACKEND': 'africastalking', 'NUM_PROXIES': '1', 'ADMIN_URL': 'gestion-k7q2/',
+    'MEDIA_ROOT': '/srv/klata/fichiers',
 }
 
 

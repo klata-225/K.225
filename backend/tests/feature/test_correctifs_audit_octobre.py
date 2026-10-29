@@ -19,6 +19,7 @@ from document.models import DeclarationDecouverte
 from localisation.models import JourFerie
 from tests.base_testcase import BaseTestCase
 from tests.support.factories import creer_compte, creer_decouverte, creer_perte
+from tests.support.fichiers import fichier_du_lien
 from tests.support.scenarios import DossierTestCase, creer_agent
 from transaction.models.transaction import Transaction
 
@@ -77,10 +78,11 @@ class MasquageAvantPaiementTestCase(MediaTemporaireMixin, DossierTestCase):
         for champ, original in (('photo_document', self.decouverte.photo_document),
                                 ('photo_document_verso', self.decouverte.photo_document_verso)):
             url = detail[champ]
-            self.assertIn('/media/apercus/', url)
+            # Lien signé vers l'aperçu (jamais /media/), qui ne laisse pas deviner l'original
+            self.assertNotIn('/media/', url)
             self.assertNotIn(original.name.split('/')[-1].split('.')[0], url)
             nom = nom_apercu(original.name)
-            self.assertTrue(url.endswith(nom))
+            self.assertEqual(fichier_du_lien(url), nom)
             with default_storage.open(nom) as fichier:
                 image = Image.open(fichier)
                 image.load()
@@ -105,7 +107,7 @@ class MasquageAvantPaiementTestCase(MediaTemporaireMixin, DossierTestCase):
         self.payer()
         detail = self.detail(self.client_perdant)
         self.assertEqual(detail['numero_document'], 'CI-998877')
-        self.assertTrue(detail['photo_document'].endswith(self.decouverte.photo_document.url))
+        self.assertEqual(fichier_du_lien(detail['photo_document']), self.decouverte.photo_document.name)
 
     def test_rembourse_reste_masque(self):
         Transaction.objects.update(statut='rembourse')
@@ -115,7 +117,7 @@ class MasquageAvantPaiementTestCase(MediaTemporaireMixin, DossierTestCase):
         for client in (self.client_inventeur, self.client_pour(creer_compte(is_staff=True))):
             detail = self.detail(client)
             self.assertEqual(detail['numero_document'], 'CI-998877')
-            self.assertTrue(detail['photo_document'].endswith(self.decouverte.photo_document.url))
+            self.assertEqual(fichier_du_lien(detail['photo_document']), self.decouverte.photo_document.name)
 
     def test_apercu_purge_avec_la_photo(self):
         self.detail(self.client_perdant)
@@ -142,7 +144,7 @@ class RegistreDepotTestCase(DossierTestCase):
 
     def test_champs_de_la_decouverte(self):
         self.payer()
-        agent = self.client_pour(creer_agent().compte)
+        agent = self.client_guichet(creer_agent())
         reponse = agent.post('/api/v1/commissariat/depots/', {
             'code_dossier': self.transaction.code_depot, 'etat': 'bon', 'numero_piece_deposant': 'CI-1',
             'identite_verifiee': True, 'piece_conforme': True,
@@ -158,7 +160,7 @@ class RegistreDepotTestCase(DossierTestCase):
     def test_sans_decouverte(self):
         from commissariat.serializers.commissariat_serializers import DepotSerializer
         self.payer()
-        reponse = self.client_pour(creer_agent().compte).post('/api/v1/commissariat/depots/', {
+        reponse = self.client_guichet(creer_agent()).post('/api/v1/commissariat/depots/', {
             'code_dossier': self.transaction.code_depot, 'etat': 'bon', 'numero_piece_deposant': 'CI-1',
             'identite_verifiee': True, 'piece_conforme': True,
         }, format='json')

@@ -22,6 +22,8 @@ def creer_agent(code_poste='ABJ-01', matricule=None, **extra):
         nom=extra.pop('nom', 'Koffi Tyson'),
         grade=extra.pop('grade', 'COMMISSAIRE'),
         commissariat=Commissariat.objects.get(code=code_poste),
+        # Agent déjà installé : son mot de passe provisoire a été changé
+        mot_de_passe_provisoire=extra.pop('mot_de_passe_provisoire', False),
         **extra,
     )
 

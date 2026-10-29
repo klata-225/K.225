@@ -118,15 +118,20 @@ export async function connecter(page: Page, saisie: string) {
   await expect(page.locator('#otp-auth-modal')).toBeHidden();
 }
 
-/** Connexion d'un agent au guichet (/commissariat) */
-export async function connecterAgent(page: Page, saisie: string) {
+/** Choix de l'opérateur avant de payer (fenêtre de paiement ou page de la récompense) */
+export async function choisirOperateur(page: Page, operateur = 'Wave') {
+  await page.getByRole('radio', { name: operateur, exact: true }).click();
+}
+
+/** Mot de passe des agents créés par donnees.py (« agent »), déjà changé après la première connexion */
+export const MOT_DE_PASSE_AGENT = 'E2E-Guichet-2026';
+
+/** Connexion d'un agent au guichet (/commissariat) avec son matricule */
+export async function connecterAgent(page: Page, matricule: string, motDePasse = MOT_DE_PASSE_AGENT) {
   await page.goto('/commissariat');
   await accepterConditions(page);
-  await page.locator('#agent-phone').fill(saisie);
-  await page.locator('#commissariat-send-code-btn').click();
-  const notice = page.getByText(/votre code est \d{6}/);
-  await expect(notice).toBeVisible();
-  await page.locator('#agent-code').fill((await notice.textContent())!.match(/(\d{6})/)![1]);
+  await page.locator('#agent-matricule').fill(matricule);
+  await page.locator('#agent-password').fill(motDePasse);
   await page.locator('#commissariat-login-btn').click();
   await expect(page.getByRole('button', { name: /Enregistrer un dépôt/ }).first()).toBeVisible();
 }

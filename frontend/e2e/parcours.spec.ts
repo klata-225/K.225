@@ -1,5 +1,5 @@
 import { expect, Page, Response, test } from '@playwright/test';
-import { accepterConditions, inscrire, photo, saisirCode, verifierAccessibilite } from './outils';
+import { accepterConditions, choisirOperateur, donnees, inscrire, photo, saisirCode, verifierAccessibilite } from './outils';
 
 /**
  * Parcours complet d'une pièce, à l'écran, avec trois personnes dans trois
@@ -39,7 +39,9 @@ async function pieceTrouvee(reponse: Promise<Response>) {
   return { piece: dossier.declaration_decouverte_detail, brut: JSON.stringify(corps) };
 }
 
-const nomDuFichier = (url: string) => new URL(url).pathname.split('/').pop()!;
+/** Les photos ne sont servies que par lien signé et temporaire : /api/v1/fichiers/<jeton>/ */
+const LIEN_SIGNE = /\/api\/v1\/fichiers\/[^/]+\/$/;
+const jetonDu = (url: string) => new URL(url).pathname.split('/').filter(Boolean).pop()!;
 
 test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ browser }) => {
   // Identités propres à chaque passage : le backend de test est partagé entre les
@@ -92,6 +94,7 @@ test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ 
   const declaration = amadou.waitForResponse(
     r => r.url().endsWith('/api/v1/document/decouvertes/') && r.request().method() === 'POST'
   );
+  await choisirOperateur(amadou);
   await amadou.locator('#confirm-fee-payment-btn').click();
   expect((await (await declaration).json()).numero_document).toBe(NUMERO);
   await amadou.unroute('**/api/v1/document/decouvertes/');
@@ -134,8 +137,7 @@ test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ 
   const { piece: original } = await pieceTrouvee(dossiersAmadou);
   expect(original.numero_document).toBe(NUMERO);
   for (const url of [original.photo_document, original.photo_document_verso]) {
-    expect(url).toMatch(/\/media\//);
-    expect(url).not.toContain('/apercus/');
+    expect(url).toMatch(LIEN_SIGNE);
   }
   await amadou.getByRole('button', { name: 'Accorder' }).click();
   await expect(amadou.getByText('Personne ne réclame vos pièces pour le moment.')).toBeVisible();
@@ -145,15 +147,15 @@ test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ 
   await aya.goto('/espace/pieces-retrouvees');
 
   // Avant paiement, l'API ne lui donne ni le numéro complet ni l'adresse des photos
-  // d'origine : seulement la fin du numéro et un aperçu flouté (media/apercus/)
+  // d'origine : seulement la fin du numéro et un aperçu flouté (autre lien signé)
   const { piece: vueAvant, brut: brutAvant } = await pieceTrouvee(avantPaiement);
   expect(vueAvant.numero_document).toBe(NUMERO_MASQUE);
   expect(brutAvant).not.toContain(NUMERO);
   for (const url of [vueAvant.photo_document, vueAvant.photo_document_verso]) {
-    expect(url).toMatch(/\/media\/apercus\/[0-9a-f]{32}[^/]*\.jpg$/);
+    expect(url).toMatch(LIEN_SIGNE);
   }
   for (const url of [original.photo_document, original.photo_document_verso]) {
-    expect(brutAvant).not.toContain(nomDuFichier(url));
+    expect(brutAvant).not.toContain(jetonDu(url));
   }
   // L'aperçu existe vraiment : la personne ne voit pas une image cassée
   const imageApercu = await aya.request.get(vueAvant.photo_document);
@@ -165,6 +167,7 @@ test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ 
   await aya.getByRole('button', { name: /Oui, payer/ }).click();
   await verifierAccessibilite(aya, 'paiement');
   await aya.getByRole('radio', { name: /^1[\s ]000 F$/ }).click();
+  await choisirOperateur(aya, 'Moov Money');
   await aya.locator('#pay-submit').click();
   await expect(aya.getByText('Récompense consignée')).toBeVisible();
 
@@ -193,15 +196,22 @@ test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ 
   const codeDepot = (await amadou.locator('p:text("Code à donner à l\'agent") + p').textContent())!.trim();
   expect(codeDepot).toMatch(/^DEP-\d{6}$/);
 
-  // 7. L'agent se connecte par SMS et enregistre le dépôt, photo à l'appui
+  // 7. L'agent se connecte avec son matricule et son mot de passe provisoire, le
+  //    remplace (première connexion), puis enregistre le dépôt, photo à l'appui.
+  //    Les projets dev et build partagent le backend : le mot de passe provisoire est redonné à chaque passage.
+  donnees('agent_provisoire', 'E2E-001', 'Provisoire-E2E-01');
   await agent.goto('/commissariat');
   await accepterConditions(agent);
-  await agent.locator('#agent-phone').fill('07 00 00 00 99');
-  await agent.locator('#commissariat-send-code-btn').click();
-  const notice = agent.getByText(/votre code est \d{6}/);
-  await expect(notice).toBeVisible();
-  await agent.locator('#agent-code').fill((await notice.textContent())!.match(/(\d{6})/)![1]);
+  await agent.locator('#agent-matricule').fill('e2e-001');
+  await agent.locator('#agent-password').fill('pas-le-bon');
   await agent.locator('#commissariat-login-btn').click();
+  await expect(agent.getByRole('alert').filter({ hasText: 'Matricule ou mot de passe incorrect' })).toBeVisible();
+  await agent.locator('#agent-password').fill('Provisoire-E2E-01');
+  await agent.locator('#commissariat-login-btn').click();
+  await expect(agent.getByRole('heading', { name: 'Choisissez votre mot de passe' })).toBeVisible();
+  await agent.locator('#agent-new-password').fill('Garde-Abobo-2026');
+  await agent.locator('#agent-new-password-confirm').fill('Garde-Abobo-2026');
+  await agent.locator('#commissariat-change-password-btn').click();
   await expect(agent.getByRole('button', { name: /Enregistrer un dépôt/ }).first()).toBeVisible();
   await verifierAccessibilite(agent, 'tableau de bord agent');
   await agent.getByRole('button', { name: /Enregistrer un dépôt/ }).first().click();

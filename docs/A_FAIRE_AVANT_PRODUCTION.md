@@ -2,17 +2,22 @@
 
 Le développement se fait en local. Tout ce qui touche aux services externes (paiement, SMS, e-mail, stockage, hébergement) sera branché au passage en production. Cette liste sert à ne rien oublier. Cocher chaque ligne une fois faite.
 
-## 1. Paiement (Genius Pay)
+## 1. Paiement (Jèko)
 
-- [ ] **Encaissement** : écrire le mode `live` dans `backend/transaction/genius_pay.py` (aujourd'hui, seul le mode `simulation` existe, et `GENIUS_PAY_MODE=live` renvoie une erreur 503). Il faut les clés API et la documentation officielle.
-- [ ] **Webhook** : remplacer le jeton partagé (`X-Genius-Webhook-Token`) par la signature HMAC du prestataire si Genius Pay en fournit une, et restreindre les adresses IP autorisées.
+- [x] **Encaissement** : demandes de paiement Jèko (`backend/transaction/jeko.py`), webhook signé HMAC-SHA256, statut relu chez Jèko au retour du payeur et toutes les 5 minutes.
+- [ ] **Choix de l'opérateur sur le site** : le serveur exige `moyen` (wave, orange, mtn, moov, djamo) ; le site doit le demander, puis appeler `transaction/verifier-paiement/` au retour (`/espace?paiement=…&reference=…`).
+- [ ] **Premier vrai paiement** : 100 FCFA (frais d'annonce), puis vérifier dans le cockpit Jèko que le montant affiché est bien 100 FCFA (montants de l'API en centimes).
+- [ ] **Clé API** : la clé `k.225-dev` a été copiée dans une conversation ; en créer une nouvelle pour la production, la coller directement dans le `.env` du serveur, puis supprimer `k.225-dev`.
+- [ ] **Webhook** : remplacer l'adresse temporaire `*.trycloudflare.com` par `https://<domaine de l'API>/api/v1/transaction/webhook/jeko/` (supprimer et recréer le webhook, puis mettre le nouveau secret dans `JEKO_WEBHOOK_SECRET`). Jèko le désactive sans prévenir après 15 échecs de suite : le surveiller dans le Dashboard.
+- [ ] **Restriction par adresse IP** (Dashboard Jèko > Paramètres > API) : n'autoriser que l'adresse publique du serveur.
+- [ ] **Plafond d'encaissement** : le relever dans le cockpit Jèko (« Augmenter votre plafond ») avant l'ouverture.
 - [ ] **Versements** : aujourd'hui, `liberer` et `rembourser` ne font que changer un statut ; aucun argent ne bouge.
   - Brancher le versement à celui qui a trouvé la pièce (portefeuille, voir ci-dessous).
   - Brancher le remboursement au propriétaire.
 - [ ] **Retraits Mobile Money** (Wave, Orange Money, MTN MoMo) : les demandes de retrait sont traitées **à la main** par l'administration (admin Django « Retraits » : marquer payé ou rejeter). À automatiser avec l'API de versement.
 - [ ] **Paiements en double** : les traiter (références marquées `doublon` dans l'admin « Références de paiement »), et mettre en place une procédure de remboursement.
 - [x] **Rapprochement interne** : `rapprocher_paiements` (chaque nuit dans `lancer_taches`) signale les écarts entre paiements reçus et dossiers.
-- [ ] **Rapprochement avec Genius Pay** : ajouter à `transaction/rapprochement.py` la comparaison avec le relevé du prestataire (paiements reçus chez lui mais jamais notifiés), dès que l'API live est disponible.
+- [ ] **Rapprochement avec Jèko** : ajouter à `transaction/rapprochement.py` la comparaison avec le relevé du magasin (`GET /partner_api/transactions`), pour les paiements reçus chez Jèko mais jamais appliqués.
 
 ## 2. SMS (Africa's Talking)
 
@@ -41,7 +46,8 @@ Le développement se fait en local. Tout ce qui touche aux services externes (pa
 - [ ] **Redis** (`REDIS_URL`) : obligatoire en production pour les limites de débit partagées.
 - [ ] **Proxy** : déclarer le nombre de proxys de confiance (`NUM_PROXIES=1` derrière nginx).
 - [ ] **Fichiers statiques** : WhiteNoise ou nginx.
-- [ ] **Photos de pièces d'identité** : stockage **privé** (S3 ou équivalent), avec des liens signés de courte durée. Elles ne doivent jamais être servies publiquement dans `/media/`.
+- [x] **Photos de pièces d'identité** (code) : plus aucun `/media/` ; l'API ne renvoie que des liens signés de courte durée (`/api/v1/fichiers/<jeton>/`, `backend/base/fichiers.py`).
+- [ ] **Photos de pièces d'identité** (serveur) : `MEDIA_ROOT` hors de tout dossier servi, `FICHIERS_X_ACCEL_PREFIX=/fichiers-prives/`, bloc nginx `internal`, aucun `location /media/`, droits Unix du dossier : voir `docs/DEPLOIEMENT.md`. Plus tard, stockage objet (S3 ou équivalent) avec ses propres liens signés.
 - [ ] **Processus de fond** : lancer `python manage.py lancer_taches` en service permanent (systemd, ou NSSM sous Windows). Il relance les SMS, traite les délais toutes les 15 minutes, purge les données et rapproche les paiements chaque jour.
 - [ ] **Supervision** : `LOG_FORMAT=json` et centralisation des journaux (chaque ligne porte l'identifiant de requête) ; `pip install sentry-sdk` et `SENTRY_DSN` ; endpoint de santé à ajouter.
 - [ ] **Chiffrement** : générer `CHIFFREMENT_CLES` (obligatoire en production) et la conserver dans un coffre de secrets : sans elle, les numéros de pièce sont illisibles. Durée de conservation : `DUREE_CONSERVATION_JOURS` (365 par défaut) à valider avec un juriste (ARTCI).
@@ -49,7 +55,7 @@ Le développement se fait en local. Tout ce qui touche aux services externes (pa
 - [ ] **En-têtes de sécurité du frontend** : le build pose une CSP en balise meta (`vite.config.ts`, `politiqueSecurite`). La poser aussi en en-tête HTTP sur `index.html`, avec `frame-ancestors` (ignoré en meta) ; ajouter l'origine de l'API dans `img-src` et `connect-src` si elle est sur un autre domaine (`VITE_API_URL`) :
   `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://api.dicebear.com https://is1-ssl.mzstatic.com; connect-src 'self'; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests`
   Avec : `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Strict-Transport-Security: max-age=31536000`. Servir `sw.js` et `index.html` sans cache (`Cache-Control: no-cache`) et `/assets/*` en `Cache-Control: public, max-age=31536000, immutable`. Le futur prestataire de paiement (JEKO) devra être ajouté à `connect-src`/`form-action` s'il est appelé depuis la page.
-- [ ] **Environnement de recette** (staging) : même configuration que la production, Genius Pay en bac à sable, pour tester avec de vrais téléphones.
+- [ ] **Environnement de recette** (staging) : même configuration que la production, paiements Jèko sur un magasin réservé aux essais (Jèko n'a pas de bac à sable), pour tester avec de vrais téléphones.
 - [ ] **Secrets** : `SECRET_KEY` longue et aléatoire (et `SECRET_KEY_FALLBACKS` pour la rotation), jeton du webhook, `DEBUG=False`, HTTPS.
 
 ## 6. Données à compléter ou vérifier
@@ -58,7 +64,7 @@ Le développement se fait en local. Tout ce qui touche aux services externes (pa
 - [ ] **Commissariats** : horaires et ouverture le week-end de chaque poste partenaire, selon les accords signés (tous acceptent les dépôts en semaine par défaut).
 - [ ] **Commissariat de Songon** : vérifier son ouverture et l'ajouter s'il est en service.
 - [ ] **Jours fériés** : saisir chaque année les fêtes musulmanes (Aïd el-Fitr, Tabaski, Maouloud, lendemain de la Nuit du Destin) dans l'admin « Jours fériés ». Les fêtes fixes et chrétiennes sont chargées jusqu'en 2030.
-- [ ] **Agents** : créer les comptes des agents de chaque poste partenaire (admin : compte, puis profil Agent).
+- [ ] **Agents** : créer les comptes des agents de chaque poste partenaire (admin : compte, puis profil Agent avec un mot de passe provisoire, remis à l'agent en main propre). Les agents créés avant la connexion par matricule n'ont pas de mot de passe : leur en donner un provisoire.
 - [ ] **Mentions légales** : afficher « © contributeurs OpenStreetMap » (licence ODbL) partout où des positions ou des cartes sont montrées.
 - [ ] **Mentions légales à compléter** (`frontend/src/content/legal.tsx`, repères « [À compléter : …] » visibles sur la page) : éditeur (raison sociale, RCCM, siège), directeur de la publication, hébergeur, contact, récépissé ou autorisation ARTCI, durée de conservation, contact pour les droits sur les données.
 
@@ -71,7 +77,7 @@ Le développement se fait en local. Tout ce qui touche aux services externes (pa
 - [ ] **Langues** : anglais, puis messages audio ou pictogrammes (dioula, baoulé). Demande d'abord d'extraire tous les textes des écrans.
 - [ ] **Code unique par pack** : aujourd'hui, chaque pièce d'un pack garde ses codes DEP et RET.
 - [ ] **API pour les partenaires** (banques, ONECI) : à concevoir avec eux.
-- [ ] **Pilote** : ouvrir 3 ou 4 commissariats avant les 44, avec formation des agents (connexion par SMS, dépôt avec photo, restitution par QR, inventaire mensuel) et un numéro d'assistance.
+- [ ] **Pilote** : ouvrir 3 ou 4 commissariats avant les 44, avec formation des agents (connexion par matricule et changement du mot de passe provisoire, dépôt avec photo, restitution par QR, inventaire mensuel) et un numéro d'assistance.
 - [ ] **Équipe KLATA** : créer les comptes « staff » (admin Django) pour la page Supervision et la validation des pièces d'identité avant versement.
 
 ## 9. Recette du pilote — ce que veut dire « prêt »

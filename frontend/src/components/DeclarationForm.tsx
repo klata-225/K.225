@@ -10,6 +10,7 @@ import { telephoneApi, telephoneValide } from '../api/conversion';
 import { nomComplet, lieuValide, MESSAGE_DETAILS_MASQUES, MESSAGE_NOM_INCOMPLET } from '../api/recherche';
 import { Field, inputClass, DocTypeGrid, PhotoSlot, SHORT_DOC_NAMES, docIcon } from './declaration/formKit';
 import FeePaymentModal from './declaration/FeePaymentModal';
+import { PaymentMethod } from './payment/PaymentMethodPicker';
 import { CODE_COTE_IVOIRE, LieuInput, PaysSelect, SAUF_COTE_IVOIRE, usePays } from './declaration/localisationKit';
 
 interface DeclarationFormProps {
@@ -430,7 +431,7 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
     setSearching(false);
   };
 
-  const confirmFoundPayment = async () => {
+  const confirmFoundPayment = async (method: PaymentMethod) => {
     setIsPaying(true);
     setSubmitError('');
     const ownerName = foundOwnerName.trim();
@@ -453,7 +454,7 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
         saved = true;
       }
       // Frais d'annonce : une seule opération pour toutes les pièces trouvées ensemble
-      await frais.payer(foundDocTypes.map(typeId => createdFound.current[typeId]));
+      await frais.payer(foundDocTypes.map(typeId => createdFound.current[typeId]), method);
       setShowPayment(false);
       setDone({ kind: 'found', ownerName, count: foundDocTypes.length });
       resetAll();

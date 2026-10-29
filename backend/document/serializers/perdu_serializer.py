@@ -3,6 +3,7 @@ import re
 from django.utils import timezone
 from rest_framework import serializers
 
+from base.fichiers import FichiersPrivesMixin
 from base.utils import normaliser_telephone, valider_telephone_ci
 from document.models.perdu import DeclarationPerte
 from document.serializers.type_document_serializer import TypeDocumentField, TypeDocumentSerializer, exiger_numero
@@ -46,7 +47,8 @@ def valider_lieu(valeur):
     return valeur
 
 
-class DeclarationPerteSerializer(serializers.ModelSerializer):
+class DeclarationPerteSerializer(FichiersPrivesMixin, serializers.ModelSerializer):
+    """Photos de la pièce d'identité : liens signés de courte durée (base/fichiers.py)."""
 
     type_document = TypeDocumentField()
     type_document_detail = TypeDocumentSerializer(

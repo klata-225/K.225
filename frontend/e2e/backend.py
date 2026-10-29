@@ -87,7 +87,7 @@ os.environ.update({
     'DB_NAME': str(base),
     'DEBUG': 'True',
     'EXPOSE_OTP': 'True',
-    'GENIUS_PAY_MODE': 'simulation',
+    'PAIEMENT_MODE': 'simulation',
     'SMS_BACKEND': 'console',
     'PYTHONUTF8': '1',
     # Plusieurs personnes se connectent depuis la même adresse pendant le test

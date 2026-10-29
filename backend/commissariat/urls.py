@@ -4,7 +4,9 @@ from rest_framework.routers import DefaultRouter
 from commissariat.viewsets import (
     AgentConnecteView,
     AlerteViewSet,
+    ChangementMotDePasseView,
     CommissariatViewSet,
+    ConnexionAgentView,
     DepotViewSet,
     DossierGuichetView,
     InventaireView,
@@ -20,6 +22,8 @@ router.register(r'alertes', AlerteViewSet, basename='alerte')
 
 urlpatterns = [
     path('', include(router.urls)),
+    path('connexion/', ConnexionAgentView.as_view(), name='agent-connexion'),
+    path('mot-de-passe/', ChangementMotDePasseView.as_view(), name='agent-mot-de-passe'),
     path('moi/', AgentConnecteView.as_view(), name='agent-moi'),
     path('dossiers/<str:code>/', DossierGuichetView.as_view(), name='dossier-guichet'),
     path('decharges/signer/', SignatureDechargeView.as_view(), name='decharge-signer'),

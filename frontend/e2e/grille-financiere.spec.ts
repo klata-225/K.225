@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { expect, Page, Request, test } from '@playwright/test';
-import { accepterConditions, inscrire, photo, saisirCode } from './outils';
+import { accepterConditions, choisirOperateur, inscrire, photo, saisirCode } from './outils';
 
 /**
  * Grille financière : prix lus dans l'API (et non la valeur de repli de data.ts),
@@ -226,6 +226,7 @@ test.describe('grille financière', () => {
       await route.continue({ postData: Buffer.from(vide(corps), 'latin1') });
     });
     const refus = page.waitForResponse(r => r.url().endsWith('/api/v1/document/decouvertes/') && r.request().method() === 'POST');
+    await choisirOperateur(page);
     await page.locator('#confirm-fee-payment-btn').click();
     expect((await refus).status()).toBe(400);
     await expect(page.locator('#found-plate-error')).toContainText(/immatriculation/);
@@ -236,6 +237,7 @@ test.describe('grille financière', () => {
     await page.locator('#submit-declaration-btn').click();
     await page.locator('#submit-declaration-btn').click();
     const accepte = page.waitForResponse(r => r.url().endsWith('/api/v1/document/decouvertes/') && r.request().method() === 'POST');
+    await choisirOperateur(page);
     await page.locator('#confirm-fee-payment-btn').click();
     const reponse = await accepte;
     expect(reponse.status()).toBe(201);
@@ -286,6 +288,8 @@ test.describe('grille financière', () => {
     // Il choisit le pack : créé à 15 000, puis payé (paiement simulé)
     const creation = page.waitForResponse(r => /\/api\/v1\/transaction\/packs\/$/.test(r.url()) && r.request().method() === 'POST');
     await offre.getByRole('button', { name: /Payer le pack/ }).click();
+    await choisirOperateur(page, 'Orange Money');
+    await page.locator('#confirm-pack-payment-btn').click();
     const lot = await (await creation).json();
     expect(Number(lot.montant_recompense)).toBe(15000);
     expect(Number(lot.montant_inventeur)).toBe(10000);
@@ -314,6 +318,8 @@ test.describe('grille financière', () => {
 
     const creation = page.waitForResponse(r => /\/api\/v1\/transaction\/packs\/$/.test(r.url()) && r.request().method() === 'POST');
     await offre.getByRole('button', { name: /Payer le pack/ }).click();
+    await choisirOperateur(page, 'Orange Money');
+    await page.locator('#confirm-pack-payment-btn').click();
     const lot = await (await creation).json();
     expect(Number(lot.montant_recompense)).toBe(17000);
     expect(Number(lot.montant_inventeur)).toBe(12000);

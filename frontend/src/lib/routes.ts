@@ -28,7 +28,7 @@ const SECTION_PATHS: Record<string, string> = {
 
 /**
  * Adresses de l'application. Le service worker ne met en cache que ces pages
- * (jamais /admin, /api, /media) : la liste lui est injectée au build (vite.config.ts).
+ * (jamais /admin ni /api, photos comprises) : la liste lui est injectée au build (vite.config.ts).
  */
 export const APP_PATHS: string[] = [...new Set(Object.values(SECTION_PATHS))];
 

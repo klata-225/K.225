@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, EyeOff, ImageOff, Maximize2 } from 'lucide-react';
+import PhotoSignee from '../ui/PhotoSignee';
 
 export interface CarouselPhoto {
   url?: string;
@@ -11,21 +12,27 @@ interface PhotoCarouselProps {
   photos: CarouselPhoto[];
   /** Avant paiement, la zone du numéro reste floutée */
   masked?: boolean;
-  onZoom?: (url: string) => void;
+  /** Agrandit la photo affichée (son rang dans `photos`) */
+  onZoom?: (index: number) => void;
+  /** Recharge les données du dossier quand un lien de photo a expiré */
+  onRenouveler?: () => Promise<unknown>;
 }
 
 /**
  * Les pièces d'un même dossier, recto et verso, l'une après l'autre.
  * Flèches, points, et glissement du doigt sur téléphone.
  */
-export default function PhotoCarousel({ photos, masked, onZoom }: PhotoCarouselProps) {
+export default function PhotoCarousel({ photos, masked, onZoom, onRenouveler }: PhotoCarouselProps) {
   const [index, setIndex] = useState(0);
   const touchStart = useRef<number | null>(null);
+  /** Faux quand la photo en cours laisse place à « Photo indisponible » */
+  const [photoAffichee, setPhotoAffichee] = useState(true);
 
   if (photos.length === 0) return null;
 
   const total = photos.length;
-  const current = photos[Math.min(index, total - 1)];
+  const rang = Math.min(index, total - 1);
+  const current = photos[rang];
   const go = (next: number) => setIndex((next + total) % total);
 
   return (
@@ -43,7 +50,14 @@ export default function PhotoCarousel({ photos, masked, onZoom }: PhotoCarouselP
         }}
       >
         {current.url ? (
-          <img src={current.url} alt={current.label} className="w-full h-52 sm:h-60 object-cover" />
+          <PhotoSignee
+            src={current.url}
+            alt={current.label}
+            className="w-full h-52 sm:h-60 object-cover"
+            fallbackClassName="w-full h-52 sm:h-60 pt-10"
+            onRenouveler={onRenouveler}
+            onAfficheeChange={setPhotoAffichee}
+          />
         ) : (
           <span className="flex w-full h-52 sm:h-60 items-center justify-center text-slate-400">
             <ImageOff className="w-8 h-8" aria-hidden="true" />
@@ -61,10 +75,10 @@ export default function PhotoCarousel({ photos, masked, onZoom }: PhotoCarouselP
           </span>
         )}
 
-        {current.url && onZoom && !masked && (
+        {current.url && photoAffichee && onZoom && !masked && (
           <button
             type="button"
-            onClick={() => onZoom(current.url!)}
+            onClick={() => onZoom(rang)}
             className="absolute bottom-3 right-3 w-10 h-10 rounded-xl bg-slate-900/70 text-white flex items-center justify-center cursor-pointer"
             aria-label="Agrandir la photo"
           >
@@ -72,7 +86,7 @@ export default function PhotoCarousel({ photos, masked, onZoom }: PhotoCarouselP
           </button>
         )}
 
-        {masked && (
+        {masked && (!current.url || photoAffichee) && (
           <div className="absolute inset-x-0 bottom-0 h-16 bg-white/40 backdrop-blur-md flex items-center justify-center gap-2 text-sm font-medium text-slate-800">
             <EyeOff className="w-4 h-4" aria-hidden="true" />
             Numéro masqué jusqu'au paiement

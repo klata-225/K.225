@@ -1,13 +1,15 @@
 from django.utils import timezone
 from rest_framework import serializers
 
+from base.fichiers import FichiersPrivesMixin
 from document.models.trouver import DeclarationDecouverte
 from document.serializers.perdu_serializer import MESSAGE_NOM_COMPLET, valider_lieu, valider_nom_complet
 from document.serializers.type_document_serializer import TypeDocumentField, TypeDocumentSerializer, exiger_numero
 from localisation.serializers import PaysField
 
 
-class DeclarationDecouverteSerializer(serializers.ModelSerializer):
+class DeclarationDecouverteSerializer(FichiersPrivesMixin, serializers.ModelSerializer):
+    """Photos de la pièce trouvée : liens signés de courte durée (base/fichiers.py)."""
 
     type_document = TypeDocumentField()
     # Affiche les détails du type document au lieu de juste l'id

@@ -1,11 +1,13 @@
 from django.contrib import admin, messages
 from django.utils import timezone
 from django.contrib.auth.admin import UserAdmin
+
+from base.fichiers import PhotosPriveesAdmin, vignettes_admin
 from compte.models import CodeOTP, Compte, Consentement
 
 
 @admin.register(Compte)
-class CompteAdmin(UserAdmin):
+class CompteAdmin(PhotosPriveesAdmin, UserAdmin):
 
     list_display = [
         'telephone',
@@ -21,7 +23,11 @@ class CompteAdmin(UserAdmin):
     actions = ['valider_identite']
     search_fields = ['telephone', 'first_name', 'last_name']
     ordering = ['-date_joined']
-    readonly_fields = ['date_joined', 'last_login', 'identite_verifiee_le']
+    readonly_fields = ['date_joined', 'last_login', 'identite_verifiee_le', 'photos_piece_identite']
+
+    @admin.display(description="Photos de la pièce d'identité")
+    def photos_piece_identite(self, compte):
+        return vignettes_admin(compte.piece_identite_recto, compte.piece_identite_verso)
 
     @admin.display(description="Risque")
     def risque(self, compte):
@@ -46,6 +52,7 @@ class CompteAdmin(UserAdmin):
             'fields': (
                 'ville',
                 'adresse',
+                'photos_piece_identite',
                 'piece_identite_recto',
                 'piece_identite_verso',
                 'is_verified',

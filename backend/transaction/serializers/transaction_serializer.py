@@ -1,6 +1,6 @@
-from django.core.files.storage import default_storage
 from rest_framework import serializers
 
+from base.fichiers import lien_prive
 from commissariat.models import Commissariat
 from document.apercu import apercu
 from document.models.perdu import DeclarationPerte
@@ -124,13 +124,11 @@ class TransactionSerializer(serializers.ModelSerializer):
             request = self.context.get('request')
 
             def url(nom):
-                if not nom:
-                    return None
-                chemin = default_storage.url(nom)
-                return request.build_absolute_uri(chemin) if request else chemin
+                # Lien signé de courte durée, signé seulement pour ce que cette personne peut voir
+                return lien_prive(request, nom)
 
             masque = role == 'perdant' and obj.statut not in self.STATUTS_PAYES
-            # Avant paiement : l'aperçu flouté, jamais l'adresse de l'original
+            # Avant paiement : le lien de l'aperçu flouté, jamais celui de l'original
             photo = apercu if masque else (lambda image: image.name if image else None)
             detail.update({
                 'nom_sur_document': decouverte.nom_sur_document,

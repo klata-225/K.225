@@ -235,10 +235,13 @@ def annuler_demande(dossier_id, demandeur):
 
 # --- Paiements (récompense et frais d'annonce) ------------------------------------
 
-def lien_paiement_existant(objet):
-    """Lien récent encore en attente, à réutiliser plutôt que d'en créer un autre."""
+def lien_paiement_existant(objet, moyen=''):
+    """
+    Lien récent encore en attente, à réutiliser plutôt que d'en créer un autre
+    (double clic). Seulement pour le même opérateur : chaque lien Jèko mène à un opérateur.
+    """
     seuil = timezone.now() - timedelta(minutes=settings.LIEN_PAIEMENT_VALIDITE_MINUTES)
-    return objet.references_paiement.filter(statut='en_attente', created_at__gte=seuil).first()
+    return objet.references_paiement.filter(statut='en_attente', moyen=moyen, created_at__gte=seuil).first()
 
 
 def appliquer_pourboire(sequestre, pourboire):
@@ -264,7 +267,7 @@ def appliquer_pourboire(sequestre, pourboire):
     return sequestre
 
 
-def preparer_paiement_sequestre(sequestre, reference, lien):
+def preparer_paiement_sequestre(sequestre, reference, demande, moyen=''):
     with db_transaction.atomic():
         sequestre = Transaction.objects.select_for_update().get(pk=sequestre.pk)
         if sequestre.statut_acces != 'accorde' or not sequestre.active:
@@ -274,47 +277,50 @@ def preparer_paiement_sequestre(sequestre, reference, lien):
         if sequestre.lot_id and sequestre.lot.statut == 'en_attente':
             raise ErreurMetier("Cette pièce fait partie d'un pack : payez le pack.")
         ReferencePaiement.objects.create(
-            reference=reference, dossier=sequestre, montant=sequestre.montant_recompense, lien_paiement=lien,
+            reference=reference, dossier=sequestre, montant=sequestre.montant_recompense,
+            lien_paiement=demande.lien, id_prestataire=demande.id_prestataire, moyen=moyen,
         )
         sequestre.statut = 'en_attente'
         sequestre.reference_genius = reference
-        sequestre.lien_paiement = lien
+        sequestre.lien_paiement = demande.lien
         sequestre.save(update_fields=['statut', 'reference_genius', 'lien_paiement', 'updated_at'])
     return sequestre
 
 
-def preparer_paiement_lot(lot, reference, lien):
+def preparer_paiement_lot(lot, reference, demande, moyen=''):
     with db_transaction.atomic():
         lot = Lot.objects.select_for_update().get(pk=lot.pk)
         if lot.statut != 'en_attente':
             raise ErreurMetier("Ce pack n'est plus payable.")
         ReferencePaiement.objects.create(
-            reference=reference, lot=lot, montant=lot.montant_recompense, lien_paiement=lien,
+            reference=reference, lot=lot, montant=lot.montant_recompense,
+            lien_paiement=demande.lien, id_prestataire=demande.id_prestataire, moyen=moyen,
         )
         lot.reference_genius = reference
-        lot.lien_paiement = lien
+        lot.lien_paiement = demande.lien
         lot.save(update_fields=['reference_genius', 'lien_paiement', 'updated_at'])
     return lot
 
 
-def preparer_paiement_declaration(paiement, reference, lien):
+def preparer_paiement_declaration(paiement, reference, demande, moyen=''):
     with db_transaction.atomic():
         paiement = PaiementDeclaration.objects.select_for_update().get(pk=paiement.pk)
         if paiement.statut == 'paye':
             raise ErreurMetier("Ce paiement a déjà été effectué.")
         ReferencePaiement.objects.create(
-            reference=reference, paiement_declaration=paiement, montant=paiement.montant, lien_paiement=lien,
+            reference=reference, paiement_declaration=paiement, montant=paiement.montant,
+            lien_paiement=demande.lien, id_prestataire=demande.id_prestataire, moyen=moyen,
         )
         paiement.statut = 'en_attente'
         paiement.reference_genius = reference
-        paiement.lien_paiement = lien
+        paiement.lien_paiement = demande.lien
         paiement.save(update_fields=['statut', 'reference_genius', 'lien_paiement', 'updated_at'])
     return paiement
 
 
 def traiter_notification_paiement(reference, succes, montant):
     """
-    Applique une notification de paiement reçue de Genius Pay.
+    Applique le résultat d'un paiement (webhook Jèko relu par l'API, ou simulation).
     - Toute référence créée pour l'objet est reconnue (pas seulement la dernière).
     - Idempotent : une référence déjà traitée ne change plus rien.
     - Un succès est pris en compte même après un échec ; un succès sur un objet

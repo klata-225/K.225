@@ -90,7 +90,7 @@ class PiecesOublieesTestCase(DossierTestCase):
 
     def test_piece_jamais_retiree_transferee_et_recompense_versee(self):
         self.payer()
-        deposer(self.client_pour(creer_agent().compte), self.transaction.code_depot)
+        deposer(self.client_guichet(creer_agent()), self.transaction.code_depot)
         Depot.objects.update(date_depot=timezone.now() - timedelta(days=200))
         self.assertEqual(services.traiter_pieces_oubliees(), (0, 1))
         self.transaction.refresh_from_db()
@@ -181,7 +181,7 @@ class PhotoAuDepotTestCase(DossierTestCase):
 
     def test_photo_enregistree(self):
         self.payer()
-        client_agent = self.client_pour(creer_agent().compte)
+        client_agent = self.client_guichet(creer_agent())
         with self.settings(MEDIA_ROOT=self.dossier_media()):
             reponse = client_agent.post(f'{BASE}depots/', {
                 'code_dossier': self.transaction.code_depot, 'etat': 'bon', 'numero_piece_deposant': 'CI-1',

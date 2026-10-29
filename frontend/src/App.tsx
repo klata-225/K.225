@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { CheckCircle, Info, X } from 'lucide-react';
 import Navbar from './components/Navbar';
@@ -23,7 +23,7 @@ import { User, DeclarationPerte, DeclarationDecouverte, Demande, Testimonial } f
 import { myFinderDossiers } from './lib/dossiers';
 import { pathOf, sectionFromPath } from './lib/routes';
 import { viderCachesApplication } from './lib/pwa';
-import { argent, commissariat, compte, documents, dossiers, notifications as notificationsApi, temoignages } from './api/klata';
+import { argent, commissariat, compte, documents, dossiers, notifications as notificationsApi, paiements, temoignages } from './api/klata';
 import { ApiError, enregistrerJetons, estConnecte, quandSessionChangeAilleurs, quandSessionExpiree } from './api/client';
 import { ApiAgent, ApiNotification, ApiPerte } from './api/types';
 import {
@@ -86,6 +86,26 @@ const lireJetonDecharge = () => {
   return jeton;
 };
 
+/**
+ * Retour de la page de l'opérateur (/espace?paiement=ok|echec&reference=…) :
+ * la référence est lue puis retirée de la barre d'adresse. Le « ok » ou « echec »
+ * de l'adresse ne prouve rien : seul le statut relu par le serveur compte.
+ */
+const lireRetourPaiement = () => {
+  const params = new URLSearchParams(window.location.search);
+  if (!params.has('paiement')) return null;
+  const reference = params.get('reference');
+  params.delete('paiement');
+  params.delete('reference');
+  const reste = params.toString();
+  window.history.replaceState(null, '', `${window.location.pathname}${reste ? `?${reste}` : ''}${window.location.hash}`);
+  return reference;
+};
+
+/** Paiement encore en attente au retour : nouvelle question au serveur toutes les 5 s, pendant une minute */
+const RETOUR_PAIEMENT_ESSAIS = 12;
+const RETOUR_PAIEMENT_INTERVALLE = 5_000;
+
 const errorText = (error: unknown) => (error instanceof Error ? error.message : 'Une erreur est survenue.');
 
 /** Réclamation en attente de connexion : la pièce, et la perte déjà déclarée si on la connaît */
@@ -142,6 +162,9 @@ export default function App() {
   /** Type présélectionné quand on doit d'abord déclarer sa perte pour réclamer une pièce */
   const [declareDocType, setDeclareDocType] = useState<string | undefined>(undefined);
   const [dechargeToken, setDechargeToken] = useState<string | null>(lireJetonDecharge);
+  const [paymentReference, setPaymentReference] = useState<string | null>(lireRetourPaiement);
+  const paymentTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(paymentTimer.current), []);
   const [legalTab, setLegalTab] = useState<LegalTab>(initialLegalTab ?? 'cgu');
   const [legalReturnSection, setLegalReturnSection] = useState('home');
   /** Écran à rouvrir après la connexion (lien direct vers l'espace) */
@@ -280,7 +303,10 @@ export default function App() {
   const [urgentAlerts, setUrgentAlerts] = useState<UrgentRequest[]>([]);
   const [deposits, setDeposits] = useState<DepositRecord[]>([]);
   const [registerQuery, setRegisterQuery] = useState('');
-  const [openedDeposit, setOpenedDeposit] = useState<DepositRecord | null>(null);
+  /** Dépôt ouvert, relu dans le registre : un rechargement lui apporte un lien de photo neuf */
+  const [openedDepositId, setOpenedDepositId] = useState<string | null>(null);
+  const openedDeposit = openedDepositId ? deposits.find(d => d.id === openedDepositId) ?? null : null;
+  const setOpenedDeposit = useCallback((deposit: DepositRecord | null) => setOpenedDepositId(deposit?.id ?? null), []);
   const [lastDepositId, setLastDepositId] = useState<string | null>(null);
 
   const chargerPoste = useCallback(async () => {
@@ -368,7 +394,13 @@ export default function App() {
   const reprendreSessionAgent = useCallback(async () => {
     if (!estConnecte('agent')) return;
     try {
-      setAgent(await commissariat.moi());
+      const profil = await commissariat.moi();
+      // Mot de passe provisoire pas encore changé : l'agent repasse par l'écran de connexion
+      if (profil.mot_de_passe_provisoire) {
+        enregistrerJetons(null, 'agent');
+        return;
+      }
+      setAgent(profil);
     } catch (error) {
       // Compte sans accès au guichet ; un 401 a déjà fermé la session
       if (error instanceof ApiError && error.status === 403) enregistrerJetons(null, 'agent');
@@ -635,6 +667,52 @@ export default function App() {
       .catch(error => setAppNotice({ tone: 'error', text: errorText(error) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dechargeToken, currentUser]);
+
+  // Retour du payeur après le paiement chez son opérateur
+  useEffect(() => {
+    if (!paymentReference) return;
+    if (!currentUser) {
+      if (sessionChecked && !estConnecte() && !isOtpOpen) {
+        setAppNotice({ tone: 'info', text: 'Connectez-vous pour voir le résultat de votre paiement.' });
+        handleTriggerAuth('login');
+      }
+      return;
+    }
+    const reference = paymentReference;
+    const user = currentUser;
+    setPaymentReference(null);
+    setAppNotice({ tone: 'info', text: 'Vérification de votre paiement…' });
+
+    const verifier = async (essai: number) => {
+      try {
+        const { statut } = await paiements.verifier(reference);
+        if (statut === 'en_attente' && essai < RETOUR_PAIEMENT_ESSAIS) {
+          paymentTimer.current = window.setTimeout(() => void verifier(essai + 1), RETOUR_PAIEMENT_INTERVALLE);
+          return;
+        }
+        if (statut === 'reussi') {
+          setAppNotice({ tone: 'success', text: 'Paiement confirmé. Merci !' });
+        } else if (statut === 'echoue') {
+          setAppNotice({ tone: 'error', text: "Le paiement n'a pas abouti. Vous pouvez réessayer depuis votre espace." });
+        } else if (statut === 'doublon') {
+          setAppNotice({
+            tone: 'info',
+            text: "Ce paiement avait déjà été réglé. L'équipe KLATA va vous contacter pour rembourser le montant payé en double.",
+          });
+        } else {
+          setAppNotice({
+            tone: 'info',
+            text: "Votre paiement est en cours de confirmation par l'opérateur. Vous serez prévenu dès qu'il sera validé.",
+          });
+        }
+        await chargerEspace(user);
+      } catch (error) {
+        setAppNotice({ tone: 'error', text: errorText(error) });
+      }
+    };
+    void verifier(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paymentReference, currentUser, sessionChecked]);
 
   // Nouvelles notifications : vérifiées chaque minute tant que la personne est connectée
   useEffect(() => {
@@ -982,7 +1060,12 @@ export default function App() {
 
             <AnimatePresence>
               {openedDeposit && (
-                <DepositDetail deposit={openedDeposit} onClose={() => setOpenedDeposit(null)} onHandOver={handOverDeposit} />
+                <DepositDetail
+                  deposit={openedDeposit}
+                  onClose={() => setOpenedDeposit(null)}
+                  onHandOver={handOverDeposit}
+                  onRenouvelerPhoto={chargerPoste}
+                />
               )}
             </AnimatePresence>
           </div>

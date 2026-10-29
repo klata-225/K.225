@@ -209,10 +209,27 @@ USE_TZ = True
 # Static & media files
 
 STATIC_URL = '/static/'
-MEDIA_URL = '/media/'
-
 STATIC_ROOT = BASE_DIR / "staticfiles"
-MEDIA_ROOT = BASE_DIR / "media"
+
+# Fichiers envoyés (pièces d'identité, photos) : jamais publiés par le serveur web.
+# MEDIA_ROOT est un dossier hors de tout dossier servi (obligatoire en production,
+# chemin absolu) ; ils ne sont lisibles que par lien signé, /api/v1/fichiers/<jeton>/
+# (base/fichiers.py). MEDIA_URL n'est utilisé par aucune adresse.
+MEDIA_URL = '/media/'
+MEDIA_ROOT = Path(os.environ.get('MEDIA_ROOT', '').strip() or BASE_DIR / "media")
+STORAGES = {
+    'default': {'BACKEND': 'base.fichiers.StockagePrive'},
+    'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+}
+# Fichiers lisibles par le propriétaire (gunicorn) et son groupe (nginx), jamais par les
+# autres comptes du serveur (Django crée sinon les fichiers envoyés en 0644)
+FILE_UPLOAD_PERMISSIONS = 0o640
+FILE_UPLOAD_DIRECTORY_PERMISSIONS = 0o750
+# Durée de validité d'un lien signé vers un fichier envoyé
+FICHIERS_LIEN_DUREE_SECONDES = int(os.environ.get('FICHIERS_LIEN_DUREE_SECONDES', '600'))
+# Préfixe de l'emplacement nginx `internal` qui sert MEDIA_ROOT (ex. /fichiers-prives/) :
+# Django vérifie le lien et nginx envoie le fichier (X-Accel-Redirect). Vide : Django l'envoie lui-même.
+FICHIERS_X_ACCEL_PREFIX = os.environ.get('FICHIERS_X_ACCEL_PREFIX', '').strip()
 
 # Taille maximale d'une image téléversée (pièce d'identité, photo de document)
 MAX_UPLOAD_IMAGE_MB = int(os.environ.get('MAX_UPLOAD_IMAGE_MB', '5'))
@@ -240,9 +257,13 @@ REST_FRAMEWORK = {
         'lecture_publique': os.environ.get('THROTTLE_LECTURE_PUBLIQUE', '600/minute'),
         'user': os.environ.get('THROTTLE_USER', '120/minute'),
         'otp_burst': os.environ.get('THROTTLE_OTP', '5/minute'),
+        # Connexion des agents au guichet (matricule + mot de passe), par adresse IP
+        'connexion_agent': os.environ.get('THROTTLE_CONNEXION_AGENT', '10/minute'),
         'recherche': os.environ.get('THROTTLE_RECHERCHE', '10/minute'),
         'declaration_anonyme': os.environ.get('THROTTLE_DECLARATION_ANONYME', '5/hour'),
         'webhook': os.environ.get('THROTTLE_WEBHOOK', '120/minute'),
+        # Photos servies par lien signé (base/fichiers.py), par adresse IP
+        'fichiers': os.environ.get('THROTTLE_FICHIERS', '300/minute'),
     },
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 20,
@@ -296,6 +317,11 @@ SMS_OTP_MAX_PAR_HEURE = int(os.environ.get('SMS_OTP_MAX_PAR_HEURE', '500'))
 # ignoré si DEBUG est désactivé.
 EXPOSE_OTP = env_bool('EXPOSE_OTP', False) and DEBUG
 
+# Connexion des agents au guichet : essais faux de suite avant blocage du matricule,
+# et durée du blocage
+AGENT_CONNEXION_ECHECS_MAX = int(os.environ.get('AGENT_CONNEXION_ECHECS_MAX', '5'))
+AGENT_CONNEXION_BLOCAGE_MINUTES = int(os.environ.get('AGENT_CONNEXION_BLOCAGE_MINUTES', '15'))
+
 # 'console' : écrit les SMS dans les logs ; 'africastalking' : envoi réel.
 SMS_BACKEND = os.environ.get('SMS_BACKEND', 'console').strip().lower()
 AFRICASTALKING_USERNAME = os.environ.get('AFRICASTALKING_USERNAME', '')
@@ -303,10 +329,21 @@ AFRICASTALKING_API_KEY = os.environ.get('AFRICASTALKING_API_KEY', '')
 AFRICASTALKING_SENDER_ID = os.environ.get('AFRICASTALKING_SENDER_ID', '')
 
 
-# Paiement (Genius Pay)
+# Paiement
 
-# 'simulation' : liens factices pour le développement ; 'live' : API réelle.
-GENIUS_PAY_MODE = os.environ.get('GENIUS_PAY_MODE', 'simulation').strip().lower()
+# 'simulation' : liens factices, confirmés par la route de simulation (développement
+# et tests) ; 'jeko' : API Jèko (transaction/jeko.py).
+PAIEMENT_MODE = os.environ.get('PAIEMENT_MODE', 'simulation').strip().lower()
+# Adresse publique du site : le payeur y revient après le paiement (HTTPS en production)
+SITE_URL = os.environ.get('SITE_URL', 'http://localhost:3000').strip()
+# Jèko : Dashboard Business > Paramètres > API & Webhooks
+JEKO_API_URL = os.environ.get('JEKO_API_URL', 'https://api.jeko.africa/partner_api').strip()
+JEKO_API_KEY = os.environ.get('JEKO_API_KEY', '').strip()
+JEKO_API_KEY_ID = os.environ.get('JEKO_API_KEY_ID', '').strip()
+JEKO_STORE_ID = os.environ.get('JEKO_STORE_ID', '').strip()
+JEKO_WEBHOOK_SECRET = os.environ.get('JEKO_WEBHOOK_SECRET', '').strip()
+JEKO_DELAI_SECONDES = int(os.environ.get('JEKO_DELAI_SECONDES', '15'))
+# Ancien webhook à jeton partagé : ne sert plus qu'aux tests (notifications simulées)
 GENIUS_PAY_WEBHOOK_TOKEN = os.environ.get('GENIUS_PAY_WEBHOOK_TOKEN', '')
 FRAIS_DECLARATION_FCFA = int(os.environ.get('FRAIS_DECLARATION_FCFA', '100'))
 # Demandes d'accès sans réponse qu'une personne peut avoir en même temps
@@ -394,10 +431,13 @@ def verifier_config_production(environ):
     def valeur(nom, defaut=''):
         return environ.get(nom, defaut).strip()
 
-    if valeur('GENIUS_PAY_MODE', 'simulation').lower() == 'simulation':
-        raise ImproperlyConfigured("GENIUS_PAY_MODE=simulation est interdit en production.")
-    if not valeur('GENIUS_PAY_WEBHOOK_TOKEN'):
-        raise ImproperlyConfigured("GENIUS_PAY_WEBHOOK_TOKEN doit être défini en production.")
+    if valeur('PAIEMENT_MODE', 'simulation').lower() != 'jeko':
+        raise ImproperlyConfigured("PAIEMENT_MODE doit valoir « jeko » en production (la simulation y est interdite).")
+    for nom in ('JEKO_API_KEY', 'JEKO_API_KEY_ID', 'JEKO_STORE_ID', 'JEKO_WEBHOOK_SECRET'):
+        if not valeur(nom):
+            raise ImproperlyConfigured(f"{nom} doit être défini en production (paiements Jèko).")
+    if not valeur('SITE_URL').startswith('https://'):
+        raise ImproperlyConfigured("SITE_URL doit être l'adresse HTTPS du site en production (retour après paiement).")
     if not valeur('REDIS_URL'):
         raise ImproperlyConfigured("REDIS_URL doit être défini en production (limites de débit partagées).")
     if not valeur('CHIFFREMENT_CLES'):
@@ -417,6 +457,16 @@ def verifier_config_production(environ):
             "ADMIN_URL doit être défini en production avec un chemin propre (ex. gestion-k7q2/), "
             "différent de admin/."
         )
+    media_root = valeur('MEDIA_ROOT')
+    # Chemin absolu (le serveur est sous Linux ; os.path.isabs refuse « /srv/... » sous Windows)
+    if not media_root or not (media_root.startswith('/') or os.path.isabs(media_root)):
+        raise ImproperlyConfigured(
+            "MEDIA_ROOT doit être défini en production : chemin absolu d'un dossier qu'aucun serveur web ne publie "
+            "(pièces d'identité et photos, servies seulement par lien signé)."
+        )
+    prefixe = valeur('FICHIERS_X_ACCEL_PREFIX')
+    if prefixe and not (prefixe.startswith('/') and prefixe.endswith('/')):
+        raise ImproperlyConfigured("FICHIERS_X_ACCEL_PREFIX doit commencer et finir par / (ex. /fichiers-prives/).")
 
 
 if not DEBUG and not TESTING:

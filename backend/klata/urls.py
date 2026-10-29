@@ -4,9 +4,11 @@ Routage principal de KLATA.
 - /admin/        : administration Django (chemin réglé par ADMIN_URL, autre que admin/ en production)
 - /api/v1/       : API REST, version 1 (voir api/urls.py)
 - /api/v1/docs/  : documentation Swagger (si SWAGGER_ENABLED)
+
+Aucun /media/ : les fichiers envoyés ne sont servis que par lien signé
+(/api/v1/fichiers/<jeton>/, voir base/fichiers.py), en développement comme en production.
 """
 from django.conf import settings
-from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path, re_path
 
@@ -29,6 +31,3 @@ if settings.SWAGGER_ENABLED:
         path('api/v1/docs/', schema_view.with_ui('swagger', cache_timeout=0), name='swagger-ui'),
         re_path(r'^api/v1/schema(?P<format>\.json|\.yaml)$', schema_view.without_ui(cache_timeout=0), name='schema'),
     ]
-
-# En développement uniquement (static() ne renvoie rien si DEBUG=False)
-urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

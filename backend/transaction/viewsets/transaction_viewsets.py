@@ -12,7 +12,7 @@ from base.exceptions import erreur
 from localisation.models import JourFerie
 
 from transaction import services
-from transaction.genius_pay import ErreurPaiement, initier_paiement, nouvelle_reference
+from transaction.paiement import ErreurPaiement, initier_paiement, moyen_choisi, nouvelle_reference
 from transaction.models.transaction import Transaction
 from transaction.serializers.transaction_serializer import (
     PlanificationDepotSerializer,
@@ -106,6 +106,7 @@ class TransactionViewSet(viewsets.ReadOnlyModelViewSet):
     def initier_sequestre(self, request, pk=None):
         """
         Le perdant initie le paiement de la récompense en séquestre.
+        Corps : {"moyen": "wave", "pourboire": 0} (moyen obligatoire avec Jèko).
         """
         sequestre = self.get_object()
         if sequestre.perdant_id != request.user.pk:
@@ -113,8 +114,13 @@ class TransactionViewSet(viewsets.ReadOnlyModelViewSet):
         if sequestre.statut not in ('en_attente', 'echoue'):
             return erreur('Transaction déjà traitée')
 
+        try:
+            moyen = moyen_choisi(request.data)
+        except ErreurPaiement as exc:
+            return erreur(str(exc))
+
         # Double clic ou retour sur la page : le lien récent est réutilisé (pourboire inchangé)
-        existant = services.lien_paiement_existant(sequestre)
+        existant = services.lien_paiement_existant(sequestre, moyen)
         if existant is None and 'pourboire' in request.data:
             try:
                 sequestre = services.appliquer_pourboire(sequestre, request.data.get('pourboire') or 0)
@@ -131,11 +137,8 @@ class TransactionViewSet(viewsets.ReadOnlyModelViewSet):
 
         reference = nouvelle_reference('SEQ')
         try:
-            lien = initier_paiement(
-                reference, sequestre.montant_recompense, request.user.telephone,
-                f"Récompense KLATA - transaction {sequestre.pk}",
-            )
-            sequestre = services.preparer_paiement_sequestre(sequestre, reference, lien)
+            demande = initier_paiement(reference, sequestre.montant_recompense, moyen)
+            sequestre = services.preparer_paiement_sequestre(sequestre, reference, demande, moyen)
         except ErreurPaiement as exc:
             return erreur(str(exc), status.HTTP_503_SERVICE_UNAVAILABLE)
         except services.ErreurMetier as exc:

@@ -292,6 +292,8 @@ export interface ApiAgent {
   grade_libelle: string;
   telephone: string;
   commissariat: ApiPoste;
+  /** Mot de passe donné par KLATA, à changer avant d'accéder au guichet */
+  mot_de_passe_provisoire: boolean;
 }
 
 export interface ApiDepot {

@@ -8,7 +8,8 @@ from commissariat.models.commissariat import Commissariat
 class Agent(StandardModel):
     """
     Profil policier rattaché à un compte KLATA. Créé uniquement par
-    l'administration : l'agent se connecte ensuite par SMS avec son téléphone.
+    l'administration, avec un mot de passe provisoire : l'agent se connecte
+    au guichet avec son matricule et ce mot de passe, qu'il change aussitôt.
     """
 
     class Meta:
@@ -40,6 +41,15 @@ class Agent(StandardModel):
         related_name='agents',
         verbose_name="Poste d'affectation",
     )
+
+    # Connexion au guichet par matricule et mot de passe (commissariat/connexion.py)
+    mot_de_passe_provisoire = models.BooleanField(
+        default=True,
+        verbose_name="Mot de passe provisoire",
+        help_text="L'agent doit le changer à sa prochaine connexion avant d'accéder au guichet.",
+    )
+    echecs_connexion = models.PositiveSmallIntegerField(default=0, verbose_name="Essais faux consécutifs")
+    bloque_jusqu_au = models.DateTimeField(null=True, blank=True, verbose_name="Connexion bloquée jusqu'au")
 
     def __str__(self):
         return f"{self.get_grade_display()} {self.nom} ({self.matricule})"

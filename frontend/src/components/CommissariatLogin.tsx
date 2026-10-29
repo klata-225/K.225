@@ -1,12 +1,11 @@
 import React, { useState } from 'react';
-import { ArrowLeft, ArrowRight, AlertCircle, FileSignature, ShieldCheck, History, Smartphone } from 'lucide-react';
+import { ArrowLeft, ArrowRight, AlertCircle, FileSignature, ShieldCheck, History, BadgeCheck, KeyRound, Eye, EyeOff } from 'lucide-react';
 import Logo, { LogoMark, LogoWatermark } from './ui/Logo';
 import Button from './ui/Button';
 import { Field, inputClass } from './declaration/formKit';
-import { commissariat, compte } from '../api/klata';
+import { commissariat } from '../api/klata';
 import { ApiError, enregistrerJetons } from '../api/client';
 import { ApiAgent } from '../api/types';
-import { telephoneApi, telephoneValide } from '../api/conversion';
 
 interface CommissariatLoginProps {
   /** Agent habilité : son profil et son poste, tels qu'enregistrés par KLATA */
@@ -21,31 +20,74 @@ const GUARANTEES = [
 ];
 
 const errorText = (error: unknown) =>
-  error instanceof ApiError ? error.champ('telephone') ?? error.champ('otp_code') ?? error.message : 'Une erreur est survenue.';
+  error instanceof ApiError
+    ? error.champ('matricule') ?? error.champ('mot_de_passe') ?? error.champ('nouveau') ?? error.message
+    : 'Une erreur est survenue.';
+
+interface PasswordInputProps {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  autoComplete: string;
+  invalid: boolean;
+}
+
+/** Champ mot de passe avec un bouton pour l'afficher (saisie au guichet, souvent sur mobile) */
+function PasswordInput({ id, value, onChange, autoComplete, invalid }: PasswordInputProps) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="relative">
+      <span className="absolute inset-y-0 left-0 pl-4 flex items-center text-slate-400 pointer-events-none">
+        <KeyRound className="w-4 h-4" aria-hidden="true" />
+      </span>
+      <input
+        id={id}
+        type={visible ? 'text' : 'password'}
+        autoComplete={autoComplete}
+        value={value}
+        onChange={e => onChange(e.target.value)}
+        className={`${inputClass(invalid)} pl-11 pr-12`}
+      />
+      <button
+        type="button"
+        onClick={() => setVisible(v => !v)}
+        className="absolute inset-y-0 right-0 w-12 flex items-center justify-center text-slate-500 hover:text-slate-800 cursor-pointer"
+        aria-label={visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+        aria-pressed={visible}
+      >
+        {visible ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
+      </button>
+    </div>
+  );
+}
 
 export default function CommissariatLogin({ onLoginSuccess, onBackToHome }: CommissariatLoginProps) {
-  const [phone, setPhone] = useState('');
-  const [code, setCode] = useState('');
-  const [codeSent, setCodeSent] = useState(false);
-  const [notice, setNotice] = useState('');
+  const [matricule, setMatricule] = useState('');
+  const [password, setPassword] = useState('');
+  // Première connexion : le mot de passe donné par KLATA doit être remplacé
+  const [provisionalAgent, setProvisionalAgent] = useState<ApiAgent | null>(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  const sendCode = async (e?: React.FormEvent) => {
-    e?.preventDefault();
-    if (!telephoneValide(phone)) {
-      setError('Numéro ivoirien à 10 chiffres, par exemple 07 01 02 03 04.');
-      document.getElementById('agent-phone')?.focus();
+  const login = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!matricule.trim() || !password) {
+      setError('Saisissez votre matricule et votre mot de passe.');
+      document.getElementById(matricule.trim() ? 'agent-password' : 'agent-matricule')?.focus();
       return;
     }
     setIsLoading(true);
     setError('');
     try {
-      const reponse = await compte.envoyerCode(telephoneApi(phone));
-      setCodeSent(true);
-      setCode('');
-      setNotice(reponse.otp ? `Développement : votre code est ${reponse.otp}` : 'Code envoyé par SMS.');
-      setTimeout(() => document.getElementById('agent-code')?.focus(), 50);
+      const profil = await commissariat.connexion(matricule.trim(), password);
+      if (profil.mot_de_passe_provisoire) {
+        setProvisionalAgent(profil);
+        setTimeout(() => document.getElementById('agent-new-password')?.focus(), 50);
+      } else {
+        onLoginSuccess(profil);
+      }
     } catch (erreur) {
       setError(errorText(erreur));
     } finally {
@@ -53,32 +95,37 @@ export default function CommissariatLogin({ onLoginSuccess, onBackToHome }: Comm
     }
   };
 
-  const verify = async (e: React.FormEvent) => {
+  const changePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!/^\d{6}$/.test(code)) {
-      setError('Saisissez les 6 chiffres reçus par SMS.');
+    if (newPassword.length < 8) {
+      setError('Le nouveau mot de passe doit contenir au moins 8 caractères.');
+      return;
+    }
+    if (newPassword !== confirmation) {
+      setError('Les deux mots de passe ne sont pas identiques.');
       return;
     }
     setIsLoading(true);
     setError('');
     try {
-      await compte.verifierCode(telephoneApi(phone), code, 'agent');
-      try {
-        onLoginSuccess(await commissariat.moi());
-      } catch (erreur) {
-        // Numéro vérifié mais sans habilitation : on ne garde pas la session
-        enregistrerJetons(null, 'agent');
-        setError(
-          erreur instanceof ApiError && erreur.status === 403
-            ? "Ce numéro n'est pas enregistré comme agent d'un poste partenaire. Contactez KLATA."
-            : errorText(erreur)
-        );
-      }
+      const profil = await commissariat.changerMotDePasse(password, newPassword);
+      setPassword('');
+      onLoginSuccess(profil);
     } catch (erreur) {
       setError(errorText(erreur));
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const cancelChange = () => {
+    // Session ouverte mais guichet fermé tant que le mot de passe est provisoire : on la ferme
+    enregistrerJetons(null, 'agent');
+    setProvisionalAgent(null);
+    setPassword('');
+    setNewPassword('');
+    setConfirmation('');
+    setError('');
   };
 
   return (
@@ -138,9 +185,13 @@ export default function CommissariatLogin({ onLoginSuccess, onBackToHome }: Comm
       <div className="lg:col-span-7 p-6 sm:p-8 lg:p-10">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="text-xl font-semibold text-slate-900">Identification de l'agent</h2>
+            <h2 className="text-xl font-semibold text-slate-900">
+              {provisionalAgent ? 'Choisissez votre mot de passe' : "Identification de l'agent"}
+            </h2>
             <p className="mt-1 text-sm text-slate-600">
-              Connexion par code SMS, avec le numéro enregistré par KLATA pour votre poste.
+              {provisionalAgent
+                ? `${provisionalAgent.grade_libelle} ${provisionalAgent.nom}, remplacez le mot de passe provisoire remis par KLATA. Il vous sera demandé à chaque connexion.`
+                : 'Connexion avec votre matricule et le mot de passe remis par KLATA.'}
             </p>
           </div>
           <LogoMark className="w-9 h-9 shrink-0 lg:hidden" title="KLATA" />
@@ -153,53 +204,39 @@ export default function CommissariatLogin({ onLoginSuccess, onBackToHome }: Comm
           </p>
         )}
 
-        {notice && codeSent && !error && (
-          <p className="mt-5 p-3.5 bg-indigo-50 text-indigo-900 rounded-xl text-sm">{notice}</p>
-        )}
-
-        {!codeSent ? (
-          <form onSubmit={sendCode} noValidate className="mt-6 space-y-4">
-            <Field id="agent-phone" label="Numéro de téléphone professionnel" required>
+        {!provisionalAgent ? (
+          <form onSubmit={login} noValidate className="mt-6 space-y-4">
+            <Field id="agent-matricule" label="Matricule" required>
               <div className="relative">
                 <span className="absolute inset-y-0 left-0 pl-4 flex items-center text-slate-400 pointer-events-none">
-                  <Smartphone className="w-4 h-4" aria-hidden="true" />
+                  <BadgeCheck className="w-4 h-4" aria-hidden="true" />
                 </span>
                 <input
-                  id="agent-phone"
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="tel"
-                  value={phone}
+                  id="agent-matricule"
+                  autoComplete="username"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  value={matricule}
                   onChange={e => {
-                    setPhone(e.target.value);
+                    setMatricule(e.target.value);
                     setError('');
                   }}
-                  placeholder="07 01 02 03 04"
+                  placeholder="Ex. 552.109"
                   className={`${inputClass(!!error)} pl-11 font-mono text-lg`}
                 />
               </div>
             </Field>
 
-            <Button type="submit" size="lg" className="w-full" disabled={isLoading} id="commissariat-send-code-btn">
-              {isLoading ? 'Envoi du code…' : 'Recevoir mon code'}
-              {!isLoading && <ArrowRight className="w-4 h-4" aria-hidden="true" />}
-            </Button>
-          </form>
-        ) : (
-          <form onSubmit={verify} noValidate className="mt-6 space-y-4">
-            <Field id="agent-code" label={`Code reçu au ${phone}`} required>
-              <input
-                id="agent-code"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                value={code}
-                onChange={e => {
-                  setCode(e.target.value.replace(/\D/g, ''));
+            <Field id="agent-password" label="Mot de passe" required>
+              <PasswordInput
+                id="agent-password"
+                autoComplete="current-password"
+                value={password}
+                onChange={valeur => {
+                  setPassword(valeur);
                   setError('');
                 }}
-                placeholder="••••••"
-                className={`${inputClass(!!error)} h-16 text-center font-mono text-2xl tracking-[0.4em]`}
+                invalid={!!error}
               />
             </Field>
 
@@ -217,26 +254,53 @@ export default function CommissariatLogin({ onLoginSuccess, onBackToHome }: Comm
               )}
             </Button>
 
-            <div className="flex items-center justify-between gap-3 text-sm">
-              <button
-                type="button"
-                onClick={() => {
-                  setCodeSent(false);
+            <p className="text-sm text-slate-500">
+              Mot de passe oublié ou connexion bloquée : contactez KLATA, qui vous remettra un nouveau mot de passe provisoire.
+            </p>
+          </form>
+        ) : (
+          <form onSubmit={changePassword} noValidate className="mt-6 space-y-4">
+            <Field id="agent-new-password" label="Nouveau mot de passe" required>
+              <PasswordInput
+                id="agent-new-password"
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={valeur => {
+                  setNewPassword(valeur);
                   setError('');
                 }}
-                className="min-h-11 font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
-              >
-                Changer de numéro
-              </button>
-              <button
-                type="button"
-                onClick={() => void sendCode()}
-                disabled={isLoading}
-                className="min-h-11 font-semibold text-indigo-600 hover:text-indigo-800 cursor-pointer"
-              >
-                Renvoyer le code
-              </button>
-            </div>
+                invalid={!!error}
+              />
+            </Field>
+            <p className="-mt-2 text-xs text-slate-500">
+              Au moins 8 caractères, pas uniquement des chiffres. Ne le communiquez à personne.
+            </p>
+
+            <Field id="agent-new-password-confirm" label="Confirmez le nouveau mot de passe" required>
+              <PasswordInput
+                id="agent-new-password-confirm"
+                autoComplete="new-password"
+                value={confirmation}
+                onChange={valeur => {
+                  setConfirmation(valeur);
+                  setError('');
+                }}
+                invalid={!!error}
+              />
+            </Field>
+
+            <Button type="submit" size="lg" className="w-full" disabled={isLoading} id="commissariat-change-password-btn">
+              {isLoading ? 'Enregistrement…' : 'Enregistrer et accéder au guichet'}
+              {!isLoading && <ArrowRight className="w-4 h-4" aria-hidden="true" />}
+            </Button>
+
+            <button
+              type="button"
+              onClick={cancelChange}
+              className="min-h-11 text-sm font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+            >
+              Annuler et revenir à la connexion
+            </button>
           </form>
         )}
       </div>

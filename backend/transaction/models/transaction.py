@@ -151,6 +151,7 @@ class Transaction(StandardModel):
         verbose_name="Référence Genius Pay"
     )
     lien_paiement = models.URLField(
+        max_length=500,
         blank=True,
         null=True,
         verbose_name="Lien de paiement"

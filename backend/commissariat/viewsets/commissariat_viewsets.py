@@ -11,14 +11,16 @@ from rest_framework.views import APIView
 from base.exceptions import erreur
 from base.throttles import LecturePubliqueThrottle
 from base.utils import distance_km
-from commissariat import services
+from commissariat import connexion, services
 from commissariat.journal import journaliser
 from commissariat.models import Alerte, Commissariat, Depot, Inventaire
-from commissariat.permissions import EstAgent, agent_de
+from commissariat.permissions import EstAgent, EstAgentConnecte, agent_de
 from commissariat.serializers import (
     AgentSerializer,
     AlerteSerializer,
+    ChangementMotDePasseSerializer,
     CommissariatSerializer,
+    ConnexionAgentSerializer,
     DepotCreationSerializer,
     DepotSerializer,
     DossierGuichetSerializer,
@@ -75,9 +77,47 @@ class CommissariatViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(self.get_serializer(postes, many=True).data)
 
 
+class ConnexionAgentView(APIView):
+    """Connexion au guichet avec le matricule et le mot de passe donnés par KLATA."""
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+    throttle_scope = 'connexion_agent'
+
+    @swagger_auto_schema(request_body=ConnexionAgentSerializer)
+    def post(self, request):
+        serializer = ConnexionAgentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            agent = connexion.connecter(
+                serializer.validated_data['matricule'], serializer.validated_data['mot_de_passe'],
+            )
+        except connexion.ErreurConnexion as exc:
+            return erreur(str(exc), exc.statut_http)
+        return Response({**connexion.jetons(agent), 'agent': AgentSerializer(agent).data})
+
+
+class ChangementMotDePasseView(APIView):
+    """L'agent remplace son mot de passe (obligatoire avant d'ouvrir le guichet s'il est provisoire)."""
+    permission_classes = [EstAgentConnecte]
+    throttle_scope = 'connexion_agent'
+
+    @swagger_auto_schema(request_body=ChangementMotDePasseSerializer)
+    def post(self, request):
+        serializer = ChangementMotDePasseSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        agent = agent_de(request.user)
+        try:
+            connexion.changer_mot_de_passe(
+                agent, serializer.validated_data['actuel'], serializer.validated_data['nouveau'],
+            )
+        except connexion.ErreurConnexion as exc:
+            return erreur(str(exc), exc.statut_http)
+        return Response(AgentSerializer(agent).data)
+
+
 class AgentConnecteView(APIView):
-    """Profil de l'agent connecté et son poste."""
-    permission_classes = [EstAgent]
+    """Profil de l'agent connecté et son poste (indique si le mot de passe est encore provisoire)."""
+    permission_classes = [EstAgentConnecte]
 
     def get(self, request):
         return Response(AgentSerializer(agent_de(request.user)).data)
@@ -95,7 +135,9 @@ class DossierGuichetView(APIView):
         if dossier is None:
             return erreur("Aucun dossier ne correspond à ce code.", status.HTTP_404_NOT_FOUND)
         pour_restitution = services.normaliser_code(code).startswith('RET-')
-        return Response(DossierGuichetSerializer(dossier, context={'pour_restitution': pour_restitution}).data)
+        return Response(DossierGuichetSerializer(
+            dossier, context={'pour_restitution': pour_restitution, 'request': request},
+        ).data)
 
 
 class DepotViewSet(mixins.CreateModelMixin,
@@ -134,7 +176,7 @@ class DepotViewSet(mixins.CreateModelMixin,
             return erreur(str(exc), status.HTTP_429_TOO_MANY_REQUESTS)
         except services.ErreurMetier as exc:
             return erreur(str(exc))
-        return Response(DepotSerializer(depot).data, status=status.HTTP_201_CREATED)
+        return Response(DepotSerializer(depot, context={'request': request}).data, status=status.HTTP_201_CREATED)
 
 
 class ReclamationViewSet(viewsets.ViewSet):
@@ -158,7 +200,9 @@ class ReclamationViewSet(viewsets.ViewSet):
             'id': depot.pk,
             'statut': depot.statut,
             'commissariat': {'nom': depot.commissariat.libelle, 'adresse': depot.commissariat.adresse},
-            'dossier': DossierGuichetSerializer(depot.dossier, context={'pour_restitution': True}).data,
+            'dossier': DossierGuichetSerializer(
+                depot.dossier, context={'pour_restitution': True, 'request': request},
+            ).data,
         }, status=status.HTTP_201_CREATED)
 
     @swagger_auto_schema(request_body=ValidationRestitutionSerializer)

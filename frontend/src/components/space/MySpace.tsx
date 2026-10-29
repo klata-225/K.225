@@ -29,7 +29,16 @@ import Button from '../ui/Button';
 import { Field, inputClass, PhotoSlot, SHORT_DOC_NAMES } from '../declaration/formKit';
 import TestimonialForm from '../TestimonialForm';
 import PhotoCarousel, { CarouselPhoto } from './PhotoCarousel';
+import PhotoSignee, { useRechargementPartage } from '../ui/PhotoSignee';
 import { Withdrawal, WithdrawMethod, WITHDRAW_METHODS, MIN_WITHDRAWAL, methodName } from '../inventor/withdrawals';
+import FeePaymentModal from '../declaration/FeePaymentModal';
+import PaymentModal from '../payment/PaymentModal';
+import PaymentMethodPicker, {
+  PaymentMethod,
+  lastPaymentMethod,
+  paymentMethodName,
+  rememberPaymentMethod,
+} from '../payment/PaymentMethodPicker';
 import { appointmentLabel, depositSlots } from '../inventor/depositSlots';
 import { StationOption } from '../commissariat/stations';
 import { positionIn, myOwnerDossiers, myFinderDossiers, myDossiers, myFoundDeclarations, myLossDeclarations, stepOf } from '../../lib/dossiers';
@@ -231,12 +240,23 @@ export default function MySpace({
   const [planError, setPlanError] = useState('');
 
   const [reviewFor, setReviewFor] = useState<Demande | null>(null);
-  const [zoomPhoto, setZoomPhoto] = useState<string | null>(null);
+  /** Photo agrandie : dossier et rang dans son carrousel (l'adresse est relue, elle change quand le lien signé est renouvelé) */
+  const [zoomPhoto, setZoomPhoto] = useState<{ dossierId: string; index: number } | null>(null);
+  /** Liens de photos expirés : un seul rechargement de l'espace pour toutes les photos à l'écran */
+  const renouvelerPhotos = useRechargementPartage(onRefresh);
 
   // Paiement
   const [payError, setPayError] = useState('');
   /** Pourboire facultatif, versé en entier à la personne qui a trouvé la pièce */
   const [tip, setTip] = useState(0);
+  /** Opérateur choisi pour payer la récompense (le dernier utilisé, proposé par défaut) */
+  const [payMethod, setPayMethod] = useState<PaymentMethod | null>(lastPaymentMethod);
+  /** Annonce dont on paie les frais d'activation */
+  const [feeFor, setFeeFor] = useState<string | null>(null);
+  const [feeBusy, setFeeBusy] = useState(false);
+  const [feeError, setFeeError] = useState('');
+  /** Pack à payer : proposition à créer, ou pack déjà créé */
+  const [packToPay, setPackToPay] = useState<{ offer: { dossiers: number[] } | null; lotId?: string; amount?: number } | null>(null);
 
   // Pièce d'identité, exigée avant un retrait
   const [idRecto, setIdRecto] = useState<string | null>(null);
@@ -355,6 +375,10 @@ export default function MySpace({
     return photos.length > 0 ? photos : [{ label: 'Photo non fournie' }];
   };
 
+  const zoomDossier = zoomPhoto ? demandes.find(d => d.id === zoomPhoto.dossierId) : undefined;
+  const zoomCible = zoomDossier && zoomPhoto ? photosOf(zoomDossier)[zoomPhoto.index] : undefined;
+  const zoomUrl = zoomCible?.url ? { url: zoomCible.url, label: zoomCible.label } : null;
+
   const isHome = view === 'home';
 
   // ---------------------------------------------------------------- actions
@@ -404,11 +428,12 @@ export default function MySpace({
   };
 
   const submitPayment = async () => {
-    if (!payingDemande) return;
+    if (!payingDemande || !payMethod) return;
     setPayError('');
     setIsPaying(true);
+    rememberPaymentMethod(payMethod);
     try {
-      await dossiers.payerRecompense(payingDemande.id, tip);
+      await dossiers.payerRecompense(payingDemande.id, payMethod, tip);
       await onRefresh();
       setPayDone(true);
     } catch (error) {
@@ -546,8 +571,26 @@ export default function MySpace({
       'Déclaration supprimée.'
     );
 
-  const activateFound = (id: string) =>
-    runAction(`found-${id}`, null, () => frais.payer([id]), 'Annonce activée : le propriétaire peut maintenant la trouver.');
+  const activateFound = (id: string) => {
+    setFeeError('');
+    setFeeFor(id);
+  };
+
+  const confirmFee = async (method: PaymentMethod) => {
+    if (!feeFor) return;
+    setFeeBusy(true);
+    setFeeError('');
+    try {
+      await frais.payer([feeFor], method);
+      await onRefresh();
+      setFeeFor(null);
+      setSpaceNotice('Annonce activée : le propriétaire peut maintenant la trouver.');
+    } catch (error) {
+      setFeeError(errorText(error));
+    } finally {
+      setFeeBusy(false);
+    }
+  };
 
   const saveEdit = async () => {
     if (!editing) return;
@@ -581,14 +624,24 @@ export default function MySpace({
     }
   };
 
+  /** Ouvre la fenêtre de paiement du pack (choix de l'opérateur). */
+  const payPack = (offer: { dossiers: number[] } | null, lotId?: string, amount?: number) => {
+    setPackError('');
+    setPackToPay({ offer, lotId, amount });
+  };
+
   /** Crée le pack (si besoin) puis le paie en une fois. */
-  const payPack = async (offer: { dossiers: number[] } | null, lotId?: string) => {
+  const confirmPack = async (method: PaymentMethod) => {
+    if (!packToPay) return;
     setPackBusy(true);
     setPackError('');
     try {
-      const id = lotId ?? String((await dossiers.creerPack(offer!.dossiers.map(String))).id);
-      await dossiers.payerPack(id);
+      const id = packToPay.lotId ?? String((await dossiers.creerPack(packToPay.offer!.dossiers.map(String))).id);
+      // Pack créé : un nouvel essai le paie sans en créer un autre
+      setPackToPay({ ...packToPay, lotId: id });
+      await dossiers.payerPack(id, method);
       await onRefresh();
+      setPackToPay(null);
       setSpaceNotice('Pack payé. Les pièces vont être déposées au commissariat ; vous recevrez le rendez-vous.');
     } catch (error) {
       setPackError(errorText(error));
@@ -1097,7 +1150,11 @@ export default function MySpace({
                     <div className="p-4 bg-slate-50 rounded-2xl">
                       <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Votre pièce</p>
                       <div className="mt-2">
-                        <PhotoCarousel photos={photosOf(d)} onZoom={setZoomPhoto} />
+                        <PhotoCarousel
+                          photos={photosOf(d)}
+                          onZoom={index => setZoomPhoto({ dossierId: d.id, index })}
+                          onRenouveler={renouvelerPhotos}
+                        />
                       </div>
                       <p className="mt-2 text-base font-semibold text-slate-900">{piece?.ownerName ?? d.ownerName}</p>
                       <p className="text-sm text-slate-600">Trouvée : {piece?.foundPlace ?? '—'}</p>
@@ -1215,7 +1272,7 @@ export default function MySpace({
                   <span className="line-through">{fcfa(offer.montant_unitaire_total)}</span>
                   {offer.pourboires ? <>, pourboire de {fcfa(offer.pourboires)} compris</> : null}.
                 </p>
-                <Button variant="success" size="lg" className="w-full" disabled={packBusy} onClick={() => payPack(offer)}>
+                <Button variant="success" size="lg" className="w-full" disabled={packBusy} onClick={() => payPack(offer, undefined, offer.montant_pack)}>
                   <Coins className="w-5 h-5" aria-hidden="true" />
                   {packBusy ? 'Paiement…' : `Payer le pack · ${fcfa(offer.montant_pack)}`}
                 </Button>
@@ -1278,7 +1335,7 @@ export default function MySpace({
                   </div>
 
                   {/* Les pièces du dossier, recto et verso, numéro masqué avant paiement */}
-                  <PhotoCarousel photos={photosOf(d)} masked />
+                  <PhotoCarousel photos={photosOf(d)} masked onRenouveler={renouvelerPhotos} />
 
                   <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                     <div>
@@ -1761,8 +1818,12 @@ export default function MySpace({
                   </div>
                 </fieldset>
 
+                <PaymentMethodPicker value={payMethod} onChange={setPayMethod} disabled={isPaying} />
+
                 <p className="p-4 bg-slate-50 rounded-2xl text-sm text-slate-700">
-                  Vous choisirez Wave, Orange Money, MTN MoMo ou la carte bancaire sur la page sécurisée de Genius Pay.
+                  {payMethod
+                    ? `Vous allez être redirigé vers ${paymentMethodName(payMethod)} pour valider le paiement, puis ramené sur KLATA. `
+                    : 'Choisissez votre moyen de paiement. '}
                   L'argent reste bloqué chez KLATA jusqu'à la remise de la pièce au commissariat.
                 </p>
 
@@ -1772,7 +1833,7 @@ export default function MySpace({
                   </p>
                 )}
 
-                <Button variant="success" size="lg" className="w-full" disabled={isPaying} onClick={submitPayment} id="pay-submit">
+                <Button variant="success" size="lg" className="w-full" disabled={isPaying || !payMethod} onClick={submitPayment} id="pay-submit">
                   {isPaying ? (
                     <>
                       <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" aria-hidden="true" />
@@ -1781,7 +1842,7 @@ export default function MySpace({
                   ) : (
                     <>
                       <Coins className="w-5 h-5" aria-hidden="true" />
-                      Payer {fcfa(payTotal)} avec Genius Pay
+                      Payer {fcfa(payTotal)}{payMethod ? ` avec ${paymentMethodName(payMethod)}` : ''}
                     </>
                   )}
                 </Button>
@@ -1793,6 +1854,33 @@ export default function MySpace({
             </p>
           ))}
       </div>
+
+      {/* Paiements : frais d'activation d'une annonce, pack */}
+      <AnimatePresence>
+        {feeFor && (
+          <FeePaymentModal
+            isPaying={feeBusy}
+            onConfirm={method => void confirmFee(method)}
+            onCancel={() => setFeeFor(null)}
+            error={feeError}
+          />
+        )}
+        {packToPay && (
+          <PaymentModal
+            label={packToPay.offer ? `Pack de ${packToPay.offer.dossiers.length} pièces` : 'Paiement du pack'}
+            amount={packToPay.amount}
+            isPaying={packBusy}
+            onConfirm={method => void confirmPack(method)}
+            onCancel={() => setPackToPay(null)}
+            confirmId="confirm-pack-payment-btn"
+            error={packError}
+          >
+            <p className="mt-2 text-sm text-slate-600">
+              L'argent reste bloqué chez KLATA jusqu'à la remise des pièces au commissariat.
+            </p>
+          </PaymentModal>
+        )}
+      </AnimatePresence>
 
       {/* Rendez-vous de dépôt */}
       <AnimatePresence>
@@ -2055,16 +2143,17 @@ export default function MySpace({
 
       {/* Photo en grand */}
       <AnimatePresence>
-        {zoomPhoto && (
+        {zoomUrl && (
           <div className="fixed inset-0 z-50 bg-slate-900/90 flex items-center justify-center p-4" onClick={() => setZoomPhoto(null)}>
-            <motion.img
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0 }}
-              src={zoomPhoto}
-              alt="Pièce"
-              className="max-h-[85vh] max-w-full rounded-2xl"
-            />
+            <motion.div initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} className="max-w-full">
+              <PhotoSignee
+                src={zoomUrl.url}
+                alt={zoomUrl.label}
+                className="max-h-[85vh] max-w-full rounded-2xl"
+                fallbackClassName="w-[min(20rem,calc(100vw-2rem))] h-60 rounded-2xl"
+                onRenouveler={renouvelerPhotos}
+              />
+            </motion.div>
           </div>
         )}
       </AnimatePresence>

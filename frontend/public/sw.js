@@ -3,12 +3,13 @@
  *
  * - pages : réseau d'abord ; seule une page HTML valide (200, text/html) d'une
  *   adresse de l'application est gardée, et resservie hors ligne. Les autres
- *   adresses (/admin, /api, /media, administration Django…) ne passent jamais
+ *   adresses (/admin, /api, administration Django…) ne passent jamais
  *   par ce cache ;
  * - fichiers de l'application (/assets : noms hachés, immuables ; icônes) :
  *   cache d'abord, enregistrés à la première lecture, pour que les écrans déjà
  *   ouverts une fois se rouvrent hors ligne ;
- * - API et fichiers envoyés (/api, /media) : jamais mis en cache (données personnelles).
+ * - API, y compris les photos envoyées (liens signés /api/v1/fichiers/…) :
+ *   jamais mises en cache (données personnelles, liens temporaires).
  *
  * Le nom des caches change à chaque build (VERSION, injectée par vite.config.ts) :
  * les anciens caches sont supprimés à l'activation. La page demande de les vider
@@ -114,7 +115,7 @@ self.addEventListener('fetch', event => {
   if (requete.method !== 'GET') return;
   const url = new URL(requete.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/api') || url.pathname.startsWith('/media')) return;
+  if (url.pathname.startsWith('/api')) return;
 
   if (requete.mode === 'navigate') {
     // Adresse hors de l'application (administration, etc.) : le navigateur fait seul

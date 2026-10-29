@@ -15,6 +15,13 @@ class BaseTestCase(TestCase):
         client.credentials(HTTP_AUTHORIZATION=f'Bearer {RefreshToken.for_user(compte).access_token}')
         return client
 
+    def client_guichet(self, agent):
+        """Client API d'un agent connecté au guichet (jetons marqués par commissariat/connexion.py)."""
+        from commissariat.connexion import jetons
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f"Bearer {jetons(agent)['access']}")
+        return client
+
     def executer_on_commit(self):
         """
         Le rapprochement s'exécute après validation de la transaction :

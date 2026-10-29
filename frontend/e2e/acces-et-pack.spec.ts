@@ -1,6 +1,7 @@
 import { Browser, expect, Page, test } from '@playwright/test';
 import {
   connecter,
+  choisirOperateur,
   connecterAgent,
   donnees,
   lireApi,
@@ -168,7 +169,7 @@ test.describe('pack', () => {
     const inventeur = telephone(19);
     const agentTel = telephone(20);
     donnees('pack', proprietaire.api, inventeur.api, 'CNI,CNI,PERMIS');
-    const { libelle } = donnees('agent', agentTel.api, poste(1)) as { libelle: string };
+    const { libelle, matricule } = donnees('agent', agentTel.api, poste(1)) as { libelle: string; matricule: string };
 
     // 1. Aya paie le pack
     const aya = await nouvellePage(browser);
@@ -176,6 +177,8 @@ test.describe('pack', () => {
     await aya.goto('/espace/pieces-retrouvees');
     const offre = aya.locator('div').filter({ has: aya.getByText('Vos 3 pièces ensemble') }).last();
     await offre.getByRole('button', { name: /Payer le pack/ }).click();
+    await choisirOperateur(aya, 'MTN MoMo');
+    await aya.locator('#confirm-pack-payment-btn').click();
     await expect(aya.getByText(/Pack payé/)).toBeVisible();
 
     // 2. Amadou voit un code de dépôt par pièce
@@ -190,7 +193,7 @@ test.describe('pack', () => {
 
     // 3. L'agent enregistre les trois dépôts
     const agent = await nouvellePage(browser);
-    await connecterAgent(agent, agentTel.saisie);
+    await connecterAgent(agent, matricule);
     for (const code of depots) {
       await agent.goto('/commissariat');
       await agent.getByRole('button', { name: /Enregistrer un dépôt/ }).first().click();

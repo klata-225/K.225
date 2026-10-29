@@ -43,11 +43,11 @@ import {
 const AGENT: Options = { espace: 'agent' };
 
 /**
- * Paiement simulé (confirmé par la route de simulation du backend, GENIUS_PAY_MODE=simulation) :
+ * Paiement simulé (confirmé par la route de simulation du backend, PAIEMENT_MODE=simulation) :
  * - VITE_PAIEMENT_SIMULE="true" : toujours simulé, y compris dans un build ;
  * - VITE_PAIEMENT_SIMULE="false" : jamais simulé, même avec le serveur de développement ;
  * - sans variable : simulé seulement avec le serveur de développement (import.meta.env.DEV).
- * Un build de production sans variable passe donc par Genius Pay.
+ * Un build de production sans variable passe donc par le vrai paiement (Jèko).
  */
 const PAIEMENT_SIMULE = import.meta.env.VITE_PAIEMENT_SIMULE as string | undefined;
 const SIMULATION_PAIEMENT = PAIEMENT_SIMULE === 'true' || (PAIEMENT_SIMULE !== 'false' && import.meta.env.DEV);
@@ -220,7 +220,14 @@ export const documents = {
 
 // ---------------------------------------------------------------- paiements
 
-/** Ouvre le paiement puis, en local, le confirme comme le ferait Genius Pay. */
+/** Opérateur choisi par le payeur (Jèko l'envoie ensuite chez lui pour valider) */
+export type MoyenPaiement = 'wave' | 'orange' | 'mtn' | 'moov' | 'djamo';
+
+/**
+ * Ouvre le paiement : redirection vers l'opérateur, qui renvoie ensuite sur
+ * /espace?paiement=…&reference=… (voir paiements.verifier). En local, le paiement
+ * est confirmé aussitôt, comme le ferait le prestataire.
+ */
 async function payer(lancement: Promise<ApiLienPaiement>) {
   const lien = await lancement;
   if (SIMULATION_PAIEMENT) {
@@ -247,8 +254,8 @@ export const dossiers = {
   refuser: (id: string) => api.post<ApiDossier>(`/transaction/transactions/${id}/refuser_acces/`),
   annuler: (id: string) => api.post<void>(`/transaction/transactions/${id}/annuler/`),
 
-  payerRecompense: (id: string, pourboire = 0) =>
-    payer(api.post<ApiLienPaiement>(`/transaction/transactions/${id}/initier_sequestre/`, { pourboire })),
+  payerRecompense: (id: string, moyen: MoyenPaiement, pourboire = 0) =>
+    payer(api.post<ApiLienPaiement>(`/transaction/transactions/${id}/initier_sequestre/`, { pourboire, moyen })),
 
   planifierDepot: (id: string, posteId: string, date: string, heure: string) =>
     api.post<ApiDossier>(`/transaction/transactions/${id}/planifier_depot/`, {
@@ -264,7 +271,8 @@ export const dossiers = {
   /** Grille publique du pack, lue dans la configuration du serveur */
   tarifPack: () => api.get<ApiTarifPack>('/transaction/packs/tarif/', { auth: false }),
   creerPack: (ids: string[]) => api.post<{ id: number }>('/transaction/packs/', { dossiers: ids.map(Number) }),
-  payerPack: (id: string) => payer(api.post<ApiLienPaiement>(`/transaction/packs/${id}/payer/`)),
+  payerPack: (id: string, moyen: MoyenPaiement) =>
+    payer(api.post<ApiLienPaiement>(`/transaction/packs/${id}/payer/`, { moyen })),
   /** Défait le pack avant paiement : chaque pièce retrouve son tarif unitaire */
   dissoudrePack: (id: string) => api.post<void>(`/transaction/packs/${id}/dissoudre/`),
 };
@@ -273,12 +281,26 @@ export const dossiers = {
 
 export const frais = {
   /** Frais d'annonce (100 FCFA) pour une ou plusieurs pièces trouvées. */
-  async payer(decouverteIds: string[]) {
+  async payer(decouverteIds: string[], moyen: MoyenPaiement) {
     const paiement = await api.post<ApiPaiementFrais>('/transaction/paiements/', {
       declarations: decouverteIds.map(Number),
     });
-    return payer(api.post<ApiLienPaiement>(`/transaction/paiements/${paiement.id}/initier_paiement/`));
+    return payer(api.post<ApiLienPaiement>(`/transaction/paiements/${paiement.id}/initier_paiement/`, { moyen }));
   },
+};
+
+// ---------------------------------------------------------------- retour de paiement
+
+export const paiements = {
+  /**
+   * Statut réel d'un paiement, relu chez le prestataire au retour du payeur
+   * (la page de retour ne prouve rien) : en_attente, reussi, echoue ou doublon.
+   */
+  verifier: (reference: string) =>
+    api.post<{ reference: string; statut: 'en_attente' | 'reussi' | 'echoue' | 'doublon' }>(
+      '/transaction/verifier-paiement/',
+      { reference },
+    ),
 };
 
 // ---------------------------------------------------------------- argent
@@ -329,6 +351,19 @@ export const commissariat = {
     api.get<{ semaine: string[]; week_end: string[]; jours_feries?: string[] }>('/transaction/transactions/creneaux/'),
 
   // Espace agent : session de l'agent
+
+  /** Connexion au guichet par matricule et mot de passe ; ouvre la session de l'agent. */
+  async connexion(matricule: string, motDePasse: string) {
+    const reponse = await api.post<{ access: string; refresh: string; agent: ApiAgent }>(
+      '/commissariat/connexion/',
+      { matricule, mot_de_passe: motDePasse },
+      { auth: false },
+    );
+    enregistrerJetons({ access: reponse.access, refresh: reponse.refresh }, 'agent');
+    return reponse.agent;
+  },
+  changerMotDePasse: (actuel: string, nouveau: string) =>
+    api.post<ApiAgent>('/commissariat/mot-de-passe/', { actuel, nouveau }, AGENT),
   moi: () => api.get<ApiAgent>('/commissariat/moi/', AGENT),
   registre: () => toutesLesPages<ApiDepot>('/commissariat/depots/', AGENT),
   dossier: (code: string) => api.get<ApiDossierGuichet>(`/commissariat/dossiers/${encodeURIComponent(code)}/`, AGENT),
