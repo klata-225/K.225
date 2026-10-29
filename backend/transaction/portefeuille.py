@@ -1,7 +1,7 @@
 """
 Portefeuille de la personne qui a trouvé des pièces : récompenses libérées,
 moins les retraits demandés ou payés. Les retraits sont traités à la main par
-l'administration en attendant l'API de versement Genius Pay.
+l'administration en attendant les transferts Jèko.
 
 Un retrait vers un autre numéro que celui du compte exige un code envoyé par
 SMS au téléphone du compte (envoyer_code_retrait) : un jeton de connexion volé

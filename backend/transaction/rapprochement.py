@@ -4,8 +4,8 @@ des dossiers concordent. Chaque écart est journalisé en erreur (et remonte dan
 Sentry s'il est activé) pour être traité à la main.
 
 Contrôles internes, disponibles dès maintenant. La comparaison avec les
-relevés Genius Pay (paiements reçus chez le prestataire mais jamais notifiés)
-viendra avec l'API live : voir docs/A_FAIRE_AVANT_PRODUCTION.md.
+relevés Jèko (paiements reçus chez le prestataire mais jamais notifiés) est
+faite au fil de l'eau par paiement.verifier_paiements_en_attente.
 """
 import logging
 from decimal import Decimal
