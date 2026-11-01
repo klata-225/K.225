@@ -1597,7 +1597,7 @@ export default function MySpace({
                         wMethod === m.id ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200 hover:bg-slate-50'
                       }`}
                     >
-                      <img src={m.logo} alt="" referrerPolicy="no-referrer" className="w-10 h-10 rounded-xl object-cover" />
+                      <img src={m.logo} alt="" className="w-10 h-10 rounded-xl object-cover" />
                       <span className="text-xs font-medium text-slate-700 text-center leading-tight">{m.name}</span>
                     </button>
                   ))}

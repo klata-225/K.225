@@ -61,7 +61,7 @@ export function politiqueSecurite(origineApi: string | null) {
     "style-src 'self' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
     // Photos : aperçus data:/blob:, photos envoyées (liens signés de l'API : même origine ou domaine de l'API), avatars et logos des opérateurs
-    `img-src 'self' data: blob: https://api.dicebear.com https://is1-ssl.mzstatic.com${api}`,
+    `img-src 'self' data: blob: https://api.dicebear.com${api}`,
     `connect-src 'self'${api}`,
     // Caméra du lecteur de QR code
     "media-src 'self' blob:",

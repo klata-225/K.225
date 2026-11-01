@@ -10,7 +10,7 @@ export const PAYMENT_METHODS: { id: PaymentMethod; name: string; logo?: string; 
   { id: 'wave', name: 'Wave', logo: logo('wave') },
   { id: 'orange', name: 'Orange Money', logo: logo('orange') },
   { id: 'mtn', name: 'MTN MoMo', logo: logo('mtn') },
-  { id: 'moov', name: 'Moov Money', initial: 'M', color: 'bg-[#005BAA]' },
+  { id: 'moov', name: 'Moov Money', logo: '/operateurs/moov.png' },
   { id: 'djamo', name: 'Djamo', initial: 'D', color: 'bg-slate-900' },
 ];
 
@@ -61,7 +61,7 @@ export default function PaymentMethodPicker({ value, onChange, disabled, legend 
             }`}
           >
             {m.logo ? (
-              <img src={m.logo} alt="" referrerPolicy="no-referrer" className="w-9 h-9 rounded-xl object-cover" />
+              <img src={m.logo} alt="" className="w-9 h-9 rounded-xl object-cover" />
             ) : (
               <span
                 className={`w-9 h-9 rounded-xl ${m.color} text-white font-semibold flex items-center justify-center`}
