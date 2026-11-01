@@ -48,6 +48,8 @@ export type SpaceView = 'home' | 'requests' | 'matches' | 'wallet' | 'withdraw' 
 interface MySpaceProps {
   view?: SpaceView;
   onBack?: () => void;
+  /** CGU, données personnelles, anti-fraude : le pied de page n'est pas affiché une fois connecté */
+  onOpenLegal?: () => void;
   currentUser: User;
   demandes: Demande[];
   setDemandes: React.Dispatch<React.SetStateAction<Demande[]>>;
@@ -159,6 +161,7 @@ function PositionTag({ position }: { position: Position }) {
 export default function MySpace({
   view = 'home',
   onBack,
+  onOpenLegal,
   currentUser,
   demandes,
   setDemandes,
@@ -1683,6 +1686,14 @@ export default function MySpace({
         {isHome && (
           <section className="p-5 sm:p-6 bg-white border border-slate-200 rounded-3xl space-y-3" id="space-account">
             <h2 className="text-lg font-semibold text-slate-900">Mon compte</h2>
+            <button
+              type="button"
+              onClick={onOpenLegal}
+              className="block min-h-11 text-sm font-semibold text-slate-700 hover:text-slate-900 cursor-pointer"
+              id="account-legal-link"
+            >
+              Conditions et confidentialité
+            </button>
             {!deleteOpen ? (
               <button
                 type="button"

@@ -45,6 +45,7 @@ import {
 const HowItWorks = lazy(() => import('./components/HowItWorks'));
 const PricingGrid = lazy(() => import('./components/PricingGrid'));
 const DeclarationForm = lazy(() => import('./components/DeclarationForm'));
+const SECTIONS_AVEC_PIED_DE_PAGE: string[] = ['home', 'how-it-works', 'about', 'pricing', 'legal'];
 const OTPAuthModal = lazy(() => import('./components/OTPAuthModal'));
 const TrackingView = lazy(() => import('./components/TrackingView'));
 const DepotForm = lazy(() => import('./components/DepotForm'));
@@ -915,6 +916,7 @@ export default function App() {
                 setActiveSection(activeSection === 'space-withdraw' ? 'space-wallet' : 'space');
                 window.scrollTo({ top: 0 });
               }}
+              onOpenLegal={() => openLegalPage('cgu')}
               currentUser={currentUser}
               demandes={demandes}
               setDemandes={setDemandes}
@@ -1075,8 +1077,8 @@ export default function App() {
         </ErrorBoundary>
       </main>
 
-      {/* Footer bar (masqué dans l'espace commissariat) */}
-      {!isStandalonePage && (
+      {/* Pied de page : pages publiques des visiteurs (connexion et inscription s'ouvrent par-dessus l'accueil) */}
+      {SECTIONS_AVEC_PIED_DE_PAGE.includes(activeSection) && !currentUser && !estConnecte() && (
       <footer className="bg-indigo-900 text-indigo-100/70" id="main-footer">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-10">

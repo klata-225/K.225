@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { test } from '@playwright/test';
+import { verifierAccessibilite } from './outils';
 
 /**
  * Accessibilité (WCAG 2.1 AA) des pages publiques : aucune violation grave ou
@@ -26,9 +26,7 @@ for (const [nom, chemin] of PAGES) {
       undefined,
       { timeout: 5_000 }
     );
-    const resultat = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
-    const graves = resultat.violations.filter(v => v.impact === 'serious' || v.impact === 'critical');
-    const resume = graves.map(v => `${v.id} (${v.impact}) : ${v.nodes.slice(0, 3).map(n => n.target.join(' ')).join(' | ')}`);
-    expect(resume, resume.join('\n')).toEqual([]);
+    // Le bandeau des CGU apparaît après ces animations : mesure refaite s'il est encore en fondu
+    await verifierAccessibilite(page, nom);
   });
 }
