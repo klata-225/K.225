@@ -63,6 +63,8 @@ export default defineConfig({
     timezoneId: 'Africa/Abidjan',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
+    // E2E_RALENTI : pause en millisecondes entre deux actions, pour suivre le test à l'écran (--headed)
+    launchOptions: { slowMo: Number(process.env.E2E_RALENTI ?? 0) },
   },
   projects: [
     {

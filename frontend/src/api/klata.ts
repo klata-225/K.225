@@ -54,11 +54,15 @@ const SIMULATION_PAIEMENT = PAIEMENT_SIMULE === 'true' || (PAIEMENT_SIMULE !== '
 
 // ---------------------------------------------------------------- compte
 
-export const compte = {
-  envoyerCode: (telephone: string) => api.post<{ message: string; otp?: string }>('/compte/otp/envoyer/', { telephone }, { auth: false }),
+/** Connexion à un compte existant, ou création : le serveur refuse l'autre cas. */
+export type ParcoursAuth = 'connexion' | 'inscription';
 
-  async verifierCode(telephone: string, code: string, espace: Espace = 'citoyen') {
-    const reponse = await api.post<ApiConnexion>('/compte/otp/verifier/', { telephone, otp_code: code }, { auth: false });
+export const compte = {
+  envoyerCode: (telephone: string, parcours: ParcoursAuth) =>
+    api.post<{ message: string; otp?: string }>('/compte/otp/envoyer/', { telephone, parcours }, { auth: false }),
+
+  async verifierCode(telephone: string, code: string, parcours: ParcoursAuth, espace: Espace = 'citoyen') {
+    const reponse = await api.post<ApiConnexion>('/compte/otp/verifier/', { telephone, otp_code: code, parcours }, { auth: false });
     enregistrerJetons({ access: reponse.access, refresh: reponse.refresh }, espace);
     return reponse;
   },

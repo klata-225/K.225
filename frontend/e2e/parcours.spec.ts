@@ -43,6 +43,10 @@ async function pieceTrouvee(reponse: Promise<Response>) {
 const LIEN_SIGNE = /\/api\/v1\/fichiers\/[^/]+\/$/;
 const jetonDu = (url: string) => new URL(url).pathname.split('/').filter(Boolean).pop()!;
 
+/** Chemin du fichier dans un lien signé (/api/v1/fichiers/<jeton>/) */
+const fichierDuLien = (lien: string) =>
+  JSON.parse(Buffer.from(lien.split('/fichiers/')[1].split(':')[0], 'base64url').toString()).f as string;
+
 test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ browser }) => {
   // Identités propres à chaque passage : le backend de test est partagé entre les
   // répétitions (--repeat-each), un passage ne doit pas retrouver la pièce du précédent
@@ -251,8 +255,9 @@ test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ 
   // Récompense payée : le numéro complet et les photos d'origine
   const { piece: vueApres } = await pieceTrouvee(apresPaiement);
   expect(vueApres.numero_document).toBe(NUMERO);
-  expect(vueApres.photo_document).toBe(original.photo_document);
-  expect(vueApres.photo_document_verso).toBe(original.photo_document_verso);
+  // L'adresse d'une photo change avec son expiration : on compare le fichier désigné
+  expect(fichierDuLien(vueApres.photo_document)).toBe(fichierDuLien(original.photo_document));
+  expect(fichierDuLien(vueApres.photo_document_verso)).toBe(fichierDuLien(original.photo_document_verso));
   const codeRetrait = (await aya.locator('p:text("Allez la chercher avec ce code :") + p').textContent())!.trim();
   expect(codeRetrait).toMatch(/^RET-\d{6}$/);
 

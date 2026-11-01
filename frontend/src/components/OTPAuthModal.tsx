@@ -147,6 +147,11 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
       return rest;
     });
 
+  // Lu au moment du clic : pendant l'animation de bascule, l'ancien bouton reste actif
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const parcours = () => (modeRef.current === 'login' ? 'connexion' : 'inscription');
+
   const focusHeading = () => requestAnimationFrame(() => headingRef.current?.focus({ preventScroll: true }));
 
   const validate = (): Errors => {
@@ -173,7 +178,7 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
   const sendOtp = async () => {
     setIsSubmitting(true);
     try {
-      const reponse = await compte.envoyerCode(telephoneApi(phoneNumber));
+      const reponse = await compte.envoyerCode(telephoneApi(phoneNumber), parcours());
       setOnOtp(true);
       setTimer(VALIDITE_CODE);
       setOtpCode(['', '', '', '', '', '']);
@@ -186,6 +191,16 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
         if (!dejaEnSaisie) document.getElementById('otp-0')?.focus();
       }, 300);
     } catch (erreur) {
+      // Numéro sans compte à la connexion, ou déjà inscrit : on bascule vers le bon parcours
+      if (erreur instanceof ApiError && (erreur.status === 404 || erreur.status === 409)) {
+        setMode(erreur.status === 404 ? 'register' : 'login');
+        setStep(0);
+        setOnOtp(false);
+        setErrors({});
+        setNotice(erreur.message);
+        focusHeading();
+        return;
+      }
       // Le champ téléphone n'est pas affiché à la dernière étape de l'inscription : message en haut
       setErrors({ phone: messageErreur(erreur), general: messageErreur(erreur) });
     } finally {
@@ -239,7 +254,7 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
     setIsSubmitting(true);
     try {
       if (!connexionRef.current) {
-        connexionRef.current = await compte.verifierCode(telephoneApi(phoneNumber), code);
+        connexionRef.current = await compte.verifierCode(telephoneApi(phoneNumber), code, parcours());
       }
       const connexion = connexionRef.current;
       const profil = await compte.profil();
