@@ -123,7 +123,7 @@ class DeclarationSansCompteTestCase(BaseTestCase):
         self.assertFalse(DeclarationPerte.objects.get().numero_verifie)
         code = demander_code('+2250712345678')
         reponse = APIClient().post('/api/v1/compte/otp/verifier/', {
-            'telephone': '+2250712345678', 'otp_code': code,
+            'telephone': '+2250712345678', 'otp_code': code, 'parcours': 'inscription',
         }, format='json')
         self.assertEqual(reponse.status_code, 200)
         self.assertEqual(reponse.json()['declarations_rattachees'], 1)

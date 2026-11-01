@@ -366,8 +366,9 @@ class JournauxSansSecretsTestCase(BaseTestCase):
     @override_settings(SMS_BACKEND='console')
     def test_otp_absent_des_journaux(self):
         with self.assertLogs('klata.sms', 'INFO') as journaux:
-            self.assertEqual(APIClient().post('/api/v1/compte/otp/envoyer/', {'telephone': '+2250700000044'},
-                                              format='json').status_code, 200)
+            self.assertEqual(APIClient().post('/api/v1/compte/otp/envoyer/', {
+                'telephone': '+2250700000044', 'parcours': 'inscription',
+            }, format='json').status_code, 200)
         texte = '\n'.join(journaux.output)
         self.assertNotIn('0700000044', texte)
         self.assertNotRegex(texte, r'\d{6}')
