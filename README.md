@@ -79,8 +79,8 @@ Le frontend affiche `erreur`, et place `champs` sous les champs du formulaire.
 
 | Méthode | Route | Accès | Rôle |
 |---|---|---|---|
-| POST | `compte/otp/envoyer/` | public | Envoie un code OTP (`telephone` ; `type_compte` facultatif) |
-| POST | `compte/otp/verifier/` | public | Vérifie le code, renvoie `access` + `refresh` et rattache les déclarations faites sans compte (`declarations_rattachees`) |
+| POST | `compte/otp/envoyer/` | public | Envoie un code OTP (`telephone`, `parcours` : `connexion` par défaut, ou `inscription`). Connexion sans compte : 404 ; inscription d'un numéro déjà inscrit : 409 ; aucun SMS dans ces deux cas |
+| POST | `compte/otp/verifier/` | public | Vérifie le code (même `parcours`), crée le compte sur le parcours d'inscription uniquement, renvoie `access` + `refresh` et rattache les déclarations faites sans compte (`declarations_rattachees`) |
 | POST | `compte/token/refresh/` | public | Nouveau jeton d'accès |
 | POST | `compte/deconnexion/` | connecté | Révoque le jeton `refresh` |
 | GET, PATCH | `compte/profil/` | connecté | Profil de l'utilisateur connecté, avec `cgu_version`, `cgu_acceptees_le` (dernier accord) et `cgu_version_courante`. Changer nom, prénom ou photo d'identité annule `identite_verifiee` |
