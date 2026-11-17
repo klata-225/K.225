@@ -94,7 +94,7 @@ export default defineConfig(({mode}) => {
     plugins: [react(), tailwindcss(), serviceWorker(), contentSecurityPolicy(origineDe(env.VITE_API_URL))],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(__dirname, 'src'),
       },
     },
     server: {

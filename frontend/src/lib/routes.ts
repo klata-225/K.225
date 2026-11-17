@@ -22,6 +22,8 @@ const SECTION_PATHS: Record<string, string> = {
   'space-payments': '/espace/paiements',
   'space-pay': '/espace/payer',
   'space-notifications': '/espace/notifications',
+  'space-lost': '/espace/pertes',
+  'space-found': '/espace/trouvailles',
   commissariat: '/commissariat',
   supervision: '/supervision',
 };

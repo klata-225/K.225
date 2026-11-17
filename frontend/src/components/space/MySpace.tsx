@@ -16,6 +16,26 @@ import {
   Star,
   Sparkles,
   ShieldCheck,
+  Wallet,
+  FileSearch,
+  Inbox,
+  FileQuestionMark,
+  HandHelping,
+  MessagesSquare,
+  WalletMinimal,
+  MapPin,
+  CalendarDays,
+  Pencil,
+  Trash2,
+  ChevronRight,
+  ScrollText,
+  UserX,
+  UserRound,
+  EyeOff,
+  BellRing,
+  BadgeCheck,
+  ArrowDownLeft,
+  ArrowUpRight,
 } from 'lucide-react';
 import { User, Demande, DeclarationPerte, DeclarationDecouverte, Position } from '../../types';
 import { useTarifs } from '../../lib/tarifs';
@@ -26,7 +46,8 @@ import { QRCodeSVG } from 'qrcode.react';
 import { ApiError } from '../../api/client';
 import { dateFr, dateIso, telephoneApi, telephoneValide } from '../../api/conversion';
 import Button from '../ui/Button';
-import { Field, inputClass, PhotoSlot, SHORT_DOC_NAMES } from '../declaration/formKit';
+import { Field, inputClass, PhotoSlot, SHORT_DOC_NAMES, docIcon } from '../declaration/formKit';
+import { LogoWatermark } from '../ui/Logo';
 import TestimonialForm from '../TestimonialForm';
 import PhotoCarousel, { CarouselPhoto } from './PhotoCarousel';
 import PhotoSignee, { useRechargementPartage } from '../ui/PhotoSignee';
@@ -43,7 +64,17 @@ import { appointmentLabel, depositSlots } from '../inventor/depositSlots';
 import { StationOption } from '../commissariat/stations';
 import { positionIn, myOwnerDossiers, myFinderDossiers, myDossiers, myFoundDeclarations, myLossDeclarations, stepOf } from '../../lib/dossiers';
 
-export type SpaceView = 'home' | 'requests' | 'matches' | 'wallet' | 'withdraw' | 'payments' | 'pay' | 'notifications';
+export type SpaceView =
+  | 'home'
+  | 'requests'
+  | 'matches'
+  | 'wallet'
+  | 'withdraw'
+  | 'payments'
+  | 'pay'
+  | 'notifications'
+  | 'lost'
+  | 'found';
 
 interface MySpaceProps {
   view?: SpaceView;
@@ -100,6 +131,8 @@ export interface Wallet {
 }
 
 const fcfa = (n: number) => `${n.toLocaleString('fr-FR')} F`;
+/** Pour les grands montants en police de titre, qui n'a pas l'espace fine des milliers. */
+const fcfaTitre = (n: number) => fcfa(n).replace(/\u202f/g, '\u00a0');
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : 'Une erreur est survenue.');
 
@@ -118,6 +151,85 @@ const initials = (name: string) =>
     .map(part => part[0])
     .join('')
     .toUpperCase();
+
+/** Numéro ivoirien lisible : +225 07 68 35 92 82 */
+const telephoneLisible = (valeur: string) => {
+  const chiffres = valeur.replace(/\D/g, '');
+  if (chiffres.startsWith('225') && chiffres.length === 13) {
+    return `+225 ${chiffres.slice(3).replace(/(\d{2})(?=\d)/g, '$1 ')}`;
+  }
+  return valeur;
+};
+
+type Ton = 'amber' | 'emerald' | 'indigo' | 'slate';
+
+const TONS: Record<Ton, string> = {
+  amber: 'bg-amber-50 text-amber-800',
+  emerald: 'bg-emerald-50 text-emerald-800',
+  indigo: 'bg-indigo-50 text-indigo-800',
+  slate: 'bg-slate-100 text-slate-600',
+};
+
+/** Étiquette de statut : une couleur, un mot. */
+function StatusChip({ tone, pulse, children }: { tone: Ton; pulse?: boolean; children: React.ReactNode }) {
+  return (
+    <span className={`inline-flex items-center gap-1.5 shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold ${TONS[tone]}`}>
+      <span className={`w-1.5 h-1.5 rounded-full bg-current ${pulse ? 'animate-pulse' : ''}`} aria-hidden="true" />
+      {children}
+    </span>
+  );
+}
+
+/** Action discrète : un rond, une icône, le mot lu par les lecteurs d'écran et affiché au survol. */
+function IconAction({
+  icon: Icon,
+  label,
+  danger,
+  ...props
+}: { icon: React.ElementType; label: string; danger?: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      {...props}
+      className={`w-11 h-11 shrink-0 rounded-full flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 ${
+        danger ? 'bg-rose-50 text-rose-600 hover:bg-rose-100' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+      }`}
+    >
+      <Icon className="w-[18px] h-[18px]" aria-hidden="true" />
+    </button>
+  );
+}
+
+/** Titre de section, avec le nombre d'éléments. */
+function SectionTitle({ children, count }: { children: React.ReactNode; count?: number }) {
+  return (
+    <div className="flex items-center justify-between gap-3 px-1">
+      <h2 className="text-base font-semibold text-slate-900 tracking-tight">{children}</h2>
+      {count !== undefined && (
+        <span className="min-w-7 h-7 px-2 rounded-full bg-slate-200/70 text-xs font-semibold text-slate-600 flex items-center justify-center">
+          {count}
+        </span>
+      )}
+    </div>
+  );
+}
+
+const statutTrouvaille = (f: DeclarationDecouverte): { tone: Ton; label: string; pulse?: boolean } => {
+  if (!f.isFeePaid) return { tone: 'amber', label: 'Non activée' };
+  if (f.status === 'En attente') return { tone: 'emerald', label: 'En ligne', pulse: true };
+  if (f.status === 'Matché') return { tone: 'indigo', label: 'Réclamée' };
+  if (f.status === 'Clôturé') return { tone: 'slate', label: 'Clôturée' };
+  return { tone: 'slate', label: f.status };
+};
+
+const statutPerte = (l: DeclarationPerte): { tone: Ton; label: string; pulse?: boolean } => {
+  if (l.status === 'En recherche') return { tone: 'indigo', label: 'En recherche', pulse: true };
+  if (l.status === 'Correspondance trouvée') return { tone: 'emerald', label: 'Retrouvée' };
+  if (l.status === 'Clôturé') return { tone: 'slate', label: 'Clôturée' };
+  return { tone: 'amber', label: l.status };
+};
 
 const STEP_ICONS = [Search, Coins, Landmark, Check];
 
@@ -383,6 +495,16 @@ export default function MySpace({
   const zoomUrl = zoomCible?.url ? { url: zoomCible.url, label: zoomCible.label } : null;
 
   const isHome = view === 'home';
+
+  // Le compte peut ne pas encore avoir de nom : on salue alors avec le numéro, bien présenté
+  const salutation = (() => {
+    const nom = (currentUser.fullName ?? '').trim();
+    if (!nom || /^[+\d\s().-]+$/.test(nom)) {
+      return { nom: telephoneLisible(currentUser.phone || nom), initiales: null as string | null };
+    }
+    const mots = nom.split(/\s+/);
+    return { nom: mots[0], initiales: mots.slice(0, 2).map(m => m[0]).join('').toUpperCase() };
+  })();
 
   // ---------------------------------------------------------------- actions
 
@@ -672,7 +794,7 @@ export default function MySpace({
     const counterpart = owner ? dossier.inventeurName : dossier.ownerName;
 
     return (
-      <div className="p-5 bg-white border border-slate-200 rounded-3xl space-y-4">
+      <div className="p-5 bg-white rounded-3xl shadow-[0_1px_3px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.18)] space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-lg font-semibold text-slate-900 leading-snug">{dossier.docName}</p>
@@ -834,7 +956,7 @@ export default function MySpace({
   // ---------------------------------------------------------------- rendu
 
   return (
-    <div className="bg-slate-50 min-h-[calc(100vh-4rem)] py-5 sm:py-8" id="my-space">
+    <div className="bg-[#F6F7FB] min-h-[calc(100vh-4rem)] py-5 sm:py-8" id="my-space">
       <div className="max-w-3xl mx-auto px-4 sm:px-6 space-y-6">
         {/* Retour, sur les sous-pages */}
         {!isHome && (
@@ -860,7 +982,11 @@ export default function MySpace({
                         ? 'Payer la récompense'
                         : view === 'notifications'
                           ? 'Notifications'
-                          : 'Mon argent'}
+                          : view === 'lost'
+                            ? 'Mes documents perdus'
+                            : view === 'found'
+                              ? 'Mes documents trouvés'
+                              : 'Mon argent'}
             </h1>
           </header>
         )}
@@ -922,75 +1048,120 @@ export default function MySpace({
           </p>
         )}
 
-        {/* Bandeau argent */}
+        {/* Bandeau : salutation et solde */}
         {isHome && (
-          <section id="space-money" className="-mx-4 sm:mx-0 px-4 sm:px-6 pt-5 pb-14 bg-indigo-900 text-white sm:rounded-3xl">
-            <p className="text-sm text-indigo-100/80">Bonjour {currentUser.fullName.split(' ')[0]}</p>
+          <section
+            id="space-money"
+            className="relative overflow-hidden -mx-4 sm:mx-0 px-5 sm:px-7 pt-6 pb-20 text-white sm:rounded-[28px] bg-[radial-gradient(130%_120%_at_100%_0%,#1D3A8A_0%,#0A2463_48%,#061538_100%)]"
+          >
+            <LogoWatermark className="-right-10 -top-8" size="w-56 h-56" opacity={0.07} />
 
-            <div className="mt-3 flex items-end justify-between gap-4">
-              <div>
-                <p className="font-display text-4xl sm:text-5xl font-semibold leading-none">{fcfa(balance)}</p>
-                <p className="mt-1 text-sm text-indigo-100/80">disponibles</p>
+            <div className="relative flex items-center gap-3">
+              <span className="w-11 h-11 rounded-full bg-white/10 ring-1 ring-white/20 flex items-center justify-center text-sm font-semibold tracking-wide shrink-0">
+                {salutation.initiales ?? <UserRound className="w-5 h-5" aria-hidden="true" />}
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs text-indigo-100/70">Bonjour</p>
+                <p className="font-semibold truncate">{salutation.nom}</p>
               </div>
-              <div className="text-sm text-indigo-100/80 text-right space-y-1">
+              {currentUser.idVerified && (
+                <span className="ml-auto inline-flex items-center gap-1.5 shrink-0 rounded-full bg-emerald-400/15 px-2.5 py-1 text-xs font-medium text-emerald-200 ring-1 ring-emerald-300/30">
+                  <BadgeCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                  Identité vérifiée
+                </span>
+              )}
+            </div>
+
+            <p className="relative mt-8 text-[11px] font-semibold uppercase tracking-[0.2em] text-indigo-100/60">Solde disponible</p>
+            <p className="relative mt-1.5 font-display text-5xl sm:text-6xl font-semibold leading-none tracking-tight">
+              {/* Espace insécable classique : la police des titres n'a pas l'espace fine des milliers */}
+              {fcfa(balance).replace(/ /g, ' ')}
+            </p>
+
+            {(toReceive > 0 || toPay > 0) && (
+              <div className="relative mt-5 flex flex-wrap gap-2">
                 {toReceive > 0 && (
-                  <p>
+                  <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-sm ring-1 ring-white/15">
+                    <ArrowDownLeft className="w-4 h-4 text-emerald-300" aria-hidden="true" />
                     À recevoir
-                    <br />
-                    <strong className="font-mono font-semibold text-white">{fcfa(toReceive)}</strong>
-                  </p>
+                    <strong className="font-mono font-semibold">{fcfa(toReceive)}</strong>
+                  </span>
                 )}
                 {toPay > 0 && (
-                  <p>
+                  <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-sm ring-1 ring-white/15">
+                    <ArrowUpRight className="w-4 h-4 text-accent-300" aria-hidden="true" />
                     À payer
-                    <br />
-                    <strong className="font-mono font-semibold text-accent-300">{fcfa(toPay)}</strong>
-                  </p>
+                    <strong className="font-mono font-semibold text-accent-200">{fcfa(toPay)}</strong>
+                  </span>
                 )}
               </div>
-            </div>
+            )}
           </section>
         )}
 
         {/* Raccourcis */}
         {isHome && (
-          <section className="-mt-12 grid grid-cols-4 gap-2 p-4 bg-white border border-slate-200 rounded-3xl">
+          <nav
+            aria-label="Raccourcis"
+            className="relative -mt-14 grid grid-cols-4 gap-1 p-3 sm:p-4 bg-white rounded-[28px] shadow-[0_18px_40px_-20px_rgba(10,36,99,0.35)]"
+          >
             {[
-              { icon: FileText, label: 'Perdu', tone: 'bg-accent-100 text-accent-700', onClick: () => setActiveSection('declare-lost') },
-              { icon: Camera, label: 'Trouvé', tone: 'bg-emerald-100 text-emerald-700', onClick: () => setActiveSection('declare-found') },
               {
-                icon: HandHeart,
+                icon: FileQuestionMark,
+                label: 'Perdu',
+                tone: 'from-[#F2894F] to-[#D2541A] shadow-[0_10px_20px_-8px_rgba(224,92,26,0.55)]',
+                badge: 0,
+                onClick: () => setActiveSection('space-lost'),
+              },
+              {
+                icon: HandHelping,
+                label: 'Trouvé',
+                tone: 'from-[#22C38E] to-[#047857] shadow-[0_10px_20px_-8px_rgba(4,120,87,0.5)]',
+                badge: 0,
+                onClick: () => setActiveSection('space-found'),
+              },
+              {
+                icon: MessagesSquare,
                 label: 'Demandes',
-                tone: 'bg-amber-100 text-amber-700',
+                tone: 'from-[#F7C04A] to-[#D98A06] shadow-[0_10px_20px_-8px_rgba(217,138,6,0.5)]',
                 badge: accessRequests.length,
                 onClick: () => setActiveSection('space-requests'),
               },
-              { icon: Coins, label: 'Argent', tone: 'bg-slate-100 text-slate-700', onClick: () => setActiveSection('space-wallet') },
+              {
+                icon: WalletMinimal,
+                label: 'Argent',
+                tone: 'from-[#2D55B8] to-[#0A2463] shadow-[0_10px_20px_-8px_rgba(10,36,99,0.55)]',
+                onClick: () => setActiveSection('space-wallet'),
+              },
             ].map(({ icon: Icon, label, tone, badge, onClick }) => (
               <button
                 key={label}
                 type="button"
                 onClick={onClick}
-                className="flex flex-col items-center gap-2 py-2 rounded-2xl hover:bg-slate-50 cursor-pointer"
+                className="group flex flex-col items-center gap-2 py-2 rounded-2xl cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
               >
-                <span className={`relative w-14 h-14 rounded-2xl flex items-center justify-center ${tone}`}>
-                  <Icon className="w-6 h-6" aria-hidden="true" />
+                <span
+                  className={`relative w-14 h-14 rounded-[18px] bg-gradient-to-br text-white flex items-center justify-center transition-transform group-hover:-translate-y-0.5 group-active:scale-95 ${tone}`}
+                >
+                  {/* Reflet discret en haut de la tuile */}
+                  <span className="absolute inset-0 rounded-[18px] bg-gradient-to-b from-white/25 via-white/5 to-transparent ring-1 ring-inset ring-white/20" aria-hidden="true" />
+                  <Icon className="relative w-6 h-6 drop-shadow-sm" strokeWidth={2} aria-hidden="true" />
                   {!!badge && badge > 0 && (
-                    <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-rose-600 text-white text-xs font-semibold flex items-center justify-center">
+                    <span className="absolute -top-1.5 -right-1.5 min-w-5 h-5 px-1 rounded-full bg-rose-600 text-white text-[11px] font-semibold ring-2 ring-white flex items-center justify-center">
                       {badge}
                     </span>
                   )}
                 </span>
-                <span className="text-xs font-medium text-slate-700">{label}</span>
+                <span className="text-xs font-semibold text-slate-700">{label}</span>
               </button>
             ))}
-          </section>
+          </nav>
         )}
 
         {/* Mes dossiers, des deux côtés */}
         {isHome && mine.length > 0 && (
           <section className="space-y-3" id="space-dossiers">
-            <h2 className="text-lg font-semibold text-slate-900">Mes dossiers</h2>
+            <SectionTitle count={mine.length}>Mes dossiers</SectionTitle>
             {mine.map(d => (
               <DossierCard key={d.id} dossier={d} />
             ))}
@@ -998,64 +1169,92 @@ export default function MySpace({
         )}
 
         {isHome && mine.length === 0 && (
-          <section className="p-8 text-center bg-white border border-slate-200 rounded-3xl space-y-4">
-            <p className="text-slate-600">
+          <section className="p-6 sm:p-8 bg-white rounded-[28px] shadow-[0_1px_3px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.18)] text-center">
+            <span className="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-50 to-indigo-100 ring-1 ring-indigo-200/70 text-indigo-700 flex items-center justify-center">
+              {myLosses.length > 0 || myFound.length > 0 ? (
+                <BellRing className="w-6 h-6" strokeWidth={1.8} aria-hidden="true" />
+              ) : (
+                <Sparkles className="w-6 h-6" strokeWidth={1.8} aria-hidden="true" />
+              )}
+            </span>
+            <h2 className="mt-4 text-lg font-semibold text-slate-900 tracking-tight">
+              {myLosses.length > 0 || myFound.length > 0 ? 'Vous serez prévenu' : 'Par quoi commençons-nous ?'}
+            </h2>
+            <p className="mt-1.5 text-sm text-slate-600 leading-relaxed max-w-sm mx-auto">
               {myLosses.length > 0 || myFound.length > 0
-                ? 'Vos déclarations sont enregistrées. Nous vous prévenons dès qu’une correspondance apparaît.'
-                : 'Vous n’avez encore rien déclaré.'}
+                ? 'Vos déclarations sont enregistrées. Nous vous écrivons dès qu’une correspondance apparaît.'
+                : 'Déclarez un document perdu ou trouvé, en deux minutes.'}
             </p>
-            <div className="flex flex-col xs:flex-row gap-3 justify-center">
-              <Button onClick={() => setActiveSection('declare-lost')}>J'ai perdu un document</Button>
-              <Button variant="secondary" onClick={() => setActiveSection('declare-found')}>
-                J'ai trouvé un document
-              </Button>
+            <div className="mt-6 grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setActiveSection('declare-lost')}
+                className="flex flex-col items-center gap-2 p-4 rounded-2xl bg-indigo-900 text-white hover:bg-indigo-800 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
+              >
+                <FileSearch className="w-6 h-6" strokeWidth={1.8} aria-hidden="true" />
+                <span className="text-sm font-semibold leading-snug">J'ai perdu un document</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveSection('declare-found')}
+                className="flex flex-col items-center gap-2 p-4 rounded-2xl bg-white text-slate-900 ring-1 ring-slate-200 hover:bg-slate-50 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
+              >
+                <Camera className="w-6 h-6 text-emerald-700" strokeWidth={1.8} aria-hidden="true" />
+                <span className="text-sm font-semibold leading-snug">J'ai trouvé un document</span>
+              </button>
             </div>
           </section>
         )}
 
         {/* Mes déclarations de perte */}
-        {isHome && myLosses.length > 0 && (
+        {(isHome || view === 'lost') && myLosses.length > 0 && (
           <section className="space-y-3" id="space-losses">
-            <h2 className="text-lg font-semibold text-slate-900">Mes déclarations de perte</h2>
-            <ul className="bg-white border border-slate-200 rounded-3xl divide-y divide-slate-100">
+            {isHome && <SectionTitle count={myLosses.length}>Mes déclarations de perte</SectionTitle>}
+            <ul className="space-y-3">
               {myLosses.map(l => {
                 const editable = l.status === 'En recherche';
                 const busy = pendingId === `loss-${l.id}`;
+                const Icone = docIcon(l.documentTypeId);
+                const statut = statutPerte(l);
                 return (
-                  <li key={l.id} className="p-4 space-y-3">
-                    <div className="flex items-center gap-3">
-                      <span className="w-10 h-10 rounded-xl bg-accent-50 text-accent-700 flex items-center justify-center shrink-0">
-                        <FileText className="w-5 h-5" aria-hidden="true" />
+                  <li key={l.id} className="p-4 sm:p-5 bg-white rounded-3xl shadow-[0_1px_3px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.18)]">
+                    <div className="flex gap-4">
+                      <span className="w-12 h-12 rounded-2xl bg-accent-50 text-accent-700 flex items-center justify-center shrink-0">
+                        <Icone className="w-5 h-5" strokeWidth={1.8} aria-hidden="true" />
                       </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block font-medium text-slate-900 truncate">
-                          {SHORT_DOC_NAMES[l.documentTypeId] ?? l.documentTypeId} · {l.ownerName}
-                        </span>
-                        <span className="block text-sm text-slate-500 truncate">
-                          {l.status} · perdue le {dateFr(l.lostDate)} à {l.lostPlace}
-                        </span>
-                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="font-semibold text-slate-900 truncate">{SHORT_DOC_NAMES[l.documentTypeId] ?? l.documentTypeId}</p>
+                          <StatusChip tone={statut.tone} pulse={statut.pulse}>
+                            {statut.label}
+                          </StatusChip>
+                        </div>
+                        <p className="text-sm text-slate-600 truncate">{l.ownerName}</p>
+                        <p className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-500 min-w-0">
+                          <CalendarDays className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span className="shrink-0">{dateFr(l.lostDate)}</span>
+                          <MapPin className="w-3.5 h-3.5 shrink-0 ml-1" aria-hidden="true" />
+                          <span className="truncate">{l.lostPlace}</span>
+                        </p>
+                      </div>
                     </div>
                     {editable && (
-                      <div className="flex gap-2 pl-13">
-                        <button
-                          type="button"
+                      <div className="mt-4 flex items-center justify-end gap-2">
+                        <IconAction
+                          icon={Pencil}
+                          label="Modifier"
                           onClick={() => {
                             setEditError('');
                             setEditing({ kind: 'loss', id: l.id, date: l.lostDate, place: l.lostPlace, description: l.description ?? '' });
                           }}
-                          className="min-h-11 px-3 rounded-xl text-sm font-medium text-indigo-700 hover:bg-indigo-50 cursor-pointer"
-                        >
-                          Modifier
-                        </button>
-                        <button
-                          type="button"
+                        />
+                        <IconAction
+                          icon={Trash2}
+                          label={busy ? 'Suppression…' : 'Supprimer'}
+                          danger
                           disabled={busy}
                           onClick={() => deleteDeclaration('loss', l.id)}
-                          className="min-h-11 px-3 rounded-xl text-sm font-medium text-rose-700 hover:bg-rose-50 cursor-pointer disabled:opacity-50"
-                        >
-                          {busy ? 'Suppression…' : 'Supprimer'}
-                        </button>
+                        />
                       </div>
                     )}
                   </li>
@@ -1066,65 +1265,105 @@ export default function MySpace({
         )}
 
         {/* Mes annonces de pièces trouvées */}
-        {isHome && myFound.length > 0 && (
+        {(isHome || view === 'found') && myFound.length > 0 && (
           <section className="space-y-3" id="space-found">
-            <h2 className="text-lg font-semibold text-slate-900">Mes pièces déclarées trouvées</h2>
-            <ul className="bg-white border border-slate-200 rounded-3xl divide-y divide-slate-100">
+            {isHome && <SectionTitle count={myFound.length}>Mes pièces déclarées trouvées</SectionTitle>}
+            <ul className="space-y-3">
               {myFound.map(f => {
                 const editable = f.status === 'En attente';
                 const busy = pendingId === `found-${f.id}`;
+                const Icone = docIcon(f.documentTypeId);
+                const statut = statutTrouvaille(f);
                 return (
-                  <li key={f.id} className="p-4 space-y-3">
-                    <div className="flex items-center gap-3">
-                      <span className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
-                        <ShieldCheck className="w-5 h-5" aria-hidden="true" />
+                  <li key={f.id} className="p-4 sm:p-5 bg-white rounded-3xl shadow-[0_1px_3px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.18)]">
+                    <div className="flex gap-4">
+                      <span className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                        <Icone className="w-5 h-5" strokeWidth={1.8} aria-hidden="true" />
                       </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block font-medium text-slate-900 truncate">
-                          {SHORT_DOC_NAMES[f.documentTypeId] ?? f.documentTypeId} · {f.ownerName}
-                        </span>
-                        <span className="block text-sm text-slate-500 truncate">
-                          {f.isFeePaid ? f.status : 'Non activée : invisible pour le propriétaire'} · {f.foundPlace}
-                        </span>
-                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="font-semibold text-slate-900 truncate">{SHORT_DOC_NAMES[f.documentTypeId] ?? f.documentTypeId}</p>
+                          <StatusChip tone={statut.tone} pulse={statut.pulse}>
+                            {statut.label}
+                          </StatusChip>
+                        </div>
+                        <p className="text-sm text-slate-600 truncate">{f.ownerName}</p>
+                        <p className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-500 min-w-0">
+                          <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span className="truncate">{f.foundPlace}</span>
+                        </p>
+                      </div>
                     </div>
+
+                    {!f.isFeePaid && (
+                      <p className="mt-3 pl-16 flex items-start gap-1.5 text-xs leading-relaxed text-amber-700">
+                        <EyeOff className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
+                        Invisible pour le propriétaire tant qu’elle n’est pas activée.
+                      </p>
+                    )}
+
                     {editable && (
-                      <div className="flex flex-wrap gap-2 pl-13">
+                      <div className="mt-4 flex items-center gap-2">
                         {!f.isFeePaid && (
-                          <Button size="md" variant="success" disabled={busy} onClick={() => activateFound(f.id)}>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => activateFound(f.id)}
+                            className="flex-1 inline-flex items-center justify-center gap-2 h-11 px-5 rounded-full bg-gradient-to-b from-[#0E9A6E] to-[#047857] text-white text-sm font-semibold shadow-[0_8px_18px_-8px_rgba(4,120,87,0.6)] hover:brightness-110 active:scale-[0.98] transition cursor-pointer disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+                          >
+                            <Sparkles className="w-4 h-4" aria-hidden="true" />
                             {busy ? 'Paiement…' : 'Activer · 100 F'}
-                          </Button>
+                          </button>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditError('');
-                            setEditing({
-                              kind: 'found',
-                              id: f.id,
-                              date: f.foundDate,
-                              place: f.foundPlace,
-                              description: f.description ?? '',
-                            });
-                          }}
-                          className="min-h-11 px-3 rounded-xl text-sm font-medium text-indigo-700 hover:bg-indigo-50 cursor-pointer"
-                        >
-                          Modifier
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => deleteDeclaration('found', f.id)}
-                          className="min-h-11 px-3 rounded-xl text-sm font-medium text-rose-700 hover:bg-rose-50 cursor-pointer disabled:opacity-50"
-                        >
-                          Supprimer
-                        </button>
+                        <div className={`flex items-center gap-2 ${f.isFeePaid ? 'ml-auto' : ''}`}>
+                          <IconAction
+                            icon={Pencil}
+                            label="Modifier"
+                            onClick={() => {
+                              setEditError('');
+                              setEditing({
+                                kind: 'found',
+                                id: f.id,
+                                date: f.foundDate,
+                                place: f.foundPlace,
+                                description: f.description ?? '',
+                              });
+                            }}
+                          />
+                          <IconAction icon={Trash2} label="Supprimer" danger disabled={busy} onClick={() => deleteDeclaration('found', f.id)} />
+                        </div>
                       </div>
                     )}
                   </li>
                 );
               })}
             </ul>
+          </section>
+        )}
+
+        {/* Historiques vides */}
+        {view === 'lost' && myLosses.length === 0 && (
+          <section className="p-8 bg-white rounded-[28px] shadow-[0_1px_3px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.18)] text-center">
+            <p className="text-slate-600">Vous n’avez déclaré aucun document perdu.</p>
+            <button
+              type="button"
+              onClick={() => setActiveSection('declare-lost')}
+              className="mt-3 min-h-11 text-sm font-semibold text-indigo-700 hover:text-indigo-900 cursor-pointer"
+            >
+              Déclarer une perte
+            </button>
+          </section>
+        )}
+        {view === 'found' && myFound.length === 0 && (
+          <section className="p-8 bg-white rounded-[28px] shadow-[0_1px_3px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.18)] text-center">
+            <p className="text-slate-600">Vous n’avez déclaré aucun document trouvé.</p>
+            <button
+              type="button"
+              onClick={() => setActiveSection('declare-found')}
+              className="mt-3 min-h-11 text-sm font-semibold text-indigo-700 hover:text-indigo-900 cursor-pointer"
+            >
+              Déclarer un document trouvé
+            </button>
           </section>
         )}
 
@@ -1406,89 +1645,118 @@ export default function MySpace({
         {/* ------------------------------------------------ Argent */}
         {view === 'wallet' && (
           <>
-            <section className="-mx-4 sm:mx-0 px-4 sm:px-6 py-5 bg-indigo-900 text-white sm:rounded-3xl">
-              <p className="font-display text-4xl sm:text-5xl font-semibold leading-none">{fcfa(balance)}</p>
-              <p className="mt-1 text-sm text-indigo-100/80">disponibles</p>
-              <dl className="mt-4 grid grid-cols-3 gap-3 text-sm">
-                <div>
-                  <dt className="text-indigo-100/70">Reçu</dt>
-                  <dd className="font-mono font-semibold">{fcfa(received)}</dd>
-                </div>
-                <div>
-                  <dt className="text-indigo-100/70">À recevoir</dt>
-                  <dd className="font-mono font-semibold">{fcfa(toReceive)}</dd>
-                </div>
-                <div>
-                  <dt className="text-indigo-100/70">Payé</dt>
-                  <dd className="font-mono font-semibold">{fcfa(paidOut)}</dd>
-                </div>
+            {/* Carte du solde */}
+            <section className="relative overflow-hidden -mx-4 sm:mx-0 px-5 sm:px-7 pt-6 pb-6 text-white sm:rounded-[28px] bg-[radial-gradient(130%_120%_at_100%_0%,#1D3A8A_0%,#0A2463_48%,#061538_100%)] shadow-[0_24px_48px_-24px_rgba(10,36,99,0.6)]">
+              <LogoWatermark className="-right-12 -top-10" size="w-60 h-60" opacity={0.07} />
+
+              <p className="relative text-[11px] font-semibold uppercase tracking-[0.2em] text-indigo-100/60">Solde disponible</p>
+              <p className="relative mt-2 font-display text-5xl sm:text-6xl font-semibold leading-none tracking-tight">{fcfaTitre(balance)}</p>
+
+              <dl className="relative mt-6 grid grid-cols-3 gap-2">
+                {[
+                  { label: 'Reçu', valeur: received, icone: ArrowDownLeft, teinte: 'text-emerald-300' },
+                  { label: 'À recevoir', valeur: toReceive, icone: Hourglass, teinte: 'text-amber-300' },
+                  { label: 'Payé', valeur: paidOut, icone: ArrowUpRight, teinte: 'text-accent-300' },
+                ].map(({ label, valeur, icone: Icone, teinte }) => (
+                  <div key={label} className="rounded-2xl bg-white/[0.07] px-3 py-3 backdrop-blur-sm">
+                    <dt className="flex items-center gap-1.5 text-[11px] text-indigo-100/70">
+                      <Icone className={`w-3.5 h-3.5 shrink-0 ${teinte}`} aria-hidden="true" />
+                      {label}
+                    </dt>
+                    <dd className="mt-1 font-mono text-sm font-semibold truncate">{fcfa(valeur)}</dd>
+                  </div>
+                ))}
               </dl>
+
+              <button
+                type="button"
+                disabled={balance < minWithdrawal}
+                onClick={() => setActiveSection('space-withdraw')}
+                className="relative mt-6 w-full inline-flex items-center justify-center gap-2 h-12 rounded-full bg-white text-indigo-950 text-sm font-semibold shadow-[0_10px_24px_-12px_rgba(0,0,0,0.5)] hover:bg-indigo-50 active:scale-[0.99] transition cursor-pointer disabled:bg-white/15 disabled:text-white/60 disabled:shadow-none disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              >
+                <WalletMinimal className="w-[18px] h-[18px]" aria-hidden="true" />
+                Retirer mon argent
+              </button>
+              {balance < minWithdrawal && (
+                <p className="relative mt-2.5 text-center text-xs text-indigo-100/60">
+                  Retrait possible à partir de {fcfa(minWithdrawal)}.
+                </p>
+              )}
             </section>
 
             {wallet && wallet.upcoming > 0 && (
-              <p className="text-sm text-slate-600">
-                {fcfa(wallet.upcoming)} arriveront dès la remise des pièces au commissariat.
+              <p className="flex items-start gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                <Hourglass className="w-4 h-4 mt-0.5 shrink-0 text-amber-600" aria-hidden="true" />
+                <span>
+                  <strong className="font-semibold">{fcfa(wallet.upcoming)}</strong> arriveront dès la remise des pièces au
+                  commissariat.
+                </span>
               </p>
             )}
 
-            <Button size="lg" className="w-full" disabled={balance < minWithdrawal} onClick={() => setActiveSection('space-withdraw')}>
-              <Coins className="w-5 h-5" aria-hidden="true" />
-              Retirer mon argent
-            </Button>
-
+            {/* Mouvements */}
             <section className="space-y-3">
-              <h2 className="text-lg font-semibold text-slate-900">Mes mouvements</h2>
-              <ul className="bg-white border border-slate-200 rounded-3xl divide-y divide-slate-100">
+              <SectionTitle>Mes mouvements</SectionTitle>
+              <ul className="bg-white rounded-[28px] shadow-[0_1px_3px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.18)] divide-y divide-slate-100 overflow-hidden">
                 {asFinder
                   .filter(d => d.isReleased)
                   .map(d => (
-                    <li key={`in-${d.id}`} className="flex items-center gap-3 p-4">
-                      <span className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
-                        <Coins className="w-5 h-5" aria-hidden="true" />
+                    <li key={`in-${d.id}`} className="flex items-center gap-3.5 px-4 sm:px-5 py-4">
+                      <span className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                        <ArrowDownLeft className="w-5 h-5" aria-hidden="true" />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block font-medium text-slate-900 truncate">Récompense · {d.docName}</span>
-                        <span className="block text-sm text-slate-500">{d.releasedAt}</span>
+                        <span className="block font-medium text-slate-900 truncate">Récompense reçue</span>
+                        <span className="block text-xs text-slate-500 truncate">
+                          {d.docName} · {d.releasedAt}
+                        </span>
                       </span>
-                      <span className="font-mono font-semibold text-emerald-800 shrink-0">+{fcfa(rewardFor(d).share)}</span>
+                      <span className="font-mono text-[15px] font-semibold text-emerald-600 shrink-0">+{fcfa(rewardFor(d).share)}</span>
                     </li>
                   ))}
 
                 {asOwner
                   .filter(d => d.isPaid)
                   .map(d => (
-                    <li key={`out-${d.id}`} className="flex items-center gap-3 p-4">
-                      <span className="w-10 h-10 rounded-full bg-accent-50 text-accent-700 flex items-center justify-center shrink-0">
+                    <li key={`out-${d.id}`} className="flex items-center gap-3.5 px-4 sm:px-5 py-4">
+                      <span className="w-11 h-11 rounded-2xl bg-accent-50 text-accent-600 flex items-center justify-center shrink-0">
                         <ShieldCheck className="w-5 h-5" aria-hidden="true" />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block font-medium text-slate-900 truncate">Récompense payée · {d.docName}</span>
-                        <span className="block text-sm text-slate-500">{d.date}</span>
+                        <span className="block font-medium text-slate-900 truncate">Récompense payée</span>
+                        <span className="block text-xs text-slate-500 truncate">
+                          {d.docName} · {d.date}
+                        </span>
                       </span>
-                      <span className="font-mono font-semibold text-slate-700 shrink-0">−{fcfa(rewardFor(d).total)}</span>
+                      <span className="font-mono text-[15px] font-semibold text-slate-800 shrink-0">−{fcfa(rewardFor(d).total)}</span>
                     </li>
                   ))}
 
                 {withdrawals.map(w => (
-                  <li key={w.id} className="flex items-center gap-3 p-4">
-                    <span className="w-10 h-10 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
-                      <ArrowRight className="w-5 h-5" aria-hidden="true" />
+                  <li key={w.id} className="flex items-center gap-3.5 px-4 sm:px-5 py-4">
+                    <span className="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                      <WalletMinimal className="w-5 h-5" aria-hidden="true" />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block font-medium text-slate-900 truncate">Retrait {methodName(w.method)}</span>
-                      <span className="block text-sm text-slate-500">
-                        {new Date(w.createdAt).toLocaleDateString('fr-FR')} ·{' '}
+                      <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                        {new Date(w.createdAt).toLocaleDateString('fr-FR')}
                         {w.status === 'paye' ? (
-                          <span className="text-emerald-700">Envoyé</span>
+                          <StatusChip tone="emerald">Envoyé</StatusChip>
                         ) : w.status === 'rejete' ? (
-                          <span className="text-rose-700">Rejeté{w.rejectReason ? ` : ${w.rejectReason}` : ''}, montant rendu</span>
+                          <StatusChip tone="slate">Rejeté, montant rendu</StatusChip>
                         ) : (
-                          <span className="text-amber-700">En cours de traitement</span>
+                          <StatusChip tone="amber" pulse>
+                            En cours
+                          </StatusChip>
                         )}
                       </span>
+                      {w.status === 'rejete' && w.rejectReason && (
+                        <span className="mt-1 block text-xs text-rose-600">{w.rejectReason}</span>
+                      )}
                     </span>
                     <span
-                      className={`font-mono font-semibold shrink-0 ${w.status === 'rejete' ? 'text-slate-400 line-through' : 'text-slate-700'}`}
+                      className={`font-mono text-[15px] font-semibold shrink-0 ${w.status === 'rejete' ? 'text-slate-400 line-through' : 'text-slate-800'}`}
                     >
                       −{fcfa(w.amount)}
                     </span>
@@ -1496,7 +1764,13 @@ export default function MySpace({
                 ))}
 
                 {received === 0 && paidOut === 0 && withdrawals.length === 0 && (
-                  <li className="p-8 text-center text-slate-600">Aucun mouvement pour le moment.</li>
+                  <li className="px-6 py-10 text-center">
+                    <span className="mx-auto w-12 h-12 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center">
+                      <Coins className="w-5 h-5" aria-hidden="true" />
+                    </span>
+                    <p className="mt-3 text-sm text-slate-600">Aucun mouvement pour le moment.</p>
+                    <p className="mt-1 text-xs text-slate-400">Vos récompenses et vos retraits apparaîtront ici.</p>
+                  </li>
                 )}
               </ul>
             </section>
@@ -1684,15 +1958,19 @@ export default function MySpace({
 
         {/* ------------------------------------------------ Mon compte */}
         {isHome && (
-          <section className="p-5 sm:p-6 bg-white border border-slate-200 rounded-3xl space-y-3" id="space-account">
-            <h2 className="text-lg font-semibold text-slate-900">Mon compte</h2>
+          <section className="bg-white rounded-[28px] shadow-[0_1px_3px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.18)] overflow-hidden" id="space-account">
+            <h2 className="px-5 sm:px-6 pt-5 pb-2 text-base font-semibold text-slate-900 tracking-tight">Mon compte</h2>
             <button
               type="button"
               onClick={onOpenLegal}
-              className="block min-h-11 text-sm font-semibold text-slate-700 hover:text-slate-900 cursor-pointer"
+              className="w-full flex items-center gap-3 px-5 sm:px-6 py-3.5 text-left hover:bg-slate-50 transition-colors cursor-pointer"
               id="account-legal-link"
             >
-              Conditions et confidentialité
+              <span className="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                <ScrollText className="w-5 h-5" strokeWidth={1.8} aria-hidden="true" />
+              </span>
+              <span className="flex-1 text-sm font-medium text-slate-800">Conditions et confidentialité</span>
+              <ChevronRight className="w-4 h-4 text-slate-400" aria-hidden="true" />
             </button>
             {!deleteOpen ? (
               <button
@@ -1701,13 +1979,17 @@ export default function MySpace({
                   setDeleteOpen(true);
                   setDeleteError('');
                 }}
-                className="inline-flex items-center min-h-11 text-sm font-semibold text-rose-700 hover:text-rose-800 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-500 rounded-lg"
+                className="w-full flex items-center gap-3 px-5 sm:px-6 py-3.5 border-t border-slate-100 text-left hover:bg-rose-50/60 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-rose-500"
                 id="account-delete-open"
               >
-                Supprimer mon compte
+                <span className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                  <UserX className="w-5 h-5" strokeWidth={1.8} aria-hidden="true" />
+                </span>
+                <span className="flex-1 text-sm font-semibold text-rose-700">Supprimer mon compte</span>
+                <ChevronRight className="w-4 h-4 text-rose-300" aria-hidden="true" />
               </button>
             ) : (
-              <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl space-y-3" id="account-delete-confirm" role="group" aria-labelledby="account-delete-title">
+              <div className="mx-4 sm:mx-5 mb-5 p-4 bg-rose-50 border border-rose-200 rounded-2xl space-y-3" id="account-delete-confirm" role="group" aria-labelledby="account-delete-title">
                 <p id="account-delete-title" className="font-semibold text-rose-900">
                   Supprimer définitivement votre compte ?
                 </p>

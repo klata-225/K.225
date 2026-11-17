@@ -68,10 +68,10 @@ class MasquageAvantPaiementTestCase(MediaTemporaireMixin, DossierTestCase):
     def detail(self, client):
         return client.get(self.url).json()['declaration_decouverte_detail']
 
-    def test_numero_masque_et_nom_visible(self):
+    def test_numero_et_nom_masques(self):
         detail = self.detail(self.client_perdant)
         self.assertEqual(detail['numero_document'], '••••••877')
-        self.assertEqual(detail['nom_sur_document'], 'KOUASSI AYA MARIE')
+        self.assertEqual(detail['nom_sur_document'], 'KO••••I A•• M•••E')
 
     def test_photos_floutees_jamais_l_original(self):
         detail = self.detail(self.client_perdant)
@@ -107,16 +107,19 @@ class MasquageAvantPaiementTestCase(MediaTemporaireMixin, DossierTestCase):
         self.payer()
         detail = self.detail(self.client_perdant)
         self.assertEqual(detail['numero_document'], 'CI-998877')
+        self.assertEqual(detail['nom_sur_document'], 'KOUASSI AYA MARIE')
         self.assertEqual(fichier_du_lien(detail['photo_document']), self.decouverte.photo_document.name)
 
     def test_rembourse_reste_masque(self):
         Transaction.objects.update(statut='rembourse')
         self.assertEqual(self.detail(self.client_perdant)['numero_document'], '••••••877')
+        self.assertEqual(self.detail(self.client_perdant)['nom_sur_document'], 'KO••••I A•• M•••E')
 
     def test_inventeur_et_admin_voient_l_original(self):
         for client in (self.client_inventeur, self.client_pour(creer_compte(is_staff=True))):
             detail = self.detail(client)
             self.assertEqual(detail['numero_document'], 'CI-998877')
+            self.assertEqual(detail['nom_sur_document'], 'KOUASSI AYA MARIE')
             self.assertEqual(fichier_du_lien(detail['photo_document']), self.decouverte.photo_document.name)
 
     def test_apercu_purge_avec_la_photo(self):
@@ -137,6 +140,14 @@ class NumeroMasqueTestCase(BaseTestCase):
         self.assertEqual(masquer_numero(''), '')
         self.assertEqual(masquer_numero(None), '')
         self.assertEqual(masquer_numero('AB'), '••')
+
+    def test_masquage_du_nom(self):
+        from transaction.serializers.transaction_serializer import masquer_nom
+        self.assertEqual(masquer_nom('KOUASSI AMANI JEAN'), 'KO••••I A•••I J••N')
+        self.assertEqual(masquer_nom("N'GUESSAN Kouakou-Yao"), "N'GU••••N Ko••••u-Y••")
+        self.assertEqual(masquer_nom('DJABIA AKA EMMANUEL'), 'DJ•••A A•• EM•••••L')
+        self.assertEqual(masquer_nom(''), '')
+        self.assertEqual(masquer_nom(None), '')
 
 
 class RegistreDepotTestCase(DossierTestCase):

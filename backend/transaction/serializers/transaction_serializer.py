@@ -19,6 +19,29 @@ def masquer_numero(numero):
     return '•' * (len(numero) - 3) + numero[-3:]
 
 
+def _masquer_mot(mot):
+    if len(mot) <= 3:
+        return mot[:1] + '•' * (len(mot) - 1)
+    debut = 2 if len(mot) >= 6 else 1
+    return mot[:debut] + '•' * (len(mot) - debut - 1) + mot[-1]
+
+
+def masquer_nom(nom):
+    """
+    Nom et prénoms avant paiement : le début et la fin de chaque mot restent
+    lisibles (KOUASSI AMANI JEAN -> KO••••I A•••I J••N), assez pour que le
+    propriétaire se reconnaisse, pas pour recopier le nom.
+    """
+    resultat, mot = [], ''
+    for caractere in nom or '':
+        if caractere.isalpha():
+            mot += caractere
+        else:
+            resultat.append(_masquer_mot(mot) + caractere)
+            mot = ''
+    return ''.join(resultat) + _masquer_mot(mot)
+
+
 class ResumePerteSerializer(serializers.ModelSerializer):
     """
     Ce que le demandeur a déclaré : sert à la personne qui a trouvé la pièce
@@ -106,7 +129,7 @@ class TransactionSerializer(serializers.ModelSerializer):
         """
         La personne qui a trouvé la pièce voit tout. Le demandeur ne voit la
         photo et le numéro qu'une fois l'accès accordé, et seulement masqués
-        (aperçu flouté, fin du numéro) tant que la récompense n'est pas payée.
+        (aperçu flouté, fin du numéro, lettres du nom) tant que la récompense n'est pas payée.
         """
         decouverte = obj.declaration_decouverte
         if decouverte is None:
@@ -131,7 +154,9 @@ class TransactionSerializer(serializers.ModelSerializer):
             # Avant paiement : le lien de l'aperçu flouté, jamais celui de l'original
             photo = apercu if masque else (lambda image: image.name if image else None)
             detail.update({
-                'nom_sur_document': decouverte.nom_sur_document,
+                'nom_sur_document': (
+                    masquer_nom(decouverte.nom_sur_document) if masque else decouverte.nom_sur_document
+                ),
                 'numero_document': (
                     masquer_numero(decouverte.numero_document) if masque else decouverte.numero_document
                 ),

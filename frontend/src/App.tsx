@@ -73,6 +73,8 @@ const SPACE_SECTIONS = [
   'space-payments',
   'space-pay',
   'space-notifications',
+  'space-lost',
+  'space-found',
 ];
 
 /** Jeton de décharge présent dans l'adresse (QR scanné au guichet), retiré aussitôt de la barre d'adresse. */
@@ -750,6 +752,8 @@ export default function App() {
     'space-payments',
     'space-pay',
     'space-notifications',
+    'space-lost',
+    'space-found',
   ].includes(activeSection);
 
   const agentInfo = agent
@@ -910,7 +914,11 @@ export default function App() {
                             ? 'pay'
                             : activeSection === 'space-notifications'
                               ? 'notifications'
-                              : 'home'
+                              : activeSection === 'space-lost'
+                                ? 'lost'
+                                : activeSection === 'space-found'
+                                  ? 'found'
+                                  : 'home'
               }
               onBack={() => {
                 setActiveSection(activeSection === 'space-withdraw' ? 'space-wallet' : 'space');
