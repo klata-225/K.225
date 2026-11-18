@@ -1,5 +1,6 @@
 from django import forms
 from django.contrib import admin, messages
+from unfold.admin import ModelAdmin
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 
@@ -9,7 +10,7 @@ from commissariat.models import Agent, Alerte, Commissariat, Depot, Inventaire, 
 
 
 @admin.register(Commissariat)
-class CommissariatAdmin(admin.ModelAdmin):
+class CommissariatAdmin(ModelAdmin):
     list_display = ['code', 'nom', 'ville', 'commune', 'quartier', 'telephone', 'latitude', 'longitude',
                     'ouvert', 'ouvert_weekend', 'active']
     list_filter = ['ville', 'commune', 'ouvert', 'ouvert_weekend', 'active']
@@ -55,7 +56,7 @@ class AgentForm(forms.ModelForm):
 
 
 @admin.register(Agent)
-class AgentAdmin(admin.ModelAdmin):
+class AgentAdmin(ModelAdmin):
     """
     Création d'un agent : créer d'abord son compte (téléphone) dans « Comptes »,
     puis le profil ici avec un mot de passe provisoire. L'agent se connecte au
@@ -84,7 +85,7 @@ class AgentAdmin(admin.ModelAdmin):
 
 
 @admin.register(Depot)
-class DepotAdmin(PhotosPriveesAdmin, admin.ModelAdmin):
+class DepotAdmin(PhotosPriveesAdmin, ModelAdmin):
     """Registre en consultation : les dépôts et restitutions passent par le guichet."""
     list_display = ['dossier', 'commissariat', 'statut', 'etat_piece', 'agent_depot', 'date_depot', 'date_restitution']
     list_filter = ['statut', 'commissariat', 'etat_piece']
@@ -107,14 +108,14 @@ class DepotAdmin(PhotosPriveesAdmin, admin.ModelAdmin):
 
 
 @admin.register(Alerte)
-class AlerteAdmin(admin.ModelAdmin):
+class AlerteAdmin(ModelAdmin):
     list_display = ['code', 'type_document', 'nom_proprietaire', 'gravite', 'statut', 'agent', 'created_at']
     list_filter = ['gravite', 'statut']
     search_fields = ['nom_proprietaire', 'type_document']
 
 
 @admin.register(JournalGuichet)
-class JournalGuichetAdmin(admin.ModelAdmin):
+class JournalGuichetAdmin(ModelAdmin):
     """Journal d'audit : consultation seulement (vérifier l'intégrité : manage.py verifier_journal)."""
     list_display = ['created_at', 'action', 'commissariat_id', 'agent_id', 'dossier_id', 'depot_id']
     list_filter = ['action']
@@ -132,7 +133,7 @@ class JournalGuichetAdmin(admin.ModelAdmin):
 
 
 @admin.register(Inventaire)
-class InventaireAdmin(admin.ModelAdmin):
+class InventaireAdmin(ModelAdmin):
     list_display = ['commissariat', 'created_at', 'agent', 'pieces_attendues', 'conforme']
     list_filter = ['commissariat']
     readonly_fields = ['commissariat', 'agent', 'pieces_attendues', 'manquants', 'commentaire', 'created_at']

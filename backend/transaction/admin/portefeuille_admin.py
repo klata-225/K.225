@@ -1,11 +1,12 @@
 from django.contrib import admin, messages
+from unfold.admin import ModelAdmin
 
 from transaction import portefeuille, reversement
 from transaction.models import Lot, ReferencePaiement, Retrait, ReversementPolice
 
 
 @admin.register(Retrait)
-class RetraitAdmin(admin.ModelAdmin):
+class RetraitAdmin(ModelAdmin):
     """
     Traitement manuel des retraits (en attendant l'API de versement) :
     1. faire le transfert Mobile Money au numéro indiqué ;
@@ -50,7 +51,7 @@ class RetraitAdmin(admin.ModelAdmin):
 
 
 @admin.register(ReversementPolice)
-class ReversementPoliceAdmin(admin.ModelAdmin):
+class ReversementPoliceAdmin(ModelAdmin):
     """
     Reversement manuel de la part de la police :
     1. dans « Commissariats », sélectionner le poste et choisir « Préparer le
@@ -98,7 +99,7 @@ class ReversementPoliceAdmin(admin.ModelAdmin):
 
 
 @admin.register(Lot)
-class LotAdmin(admin.ModelAdmin):
+class LotAdmin(ModelAdmin):
     list_display = ['pk', 'perdant', 'inventeur', 'montant_recompense', 'statut', 'date_paiement', 'created_at']
     list_filter = ['statut']
     search_fields = ['perdant__telephone', 'inventeur__telephone', 'reference_genius']
@@ -111,7 +112,7 @@ class LotAdmin(admin.ModelAdmin):
 
 
 @admin.register(ReferencePaiement)
-class ReferencePaiementAdmin(admin.ModelAdmin):
+class ReferencePaiementAdmin(ModelAdmin):
     """Historique des liens de paiement. Filtrer sur « doublon » pour les paiements à rembourser."""
     list_display = ['reference', 'montant', 'moyen', 'statut', 'dossier', 'lot', 'paiement_declaration', 'created_at',
                     'traitee_le']

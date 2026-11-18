@@ -1,0 +1,70 @@
+{% extends 'admin/klata/base.html' %}
+
+{% block surtitre %}Commissariats partenaires{% endblock %}
+{% block titre %}Commissariats{% endblock %}
+
+{% block actions %}
+  <a class="kl-bouton kl-bouton-plein" href="{{ lien_ajout }}">
+    <span class="material-symbols-outlined" aria-hidden="true">add</span>
+    Ajouter un commissariat
+  </a>
+{% endblock %}
+
+{% block kl %}
+<section class="kl-chiffres" aria-label="Chiffres">
+  {% for c in chiffres %}
+    <div class="kl-chiffre"><p>{{ c.label }}</p><strong>{{ c.valeur }}</strong></div>
+  {% endfor %}
+</section>
+
+<section class="kl-rangee" style="align-items: flex-start">
+  <div class="kl-large kl-cartes">
+    {% for p in postes %}
+      <article class="kl-carte" style="display: flex; flex-direction: column; gap: 16px">
+        <div style="display: flex; align-items: flex-start; gap: 12px">
+          <span class="kl-tuile kl-bleu"><span class="material-symbols-outlined" aria-hidden="true">local_police</span></span>
+          <div style="flex: 1; min-width: 0">
+            <h2 class="kl-h2" style="font-size: 16px"><a href="{{ p.lien }}" style="color: #0F172A">{{ p.nom }}</a></h2>
+            <p class="kl-sous" style="margin-top: 2px">{{ p.ville }}{% if p.quartier %} · {{ p.quartier }}{% endif %}</p>
+          </div>
+          {% if p.alertes %}
+            <span class="kl-puce kl-attente">{{ p.alertes }} alerte{{ p.alertes|pluralize }}</span>
+          {% elif not p.ouvert %}
+            <span class="kl-puce kl-neutre">Fermé aux dépôts</span>
+          {% endif %}
+        </div>
+        <dl style="margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+          <div class="kl-mini"><dt>En garde</dt><dd>{{ p.garde }}</dd></div>
+          <div class="kl-mini"><dt>Dépôts prévus</dt><dd>{{ p.prevus }}</dd></div>
+          <div class="kl-mini"><dt>Agents</dt><dd>{{ p.agents }}</dd></div>
+        </dl>
+        <a class="kl-lien" href="{{ p.registre }}">Ouvrir le registre →</a>
+      </article>
+    {% empty %}
+      <p class="kl-vide">Aucun commissariat enregistré.</p>
+    {% endfor %}
+  </div>
+
+  <aside class="kl-carte kl-etroit" aria-label="Alertes">
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+      <h2 class="kl-h2">Alertes</h2>
+      <a class="kl-lien" href="{{ lien_alertes }}">Tout voir</a>
+    </div>
+    {% if alertes %}
+      <ul class="kl-liste">
+        {% for a in alertes %}
+          <li style="flex-wrap: nowrap; align-items: flex-start; gap: 12px">
+            <span class="kl-tuile kl-orange" style="width: 36px; height: 36px; border-radius: 12px"><span class="material-symbols-outlined" aria-hidden="true" style="font-size: 18px">warning</span></span>
+            <div>
+              <a href="{{ a.lien }}" style="display: block; font-size: 14px; font-weight: 600; color: #0F172A">{{ a.titre }}</a>
+              <p class="kl-sous" style="margin-top: 2px">{{ a.detail }}</p>
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="kl-vide">Aucune alerte en cours.</p>
+    {% endif %}
+  </aside>
+</section>
+{% endblock %}

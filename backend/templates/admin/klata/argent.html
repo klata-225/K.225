@@ -1,0 +1,91 @@
+{% extends 'admin/klata/base.html' %}
+
+{% block surtitre %}Dossiers et argent{% endblock %}
+{% block titre %}Argent{% endblock %}
+
+{% block actions %}
+  <a class="kl-bouton kl-bouton-clair" href="{{ lien_dossiers }}">
+    <span class="material-symbols-outlined" aria-hidden="true">folder_open</span>
+    Tous les dossiers
+  </a>
+{% endblock %}
+
+{% block kl %}
+<section class="kl-grille" aria-label="Résumé">
+  <div class="kl-carte kl-sequestre">
+    <p class="kl-etiquette" style="color: rgba(224,231,255,0.8)">En séquestre</p>
+    <p class="kl-montant">{{ sequestre }}</p>
+    <p style="margin: 10px 0 0; font-size: 13px; color: rgba(224,231,255,0.8)">{{ sequestre_nb }} dossier{{ sequestre_nb|pluralize }} · libéré à la remise</p>
+  </div>
+  <a class="kl-carte kl-indicateur" href="{{ lien_retraits }}">
+    <p class="kl-etiquette" style="color: #475569">Retraits en attente</p>
+    <p class="kl-valeur">{{ retraits_total }}</p>
+    <p class="kl-sous">{{ retraits_nb }} demande{{ retraits_nb|pluralize }} à valider</p>
+  </a>
+  <a class="kl-carte kl-indicateur" href="{{ lien_reversements }}">
+    <p class="kl-etiquette" style="color: #475569">Part police à reverser</p>
+    <p class="kl-valeur">{{ police_total }}</p>
+    <p class="kl-sous">{{ police_nb }} reversement{{ police_nb|pluralize }} à verser</p>
+  </a>
+</section>
+
+<section class="kl-carte">
+  <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+    <h2 class="kl-h2">Retraits à valider</h2>
+    <a class="kl-lien" href="{{ lien_retraits }}">Voir la liste complète</a>
+  </div>
+  {% if retraits %}
+    <ul class="kl-liste">
+      {% for r in retraits %}
+        <li>
+          <span class="kl-avatar">{{ r.initiales }}</span>
+          <div style="flex: 1 1 200px; min-width: 0">
+            <p style="margin: 0; font-weight: 700">{{ r.nom }}</p>
+            <p style="margin: 2px 0 0; font-size: 13px; color: #475569"><i class="kl-point" style="background: {{ r.couleur }}"></i>{{ r.operateur }} · <span class="kl-mono">{{ r.tel }}</span> · demandé le {{ r.demande_le|date:"j M" }}</p>
+          </div>
+          <span class="kl-puce {% if r.verifiee %}kl-ok{% else %}kl-attente{% endif %}">{% if r.verifiee %}Identité vérifiée{% else %}Identité à vérifier{% endif %}</span>
+          <p style="margin: 0; min-width: 130px; text-align: right; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums">{{ r.montant }}</p>
+          <a class="kl-bouton kl-bouton-plein kl-bouton-petit" href="{{ r.lien }}">Traiter</a>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="kl-vide">Aucun retrait en attente.</p>
+  {% endif %}
+</section>
+
+<section class="kl-carte">
+  <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+    <h2 class="kl-h2">Reversements à la police</h2>
+    <a class="kl-lien" href="{{ lien_reversements }}">Voir la liste complète</a>
+  </div>
+  {% if reversements %}
+    <div style="margin-top: 14px; overflow-x: auto">
+      <table class="kl-table">
+        <thead>
+          <tr>
+            <th scope="col">Commissariat</th>
+            <th scope="col">Préparé le</th>
+            <th scope="col">Documents rendus</th>
+            <th scope="col">Statut</th>
+            <th scope="col">Montant</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for v in reversements %}
+            <tr>
+              <td style="font-weight: 600"><a class="kl-lien" style="font-size: 14px" href="{{ v.lien }}">{{ v.poste }}</a></td>
+              <td style="color: #475569">{{ v.periode|date:"j M Y" }}</td>
+              <td style="color: #475569; font-variant-numeric: tabular-nums">{{ v.rendus }}</td>
+              <td><span class="kl-puce kl-{{ v.ton }}">{{ v.statut }}</span></td>
+              <td style="font-weight: 700; font-variant-numeric: tabular-nums">{{ v.montant }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="kl-vide">Aucun reversement préparé pour le moment.</p>
+  {% endif %}
+</section>
+{% endblock %}

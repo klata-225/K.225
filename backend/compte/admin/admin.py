@@ -1,24 +1,49 @@
 from django.contrib import admin, messages
+from unfold.admin import ModelAdmin
 from django.utils import timezone
-from django.contrib.auth.admin import UserAdmin
+from django.contrib.auth.admin import GroupAdmin as BaseGroupAdmin, UserAdmin
+from django.contrib.auth.models import Group
+from unfold.forms import AdminPasswordChangeForm
 
+from base.affichage_admin import pastille, personne
 from base.fichiers import PhotosPriveesAdmin, vignettes_admin
 from compte.models import CodeOTP, Compte, Consentement
 
 
 @admin.register(Compte)
-class CompteAdmin(PhotosPriveesAdmin, UserAdmin):
+class CompteAdmin(PhotosPriveesAdmin, UserAdmin, ModelAdmin):
 
-    list_display = [
-        'telephone',
-        'first_name',
-        'last_name',
-        'is_verified',
-        'identite_verifiee',
-        'risque',
-        'is_staff',
-        'date_joined'
-    ]
+    change_password_form = AdminPasswordChangeForm
+
+    # Liste façon prototype : une cellule « citoyen », des étiquettes en clair
+    list_display = ['citoyen', 'numero', 'identite', 'risque', 'role', 'date_joined']
+    list_display_links = ['citoyen']
+    search_help_text = 'Rechercher par numéro, prénom ou nom'
+    list_per_page = 25
+
+    @admin.display(description='Citoyen', ordering='last_name')
+    def citoyen(self, compte):
+        return personne(f'{compte.first_name} {compte.last_name}'.strip(), compte.telephone)
+
+    @admin.display(description='Numéro', ordering='is_verified')
+    def numero(self, compte):
+        return pastille('Vérifié', 'ok') if compte.is_verified else pastille('Non vérifié', 'attente')
+
+    @admin.display(description="Pièce d'identité", ordering='identite_verifiee')
+    def identite(self, compte):
+        if compte.identite_verifiee:
+            return pastille('Vérifiée', 'ok')
+        if compte.piece_identite_recto:
+            return pastille('En vérification', 'attente')
+        return pastille('Non envoyée', 'neutre')
+
+    @admin.display(description='Rôle', ordering='is_staff')
+    def role(self, compte):
+        if compte.is_superuser:
+            return pastille('Administrateur', 'navy')
+        if compte.is_staff:
+            return pastille('Équipe KLATA', 'bleu')
+        return pastille('Citoyen', 'neutre')
     list_filter = ['is_verified', 'identite_verifiee', 'is_staff', 'is_active']
     actions = ['valider_identite']
     search_fields = ['telephone', 'first_name', 'last_name']
@@ -31,9 +56,11 @@ class CompteAdmin(PhotosPriveesAdmin, UserAdmin):
 
     @admin.display(description="Risque")
     def risque(self, compte):
-        from transaction.risque import evaluer
+        from transaction.risque import SEUIL_A_SURVEILLER, evaluer
         score, raisons = evaluer(compte)
-        return f"{score} — {'; '.join(raisons)}" if raisons else score
+        if not raisons:
+            return pastille('Aucun', 'ok')
+        return pastille(f"{score} · {'; '.join(raisons)}", 'erreur' if score >= SEUIL_A_SURVEILLER else 'attente')
 
     @admin.action(description="Valider la pièce d'identité (après comparaison des photos)")
     def valider_identite(self, request, queryset):
@@ -73,7 +100,7 @@ class CompteAdmin(PhotosPriveesAdmin, UserAdmin):
 
 
 @admin.register(CodeOTP)
-class CodeOTPAdmin(admin.ModelAdmin):
+class CodeOTPAdmin(ModelAdmin):
     """Suivi des envois de codes (abus, numéros bloqués). Consultation seulement."""
     list_display = ['telephone', 'usage', 'created_at', 'tentatives', 'utilise', 'expire_le']
     list_filter = ['utilise', 'usage']
@@ -85,7 +112,7 @@ class CodeOTPAdmin(admin.ModelAdmin):
 
 
 @admin.register(Consentement)
-class ConsentementAdmin(admin.ModelAdmin):
+class ConsentementAdmin(ModelAdmin):
     """Preuves d'accord aux conditions d'utilisation. Consultation seulement."""
     list_display = ['compte', 'version', 'accepte_le', 'adresse_ip']
     list_filter = ['version']
@@ -97,3 +124,12 @@ class ConsentementAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return False
+
+
+# Groupes : même apparence que le reste du back-office
+admin.site.unregister(Group)
+
+
+@admin.register(Group)
+class GroupAdmin(BaseGroupAdmin, ModelAdmin):
+    pass

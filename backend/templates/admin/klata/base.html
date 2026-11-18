@@ -1,0 +1,26 @@
+{% extends 'admin/base.html' %}
+{% load i18n %}
+
+{% comment %}
+  Gabarit commun des pages de section du back-office KLATA.
+  Styles : base/static/klata/admin.css (classes .kl-*).
+{% endcomment %}
+
+{% block title %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+
+{% block branding %}
+    {% include "unfold/helpers/site_branding.html" %}
+{% endblock %}
+
+{% block content %}
+<div class="kl">
+  <div class="kl-entete">
+    <div>
+      <p class="kl-date">{% block surtitre %}{% endblock %}</p>
+      <h1 class="kl-h1">{% block titre %}{{ title }}{% endblock %}</h1>
+    </div>
+    <div class="kl-entete-actions">{% block actions %}{% endblock %}</div>
+  </div>
+  {% block kl %}{% endblock %}
+</div>
+{% endblock %}

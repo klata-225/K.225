@@ -1,0 +1,88 @@
+{% extends 'admin/klata/base.html' %}
+
+{% block surtitre %}Paramètres{% endblock %}
+{% block titre %}Tarifs et localisation{% endblock %}
+
+{% block kl %}
+<section class="kl-carte kl-carte-table">
+  <div class="kl-filtres" style="justify-content: space-between">
+    <div>
+      <h2 class="kl-h2">Types de documents et tarifs</h2>
+      <p class="kl-sous" style="margin-top: 4px">Récompense payée par le propriétaire, répartie à la remise du document.</p>
+    </div>
+    <a class="kl-bouton kl-bouton-plein kl-bouton-petit" href="{{ lien_types }}">Modifier la grille</a>
+  </div>
+  {% if tarifs %}
+    <div style="overflow-x: auto">
+      <table class="kl-table">
+        <thead>
+          <tr>
+            <th scope="col">Document</th>
+            <th scope="col" style="text-align: right">Récompense</th>
+            <th scope="col" style="text-align: right">Inventeur</th>
+            <th scope="col" style="text-align: right">Police</th>
+            <th scope="col">KLATA</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for t in tarifs %}
+            <tr style="font-variant-numeric: tabular-nums">
+              <td><a href="{{ t.lien }}" style="color: #0F172A; font-weight: 700">{{ t.doc }}</a></td>
+              <td style="text-align: right; font-weight: 800">{{ t.total }}</td>
+              <td style="text-align: right; font-weight: 700; color: #047857">{{ t.inventeur }}</td>
+              <td style="text-align: right; font-weight: 700; color: #0A2463">{{ t.police }}</td>
+              <td style="font-weight: 700; color: #C2410C">{{ t.klata }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="kl-vide">Aucun type de document configuré.</p>
+  {% endif %}
+</section>
+
+<section class="kl-rangee" style="align-items: flex-start">
+  <div class="kl-carte kl-etroit">
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+      <h2 class="kl-h2">Villes</h2>
+      <a class="kl-lien" href="{{ lien_villes }}">Gérer</a>
+    </div>
+    <p class="kl-sous" style="margin-top: 4px">{{ villes_actives }} ville{{ villes_actives|pluralize }} où KLATA est disponible.</p>
+    <ul class="kl-liste">
+      {% for v in villes %}
+        <li style="justify-content: space-between; padding: 12px 0">
+          <a href="{{ v.lien }}" style="display: inline-flex; align-items: center; gap: 10px; font-weight: 600; color: #0F172A">
+            <span class="material-symbols-outlined" aria-hidden="true" style="font-size: 18px; color: #475569">location_on</span>{{ v.nom }}
+          </a>
+          <span class="kl-puce {% if v.actif %}kl-ok{% else %}kl-neutre{% endif %}">{% if v.actif %}Active{% else %}Bientôt{% endif %}</span>
+        </li>
+      {% empty %}
+        <li><p class="kl-vide" style="width: 100%">Aucune ville enregistrée.</p></li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  <div class="kl-carte kl-etroit">
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+      <h2 class="kl-h2">Jours fériés {{ annee }}</h2>
+      <a class="kl-lien" href="{{ lien_feries }}">Gérer</a>
+    </div>
+    <p class="kl-sous" style="margin-top: 4px">Aucun rendez-vous de dépôt n’est proposé ces jours-là.</p>
+    {% if feries %}
+      <ul style="list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px">
+        {% for f in feries %}
+          <li class="kl-mini" {% if f.passe %}style="opacity: 0.6"{% endif %}>
+            <a href="{{ f.lien }}" style="color: #0F172A">
+              <span style="display: block; font-size: 14px; font-weight: 700">{{ f.date|date:"j F" }}</span>
+              <span style="display: block; margin-top: 2px; font-size: 12px; color: #475569">{{ f.nom }}</span>
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="kl-vide">Aucun jour férié saisi pour {{ annee }}.</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

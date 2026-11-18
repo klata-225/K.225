@@ -1,0 +1,144 @@
+{% load i18n static %}<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Connexion | KLATA · Administration</title>
+<link rel="icon" type="image/svg+xml" href="{% static 'klata/logo.svg' %}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body { font-family: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; color: #0F172A; background: #F6F7FB; }
+  .page { min-height: 100vh; display: flex; flex-wrap: wrap; }
+
+  /* Panneau de marque */
+  .marque {
+    flex: 1 1 420px; position: relative; overflow: hidden; color: #FFFFFF;
+    background: radial-gradient(130% 110% at 0% 0%, #1D3A8A 0%, #0A2463 45%, #061538 100%);
+    padding: 48px; display: flex; flex-direction: column; justify-content: space-between; gap: 40px;
+  }
+  .marque-logo { display: flex; align-items: center; gap: 14px; }
+  .marque-logo img { width: 52px; height: 52px; border-radius: 14px; box-shadow: 0 0 0 1px rgba(255,255,255,0.12); }
+  .marque-logo strong { display: block; font-size: 22px; font-weight: 800; letter-spacing: 0.04em; }
+  .marque-logo span { display: block; font-size: 13px; color: rgba(224,231,255,0.75); }
+  .marque h1 { margin: 0; max-width: 460px; font-size: 40px; line-height: 1.12; font-weight: 800; letter-spacing: -0.03em; }
+  .marque h1 em { font-style: normal; color: #F2A27A; }
+  .marque p { margin: 18px 0 0; max-width: 420px; font-size: 16px; line-height: 1.6; color: rgba(224,231,255,0.82); }
+  .marque-points { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+  .marque-points li { padding: 8px 14px; border-radius: 999px; background: rgba(255,255,255,0.08); font-size: 13px; font-weight: 600; color: rgba(224,231,255,0.9); }
+  .filigrane { position: absolute; right: -90px; bottom: -90px; width: 420px; height: 420px; opacity: 0.06; pointer-events: none; }
+
+  /* Formulaire */
+  .zone { flex: 1 1 420px; display: flex; align-items: center; justify-content: center; padding: 48px 24px; }
+  .carte { width: 100%; max-width: 420px; background: #FFFFFF; border-radius: 28px; padding: 36px 32px;
+    box-shadow: 0 0 0 1px rgba(15,23,42,0.04), 0 1px 3px rgba(15,23,42,0.05), 0 24px 48px -24px rgba(15,23,42,0.25); }
+  .carte h2 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.025em; }
+  .carte .intro { margin: 6px 0 0; font-size: 14px; color: #475569; }
+  .erreur { margin: 20px 0 0; padding: 12px 14px; border-radius: 14px; background: #FFF1F2; color: #9F1239; font-size: 14px; line-height: 1.5; }
+  .champ { margin-top: 20px; }
+  .champ label { display: block; margin-bottom: 8px; font-size: 14px; font-weight: 600; color: #0F172A; }
+  .champ input { width: 100%; height: 50px; padding: 0 16px; border-radius: 14px; border: 1px solid #E2E8F0; background: #F8FAFC;
+    font: inherit; font-size: 16px; color: #0F172A; transition: border-color .15s, background-color .15s, box-shadow .15s; }
+  .champ input:focus { outline: none; background: #FFFFFF; border-color: #1D3A8A; box-shadow: 0 0 0 4px rgba(29,58,138,0.14); }
+  .champ .erreur-champ { margin: 6px 0 0; font-size: 13px; color: #BE123C; }
+  .bouton { margin-top: 28px; width: 100%; height: 52px; border: 0; border-radius: 999px; cursor: pointer;
+    background: linear-gradient(180deg, #1D3A8A, #0A2463); color: #FFFFFF; font: inherit; font-size: 15px; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 12px 24px -12px rgba(10,36,99,0.65); }
+  .bouton:hover { filter: brightness(1.1); }
+  .bouton:focus-visible { outline: 3px solid #E86A2E; outline-offset: 3px; }
+  .oubli { display: block; margin-top: 16px; text-align: center; font-size: 14px; font-weight: 600; color: #0A2463; text-decoration: none; }
+  .oubli:hover { color: #E86A2E; }
+  .pied { margin: 28px 0 0; text-align: center; font-size: 12px; color: #64748B; }
+
+  @media (max-width: 860px) {
+    .marque { flex-basis: 100%; padding: 28px 24px 32px; gap: 24px; }
+    .marque h1 { font-size: 28px; }
+    .marque p { font-size: 15px; margin-top: 12px; }
+    .marque-points { display: none; }
+    .filigrane { width: 260px; height: 260px; right: -70px; bottom: -70px; }
+    .zone { flex-basis: 100%; padding: 24px 16px 40px; align-items: flex-start; }
+    .carte { margin-top: -8px; padding: 28px 22px; border-radius: 24px; }
+  }
+</style>
+</head>
+<body>
+<main class="page">
+  <section class="marque" aria-label="KLATA">
+    <div class="marque-logo">
+      <img src="{% static 'klata/logo.svg' %}" alt="">
+      <div>
+        <strong>KLATA</strong>
+        <span>Administration</span>
+      </div>
+    </div>
+
+    <div>
+      <h1>Chaque document perdu mérite de <em>retrouver son propriétaire</em>.</h1>
+      <p>Suivez les déclarations, les dossiers, l’argent en séquestre et les commissariats partenaires, au même endroit.</p>
+    </div>
+
+    <ul class="marque-points">
+      <li>Déclarations</li>
+      <li>Dossiers et argent</li>
+      <li>Commissariats</li>
+      <li>Comptes</li>
+    </ul>
+
+    <img class="filigrane" src="{% static 'klata/logo.svg' %}" alt="">
+  </section>
+
+  <section class="zone">
+    <div class="carte">
+      <h2>Connexion</h2>
+      <p class="intro">Espace réservé à l’équipe KLATA.</p>
+
+      {% if form.non_field_errors %}
+        {% for erreur in form.non_field_errors %}<p class="erreur" role="alert">{{ erreur }}</p>{% endfor %}
+      {% elif form.errors %}
+        <p class="erreur" role="alert">Vérifiez le numéro et le mot de passe.</p>
+      {% endif %}
+
+      {% if user.is_authenticated %}
+        <p class="erreur" role="alert">Vous êtes connecté en tant que {{ username }}, mais ce compte n’a pas accès à l’administration. Connectez-vous avec un autre compte.</p>
+      {% endif %}
+
+      <form action="{{ app_path }}" method="post" id="login-form" novalidate>
+        {% csrf_token %}
+
+        <div class="champ">
+          <label for="{{ form.username.id_for_label }}">{{ form.username.label|default:"Numéro de téléphone" }}</label>
+          <input type="text" name="{{ form.username.html_name }}" id="{{ form.username.id_for_label }}"
+                 value="{{ form.username.value|default_if_none:'' }}" autocomplete="username" inputmode="tel"
+                 placeholder="+225 07 00 00 00 00" autofocus required
+                 {% if form.username.errors %}aria-invalid="true" aria-describedby="erreur-identifiant"{% endif %}>
+          {% if form.username.errors %}<p class="erreur-champ" id="erreur-identifiant">{{ form.username.errors.0 }}</p>{% endif %}
+        </div>
+
+        <div class="champ">
+          <label for="{{ form.password.id_for_label }}">Mot de passe</label>
+          <input type="password" name="{{ form.password.html_name }}" id="{{ form.password.id_for_label }}"
+                 autocomplete="current-password" required
+                 {% if form.password.errors %}aria-invalid="true" aria-describedby="erreur-mot-de-passe"{% endif %}>
+          {% if form.password.errors %}<p class="erreur-champ" id="erreur-mot-de-passe">{{ form.password.errors.0 }}</p>{% endif %}
+        </div>
+
+        <input type="hidden" name="next" value="{{ next }}">
+
+        <button type="submit" class="bouton">
+          Se connecter
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </button>
+
+        {% url 'admin_password_reset' as reinitialisation %}
+        {% if reinitialisation %}<a class="oubli" href="{{ reinitialisation }}">Mot de passe oublié ?</a>{% endif %}
+      </form>
+
+      <p class="pied">© {% now "Y" %} KLATA · AfriDigital</p>
+    </div>
+  </section>
+</main>
+</body>
+</html>

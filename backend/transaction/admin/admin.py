@@ -1,10 +1,11 @@
 from django.contrib import admin
+from unfold.admin import ModelAdmin
 from transaction.models.paiement_declaration import PaiementDeclaration
 from transaction.models.transaction import Transaction
 
 
 @admin.register(PaiementDeclaration)
-class PaiementDeclarationAdmin(admin.ModelAdmin):
+class PaiementDeclarationAdmin(ModelAdmin):
     list_display = [
         'inventeur',
         'montant',
@@ -21,7 +22,7 @@ class PaiementDeclarationAdmin(admin.ModelAdmin):
 
 
 @admin.register(Transaction)
-class TransactionAdmin(admin.ModelAdmin):
+class TransactionAdmin(ModelAdmin):
     """
     Consultation seulement : la libération se fait à la restitution au
     commissariat et le remboursement par l'action de l'API (règles métier).

@@ -2,6 +2,7 @@ asgiref==3.11.1
 cryptography==50.0.1
 Django==6.0.7
 django-cors-headers==4.9.0
+django-unfold==0.110.1
 djangorestframework==3.17.1
 djangorestframework_simplejwt==5.5.1
 drf-yasg==1.21.15

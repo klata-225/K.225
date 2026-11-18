@@ -1,10 +1,11 @@
 from django.contrib import admin
+from unfold.admin import ModelAdmin
 
 from temoignage.models import Temoignage
 
 
 @admin.register(Temoignage)
-class TemoignageAdmin(admin.ModelAdmin):
+class TemoignageAdmin(ModelAdmin):
     """Décocher « Publié » pour masquer un témoignage inapproprié."""
     list_display = ['auteur', 'role', 'note', 'publie', 'created_at']
     list_filter = ['publie', 'note', 'role']

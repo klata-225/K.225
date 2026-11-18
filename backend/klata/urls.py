@@ -13,6 +13,8 @@ from django.contrib import admin
 from django.urls import include, path, re_path
 
 urlpatterns = [
+    # Pages de section du back-office (design validé), avant l'admin Django
+    path(settings.ADMIN_URL + 'klata/', include('klata.backoffice')),
     path(settings.ADMIN_URL, admin.site.urls),
     path('api/v1/', include('api.urls')),
 ]

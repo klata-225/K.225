@@ -62,6 +62,8 @@ MAX_UPLOAD_IMAGE_MPX = int(os.environ.get('MAX_UPLOAD_IMAGE_MPX', '40'))
 # Application definition
 
 INSTALLED_APPS = [
+    # Thème du back-office (avant django.contrib.admin)
+    'unfold',
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
@@ -103,7 +105,8 @@ ROOT_URLCONF = 'klata.urls'
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [],
+        # Gabarits du projet en premier : tableau de bord du back-office
+        'DIRS': [BASE_DIR / 'templates'],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
@@ -509,3 +512,128 @@ SENTRY_DSN = os.environ.get('SENTRY_DSN', '')
 if SENTRY_DSN and not TESTING:
     from base.journal import activer_sentry
     activer_sentry(SENTRY_DSN, os.environ.get('SENTRY_ENVIRONMENT', 'production' if not DEBUG else 'developpement'))
+
+
+# ---------------------------------------------------------------- Back-office (django-unfold)
+from django.urls import reverse_lazy  # noqa: E402
+from django.templatetags.static import static  # noqa: E402
+
+
+def _lien(nom):
+    return reverse_lazy(f'admin:{nom}_changelist')
+
+
+UNFOLD = {
+    'SITE_TITLE': 'KLATA · Administration',
+    'SITE_HEADER': 'KLATA',
+    'SITE_SUBHEADER': 'Administration',
+    # Logo KLATA (le même que le site) dans le menu et l'onglet du navigateur
+    'SITE_ICON': lambda request: static('klata/logo.svg'),
+    'SITE_FAVICONS': [
+        {'rel': 'icon', 'sizes': 'any', 'type': 'image/svg+xml', 'href': lambda request: static('klata/logo.svg')},
+    ],
+    'SITE_URL': '/',
+    'THEME': 'light',
+    'BORDER_RADIUS': '12px',
+    'SHOW_HISTORY': True,
+    'SHOW_VIEW_ON_SITE': False,
+    'DASHBOARD_CALLBACK': 'klata.tableau_de_bord.tableau_de_bord',
+    # Habillage façon prototype : menu bleu nuit, Plus Jakarta Sans, cartes arrondies
+    'STYLES': [lambda request: static('klata/admin.css')],
+    'COLORS': {
+        # Bleu marine KLATA
+        'primary': {
+            '50': '#F0F4FC', '100': '#DFE8F7', '200': '#C3D5F0', '300': '#99B9E7',
+            '400': '#6994DA', '500': '#4673CC', '600': '#3459B0', '700': '#2B478F',
+            '800': '#1D3A8A', '900': '#0A2463', '950': '#061538',
+        },
+    },
+    'SIDEBAR': {
+        'show_search': True,
+        # Le menu KLATA contient déjà toutes les pages : pas de panneau « toutes les applications » en double
+        'show_all_applications': False,
+        'navigation': [
+            {
+                'title': 'Vue d’ensemble',
+                'items': [
+                    {'title': 'Tableau de bord', 'icon': 'dashboard', 'link': reverse_lazy('admin:index')},
+                ],
+            },
+            {
+                'title': 'Documents',
+                'collapsible': True,
+                'items': [
+                    {'title': 'Vue d’ensemble', 'icon': 'folder_open', 'link': reverse_lazy('backoffice:documents')},
+                    {'title': 'Déclarations de perte', 'icon': 'search', 'link': _lien('document_declarationperte')},
+                    {'title': 'Documents trouvés', 'icon': 'task_alt', 'link': _lien('document_declarationdecouverte')},
+                    {'title': 'Types et tarifs', 'icon': 'badge', 'link': _lien('document_typedocument')},
+                ],
+            },
+            {
+                'title': 'Dossiers et argent',
+                'collapsible': True,
+                'items': [
+                    {'title': 'Vue d’ensemble', 'icon': 'account_balance_wallet', 'link': reverse_lazy('backoffice:argent')},
+                    {'title': 'Dossiers', 'icon': 'link', 'link': _lien('transaction_transaction')},
+                    {'title': 'Retraits', 'icon': 'payments', 'link': _lien('transaction_retrait'),
+                     'badge': 'klata.tableau_de_bord.badge_retraits'},
+                    {'title': 'Reversements police', 'icon': 'account_balance', 'link': _lien('transaction_reversementpolice'),
+                     'badge': 'klata.tableau_de_bord.badge_reversements'},
+                    {'title': 'Frais d’activation', 'icon': 'receipt_long', 'link': _lien('transaction_paiementdeclaration')},
+                    {'title': 'Packs', 'icon': 'inventory_2', 'link': _lien('transaction_lot')},
+                    {'title': 'Références de paiement', 'icon': 'tag', 'link': _lien('transaction_referencepaiement')},
+                ],
+            },
+            {
+                'title': 'Commissariats',
+                'collapsible': True,
+                'items': [
+                    {'title': 'Vue d’ensemble', 'icon': 'space_dashboard', 'link': reverse_lazy('backoffice:commissariats')},
+                    {'title': 'Commissariats', 'icon': 'local_police', 'link': _lien('commissariat_commissariat')},
+                    {'title': 'Agents', 'icon': 'badge', 'link': _lien('commissariat_agent')},
+                    {'title': 'Dépôts', 'icon': 'move_to_inbox', 'link': _lien('commissariat_depot')},
+                    {'title': 'Alertes', 'icon': 'warning', 'link': _lien('commissariat_alerte'),
+                     'badge': 'klata.tableau_de_bord.badge_alertes'},
+                    {'title': 'Journal du guichet', 'icon': 'history', 'link': _lien('commissariat_journalguichet')},
+                    {'title': 'Inventaires', 'icon': 'checklist', 'link': _lien('commissariat_inventaire')},
+                ],
+            },
+            {
+                'title': 'Comptes',
+                'collapsible': True,
+                'items': [
+                    {'title': 'Vue d’ensemble', 'icon': 'space_dashboard', 'link': reverse_lazy('backoffice:comptes')},
+                    {'title': 'Citoyens', 'icon': 'group', 'link': _lien('compte_compte'),
+                     'badge': 'klata.tableau_de_bord.badge_identites'},
+                    {'title': 'Consentements', 'icon': 'verified_user', 'link': _lien('compte_consentement')},
+                    {'title': 'Codes SMS', 'icon': 'sms', 'link': _lien('compte_codeotp')},
+                    {'title': 'Groupes', 'icon': 'admin_panel_settings', 'link': _lien('auth_group')},
+                ],
+            },
+            {
+                'title': 'Communication',
+                'collapsible': True,
+                'items': [
+                    {'title': 'Vue d’ensemble', 'icon': 'space_dashboard', 'link': reverse_lazy('backoffice:communication')},
+                    {'title': 'Notifications', 'icon': 'notifications', 'link': _lien('notification_notification')},
+                    {'title': 'Envois SMS', 'icon': 'outgoing_mail', 'link': _lien('notification_envoisms')},
+                    {'title': 'Témoignages', 'icon': 'reviews', 'link': _lien('temoignage_temoignage')},
+                ],
+            },
+            {
+                'title': 'Paramètres',
+                'collapsible': True,
+                'items': [
+                    {'title': 'Vue d’ensemble', 'icon': 'tune', 'link': reverse_lazy('backoffice:parametres')},
+                    {'title': 'Villes', 'icon': 'location_city', 'link': _lien('localisation_ville')},
+                    {'title': 'Jours fériés', 'icon': 'event_busy', 'link': _lien('localisation_jourferie')},
+                    {'title': 'Pays', 'icon': 'public', 'link': _lien('localisation_pays')},
+                    {'title': 'Districts', 'icon': 'map', 'link': _lien('localisation_district')},
+                    {'title': 'Régions', 'icon': 'map', 'link': _lien('localisation_region')},
+                    {'title': 'Départements', 'icon': 'map', 'link': _lien('localisation_departement')},
+                    {'title': 'Sous-préfectures', 'icon': 'map', 'link': _lien('localisation_sousprefecture')},
+                ],
+            },
+        ],
+    },
+}
