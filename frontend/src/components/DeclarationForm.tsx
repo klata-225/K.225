@@ -10,6 +10,8 @@ import { telephoneApi, telephoneValide } from '../api/conversion';
 import { nomComplet, lieuValide, MESSAGE_DETAILS_MASQUES, MESSAGE_NOM_INCOMPLET } from '../api/recherche';
 import { Field, inputClass, DocTypeGrid, PhotoSlot, SHORT_DOC_NAMES, docIcon } from './declaration/formKit';
 import FeePaymentModal from './declaration/FeePaymentModal';
+import IllustrationVide from './ui/IllustrationVide';
+import { MessagesSquare as IcoContact, Smartphone as IcoTelephone, WalletMinimal as IcoPortefeuille } from './ui/icones';
 import { PaymentMethod } from './payment/PaymentMethodPicker';
 import { CODE_COTE_IVOIRE, LieuInput, PaysSelect, SAUF_COTE_IVOIRE, usePays } from './declaration/localisationKit';
 
@@ -679,17 +681,49 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
               )}
             </div>
           ) : !isLoss && !currentUser ? (
-            <div className="p-6 sm:p-10 text-center">
-              <span className="mx-auto w-14 h-14 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center">
-                <ShieldCheck className="w-7 h-7" aria-hidden="true" />
-              </span>
-              <h2 className="mt-5 font-display text-2xl font-semibold text-slate-900">Connectez-vous pour continuer</h2>
-              <p className="mt-2 text-slate-600 max-w-md mx-auto">
-                Votre numéro permet au propriétaire de vous retrouver et de vous verser la récompense. Connexion par code SMS, sans mot de passe.
-              </p>
-              <Button variant="success" size="lg" className="mt-8 w-full sm:w-auto" onClick={() => onTriggerAuth('login')} id="form-inventeur-login-btn">
-                Se connecter avec mon numéro
-              </Button>
+            <div className="px-5 sm:px-10 pt-8 pb-7 sm:py-10">
+              <IllustrationVide sujet="trouve" />
+              <div className="text-center">
+                <p className="mt-4 text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Avant de déclarer</p>
+                <h2 className="mt-1.5 font-display text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900">Connectez-vous pour continuer</h2>
+              </div>
+
+              <ul className="mt-6 max-w-md mx-auto rounded-3xl bg-slate-50 divide-y divide-slate-200/70">
+                {[
+                  { icone: IcoContact, texte: 'Le propriétaire peut vous retrouver' },
+                  { icone: IcoPortefeuille, texte: 'Votre récompense arrive sur votre Mobile Money' },
+                  { icone: IcoTelephone, texte: 'Un code par SMS, sans mot de passe' },
+                ].map(({ icone: Icone, texte }) => (
+                  <li key={texte} className="flex items-center gap-3.5 px-4 py-3.5">
+                    <span className="w-10 h-10 rounded-xl bg-white text-emerald-700 flex items-center justify-center shrink-0 shadow-[0_1px_2px_rgba(15,23,42,0.06)]">
+                      <Icone className="w-5 h-5" aria-hidden="true" />
+                    </span>
+                    <span className="text-sm font-medium text-slate-800">{texte}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="mt-7 max-w-md mx-auto space-y-3">
+                <button
+                  type="button"
+                  onClick={() => onTriggerAuth('login')}
+                  id="form-inventeur-login-btn"
+                  className="w-full inline-flex items-center justify-center gap-2 h-13 min-h-12 px-6 rounded-full bg-gradient-to-b from-[#1D3A8A] to-[#0A2463] text-white text-[15px] font-semibold shadow-[0_10px_22px_-10px_rgba(10,36,99,0.65)] hover:brightness-110 active:scale-[0.99] transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+                >
+                  <IcoTelephone className="w-5 h-5" aria-hidden="true" />
+                  Se connecter avec mon numéro
+                </button>
+                <p className="text-center text-sm text-slate-500">
+                  Pas encore de compte ?{' '}
+                  <button
+                    type="button"
+                    onClick={() => onTriggerAuth('register')}
+                    className="min-h-11 font-semibold text-indigo-800 hover:text-indigo-950 underline-offset-4 hover:underline cursor-pointer"
+                  >
+                    Créer un compte
+                  </button>
+                </p>
+              </div>
             </div>
           ) : (
             <form onSubmit={handleSubmit} noValidate id="declaration-actual-form">

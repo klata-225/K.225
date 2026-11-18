@@ -27,7 +27,7 @@ function Breakdown({ pricing, inverse = false }: { pricing: Pricing; inverse?: b
               row.strong ? `font-semibold ${inverse ? 'text-white' : 'text-emerald-800'}` : value
             }`}
           >
-            {fcfa(row.amount)} F
+            {fcfa(row.amount)} FCFA
           </dd>
         </div>
       ))}

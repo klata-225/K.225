@@ -37,6 +37,8 @@ import {
   Smartphone,
   Pencil,
   Trash2,
+  Settings,
+  LogOut,
 } from '../ui/icones';
 import { User, Demande, DeclarationPerte, DeclarationDecouverte, Position } from '../../types';
 import { useTarifs } from '../../lib/tarifs';
@@ -51,6 +53,7 @@ import { Field, inputClass, PhotoSlot, SHORT_DOC_NAMES, docIcon } from '../decla
 import { LogoWatermark } from '../ui/Logo';
 import TestimonialForm from '../TestimonialForm';
 import PhotoCarousel, { CarouselPhoto } from './PhotoCarousel';
+import IllustrationVide from '../ui/IllustrationVide';
 import PhotoSignee, { useRechargementPartage } from '../ui/PhotoSignee';
 import { Withdrawal, WithdrawMethod, WITHDRAW_METHODS, MIN_WITHDRAWAL, methodName } from '../inventor/withdrawals';
 import FeePaymentModal from '../declaration/FeePaymentModal';
@@ -84,6 +87,8 @@ interface MySpaceProps {
   onBack?: () => void;
   /** CGU, données personnelles, anti-fraude : le pied de page n'est pas affiché une fois connecté */
   onOpenLegal?: () => void;
+  /** Déconnexion, proposée en bas de la page Compte */
+  onLogout?: () => void;
   currentUser: User;
   demandes: Demande[];
   setDemandes: React.Dispatch<React.SetStateAction<Demande[]>>;
@@ -133,9 +138,7 @@ export interface Wallet {
   minimum: number;
 }
 
-const fcfa = (n: number) => `${n.toLocaleString('fr-FR')} F`;
-/** Pour les grands montants en police de titre, qui n'a pas l'espace fine des milliers. */
-const fcfaTitre = (n: number) => fcfa(n).replace(/\u202f/g, '\u00a0');
+const fcfa = (n: number) => `${n.toLocaleString('fr-FR')} FCFA`;
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : 'Une erreur est survenue.');
 
@@ -164,13 +167,14 @@ const telephoneLisible = (valeur: string) => {
   return valeur;
 };
 
-type Ton = 'amber' | 'emerald' | 'indigo' | 'slate';
+type Ton = 'amber' | 'emerald' | 'indigo' | 'slate' | 'navy';
 
 const TONS: Record<Ton, string> = {
   amber: 'bg-amber-50 text-amber-800',
   emerald: 'bg-emerald-50 text-emerald-800',
   indigo: 'bg-indigo-50 text-indigo-800',
   slate: 'bg-slate-100 text-slate-600',
+  navy: 'bg-[#0A2463] text-white',
 };
 
 /** Étiquette de statut : une couleur, un mot. */
@@ -205,6 +209,16 @@ function IconAction({
   );
 }
 
+/** Grand montant : le chiffre en avant, le « F » plus petit et un peu écarté (comme sur une appli bancaire). */
+function MontantTitre({ valeur }: { valeur: number }) {
+  return (
+    <>
+      {valeur.toLocaleString('fr-FR').replace(/ /g, ' ')}
+      <span className="ml-[0.25em] text-[0.4em] font-semibold tracking-normal opacity-70">FCFA</span>
+    </>
+  );
+}
+
 /** Titre de section, avec le nombre d'éléments. */
 function SectionTitle({ children, count }: { children: React.ReactNode; count?: number }) {
   return (
@@ -220,7 +234,7 @@ function SectionTitle({ children, count }: { children: React.ReactNode; count?: 
 }
 
 const statutTrouvaille = (f: DeclarationDecouverte): { tone: Ton; label: string; pulse?: boolean } => {
-  if (!f.isFeePaid) return { tone: 'amber', label: 'Non activée' };
+  if (!f.isFeePaid) return { tone: 'navy', label: 'Non activée' };
   if (f.status === 'En attente') return { tone: 'emerald', label: 'En ligne', pulse: true };
   if (f.status === 'Matché') return { tone: 'indigo', label: 'Réclamée' };
   if (f.status === 'Clôturé') return { tone: 'slate', label: 'Clôturée' };
@@ -277,6 +291,7 @@ export default function MySpace({
   view = 'home',
   onBack,
   onOpenLegal,
+  onLogout,
   currentUser,
   demandes,
   setDemandes,
@@ -360,6 +375,8 @@ export default function MySpace({
   const [reviewFor, setReviewFor] = useState<Demande | null>(null);
   /** Déclaration de document trouvé affichée en détail */
   const [voirTrouveId, setVoirTrouveId] = useState<string | null>(null);
+  /** Déclaration de perte affichée en détail */
+  const [voirPerteId, setVoirPerteId] = useState<string | null>(null);
   /** Photo agrandie : dossier et rang dans son carrousel (l'adresse est relue, elle change quand le lien signé est renouvelé) */
   const [zoomPhoto, setZoomPhoto] = useState<{ dossierId: string; index: number } | null>(null);
   /** Liens de photos expirés : un seul rechargement de l'espace pour toutes les photos à l'écran */
@@ -499,6 +516,19 @@ export default function MySpace({
   const zoomCible = zoomDossier && zoomPhoto ? photosOf(zoomDossier)[zoomPhoto.index] : undefined;
   const zoomUrl = zoomCible?.url ? { url: zoomCible.url, label: zoomCible.label } : null;
   const voirTrouve = voirTrouveId ? myFound.find(f => f.id === voirTrouveId) : undefined;
+  const voirPerte = voirPerteId ? myLosses.find(l => l.id === voirPerteId) : undefined;
+
+  // Changer de page (onglet, retour…) ferme toute fenêtre restée ouverte
+  useEffect(() => {
+    setFeeFor(null);
+    setPackToPay(null);
+    setPlanFor(null);
+    setReviewFor(null);
+    setEditing(null);
+    setVoirTrouveId(null);
+    setVoirPerteId(null);
+    setZoomPhoto(null);
+  }, [view]);
 
   const isHome = view === 'home';
 
@@ -800,7 +830,7 @@ export default function MySpace({
     const counterpart = owner ? dossier.inventeurName : dossier.ownerName;
 
     return (
-      <div className="p-5 bg-white rounded-3xl shadow-[0_1px_3px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.18)] ring-1 ring-slate-900/[0.04] space-y-4">
+      <div className="p-5 bg-white rounded-3xl ombre-carte space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-lg font-semibold text-slate-900 leading-snug">{dossier.docName}</p>
@@ -1062,7 +1092,7 @@ export default function MySpace({
         {isHome && (
           <section
             id="space-money"
-            className="relative overflow-hidden -mx-4 sm:mx-0 px-5 sm:px-7 pt-6 pb-20 text-white sm:rounded-[28px] bg-[radial-gradient(130%_120%_at_100%_0%,#1D3A8A_0%,#0A2463_48%,#061538_100%)]"
+            className="relative overflow-hidden -mx-4 sm:mx-0 px-5 sm:px-7 pt-6 pb-7 md:pb-20 text-white sm:rounded-[28px] bg-[radial-gradient(130%_120%_at_100%_0%,#1D3A8A_0%,#0A2463_48%,#061538_100%)]"
           >
             <LogoWatermark className="-right-10 -top-8" size="w-56 h-56" opacity={0.07} />
 
@@ -1082,10 +1112,9 @@ export default function MySpace({
               )}
             </div>
 
-            <p className="relative mt-8 text-[11px] font-semibold uppercase tracking-[0.2em] text-indigo-100/60">Solde disponible</p>
+            <p className="relative mt-8 text-xs font-semibold uppercase tracking-[0.16em] text-indigo-100/80">Solde disponible</p>
             <p className="relative mt-1.5 font-display text-5xl sm:text-6xl font-semibold leading-none tracking-tight">
-              {/* Espace insécable classique : la police des titres n'a pas l'espace fine des milliers */}
-              {fcfa(balance).replace(/ /g, ' ')}
+              <MontantTitre valeur={balance} />
             </p>
 
             {(toReceive > 0 || toPay > 0) && (
@@ -1113,7 +1142,7 @@ export default function MySpace({
         {isHome && (
           <nav
             aria-label="Raccourcis"
-            className="relative -mt-14 grid grid-cols-4 gap-1 p-3 sm:p-4 bg-white rounded-[28px] shadow-[0_18px_40px_-20px_rgba(10,36,99,0.35)]"
+            className="relative -mt-14 hidden md:grid grid-cols-4 gap-1 p-3 sm:p-4 bg-white rounded-[28px] shadow-[0_18px_40px_-20px_rgba(10,36,99,0.35)]"
           >
             {[
               {
@@ -1168,6 +1197,7 @@ export default function MySpace({
           </nav>
         )}
 
+
         {/* Mes dossiers, des deux côtés */}
         {isHome && mine.length > 0 && (
           <section className="space-y-3" id="space-dossiers">
@@ -1179,7 +1209,7 @@ export default function MySpace({
         )}
 
         {isHome && mine.length === 0 && (
-          <section className="p-6 sm:p-8 bg-white rounded-[28px] shadow-[0_1px_3px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.18)] ring-1 ring-slate-900/[0.04] text-center">
+          <section className="p-6 sm:p-8 carte text-center">
             <span className="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-50 to-indigo-100 ring-1 ring-indigo-200/70 text-indigo-700 flex items-center justify-center">
               {myLosses.length > 0 || myFound.length > 0 ? (
                 <BellRing className="w-6 h-6" strokeWidth={1.8} aria-hidden="true" />
@@ -1216,40 +1246,106 @@ export default function MySpace({
           </section>
         )}
 
+        {/* Demandes reçues : quelqu'un réclame un document que j'ai trouvé */}
+        {isHome && (
+          <section className="space-y-3" id="space-home-requests">
+            <SectionTitle count={accessRequests.length || undefined}>Demandes</SectionTitle>
+            {accessRequests.length > 0 ? (
+              <ul className="carte divide-y divide-slate-100 overflow-hidden">
+                {accessRequests.map(d => (
+                  <li key={d.id}>
+                    <button
+                      type="button"
+                      onClick={() => setActiveSection('space-requests')}
+                      className="w-full flex items-center gap-3.5 px-4 sm:px-5 py-4 text-left hover:bg-slate-50/70 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-500"
+                    >
+                      <span className="w-12 h-12 rounded-full bg-gradient-to-br from-[#FDE7B0] to-[#F7C04A] text-amber-950 flex items-center justify-center text-base font-semibold shrink-0">
+                        {initials(d.ownerName)}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-semibold text-slate-900 truncate">{d.ownerName}</span>
+                        <span className="block text-sm text-slate-500 truncate">Réclame votre {d.docName}</span>
+                      </span>
+                      <StatusChip tone="amber" pulse>
+                        À répondre
+                      </StatusChip>
+                      <ChevronRight className="w-5 h-5 shrink-0 text-slate-300" aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="flex items-center gap-3.5 p-4 sm:p-5 carte">
+                <span className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center shrink-0">
+                  <MessagesSquare className="w-5 h-5" aria-hidden="true" />
+                </span>
+                <p className="text-sm leading-relaxed text-slate-500">
+                  Aucune demande pour le moment. Quand quelqu’un réclamera un document que vous avez trouvé, elle apparaîtra ici.
+                </p>
+              </div>
+            )}
+          </section>
+        )}
+
         {/* Mes déclarations de perte */}
-        {(isHome || view === 'lost') && myLosses.length > 0 && (
+        {view === 'lost' && myLosses.length > 0 && (
           <section className="space-y-3" id="space-losses">
-            {isHome && <SectionTitle count={myLosses.length}>Mes déclarations de perte</SectionTitle>}
             <ul className="space-y-3">
               {myLosses.map(l => {
                 const editable = l.status === 'En recherche';
                 const busy = pendingId === `loss-${l.id}`;
                 const Icone = docIcon(l.documentTypeId);
                 const statut = statutPerte(l);
+                const etape = l.status === 'En recherche' ? 0 : l.status === 'Clôturé' ? 2 : 1;
                 return (
-                  <li key={l.id} className="p-4 sm:p-5 bg-white rounded-3xl shadow-[0_1px_3px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.18)] ring-1 ring-slate-900/[0.04]">
-                    <div className="flex gap-4">
-                      <span className="w-12 h-12 rounded-2xl bg-accent-50 text-accent-700 flex items-center justify-center shrink-0">
-                        <Icone className="w-5 h-5" strokeWidth={1.8} aria-hidden="true" />
+                  <li key={l.id} className="carte overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setVoirPerteId(l.id)}
+                      aria-label={`Voir ma déclaration : ${SHORT_DOC_NAMES[l.documentTypeId] ?? l.documentTypeId} de ${l.ownerName}`}
+                      className="w-full flex gap-4 p-4 sm:p-5 text-left hover:bg-slate-50/70 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-600"
+                    >
+                      <span className="w-[72px] h-[72px] rounded-2xl bg-gradient-to-br from-accent-50 to-orange-100/70 text-accent-700 flex items-center justify-center shrink-0">
+                        <Icone className="w-7 h-7" strokeWidth={1.5} aria-hidden="true" />
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-2">
-                          <p className="font-semibold text-slate-900 truncate">{SHORT_DOC_NAMES[l.documentTypeId] ?? l.documentTypeId}</p>
+                          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-accent-700 truncate">
+                            {SHORT_DOC_NAMES[l.documentTypeId] ?? l.documentTypeId}
+                          </p>
                           <StatusChip tone={statut.tone} pulse={statut.pulse}>
                             {statut.label}
                           </StatusChip>
                         </div>
-                        <p className="text-sm text-slate-600 truncate">{l.ownerName}</p>
-                        <p className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-500 min-w-0">
+                        <p className="mt-1 font-display text-lg font-semibold leading-snug text-slate-900 truncate">{l.ownerName}</p>
+                        <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500 min-w-0">
                           <CalendarDays className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           <span className="shrink-0">{dateFr(l.lostDate)}</span>
                           <MapPin className="w-3.5 h-3.5 shrink-0 ml-1" aria-hidden="true" />
                           <span className="truncate">{l.lostPlace}</span>
                         </p>
                       </div>
-                    </div>
+                      <ChevronRight className="w-5 h-5 self-center shrink-0 text-slate-300" aria-hidden="true" />
+                    </button>
+
+                    {/* Parcours du document */}
+                    <ol className="grid grid-cols-3 gap-1.5 px-4 sm:px-5 pb-4" aria-label="Avancement">
+                      {['Déclaré', 'Retrouvé', 'Récupéré'].map((nom, i) => (
+                        <li key={nom} className="min-w-0" aria-current={i === etape ? 'step' : undefined}>
+                          <span className={`block h-1 rounded-full ${i <= etape ? 'bg-accent-500' : 'bg-slate-200'}`} />
+                          <span
+                            className={`mt-1.5 block text-xs truncate ${
+                              i === etape ? 'font-semibold text-slate-900' : i < etape ? 'text-slate-500' : 'text-slate-500/80'
+                            }`}
+                          >
+                            {nom}
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+
                     {editable && (
-                      <div className="mt-4 flex items-center justify-end gap-2">
+                      <div className="flex items-center justify-end gap-2 px-4 sm:px-5 pb-4">
                         <IconAction
                           icon={Pencil}
                           label="Modifier"
@@ -1275,9 +1371,8 @@ export default function MySpace({
         )}
 
         {/* Mes annonces de pièces trouvées */}
-        {(isHome || view === 'found') && myFound.length > 0 && (
+        {view === 'found' && myFound.length > 0 && (
           <section className="space-y-3" id="space-found">
-            {isHome && <SectionTitle count={myFound.length}>Mes pièces déclarées trouvées</SectionTitle>}
             <ul className="space-y-3">
               {myFound.map(f => {
                 const busy = pendingId === `found-${f.id}`;
@@ -1286,7 +1381,7 @@ export default function MySpace({
                 const etape = !f.isFeePaid ? 0 : f.status === 'En attente' ? 1 : f.status === 'Matché' ? 2 : 3;
                 const editable = f.status === 'En attente';
                 return (
-                  <li key={f.id} className="overflow-hidden bg-white rounded-[28px] shadow-[0_1px_3px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.18)] ring-1 ring-slate-900/[0.04]">
+                  <li key={f.id} className="overflow-hidden carte">
                     <button
                       type="button"
                       onClick={() => setVoirTrouveId(f.id)}
@@ -1309,7 +1404,7 @@ export default function MySpace({
 
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-2">
-                          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-700 truncate">
+                          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-700 truncate">
                             {SHORT_DOC_NAMES[f.documentTypeId] ?? f.documentTypeId}
                           </p>
                           <StatusChip tone={statut.tone} pulse={statut.pulse}>
@@ -1333,8 +1428,8 @@ export default function MySpace({
                         <li key={nom} className="min-w-0" aria-current={i === etape ? 'step' : undefined}>
                           <span className={`block h-1 rounded-full ${i <= etape ? 'bg-emerald-500' : 'bg-slate-200'}`} />
                           <span
-                            className={`mt-1.5 block text-[11px] truncate ${
-                              i === etape ? 'font-semibold text-slate-900' : i < etape ? 'text-slate-500' : 'text-slate-400'
+                            className={`mt-1.5 block text-xs truncate ${
+                              i === etape ? 'font-semibold text-slate-900' : i < etape ? 'text-slate-500' : 'text-slate-500/80'
                             }`}
                           >
                             {nom}
@@ -1371,19 +1466,19 @@ export default function MySpace({
 
                     {/* Activation : un bandeau doux en pied de carte */}
                     {!f.isFeePaid && f.status === 'En attente' && (
-                      <div className="flex items-center gap-3 px-4 sm:px-5 py-3.5 bg-amber-50/70">
-                        <EyeOff className="w-4 h-4 shrink-0 text-amber-600" aria-hidden="true" />
-                        <p className="flex-1 min-w-0 text-xs leading-snug text-amber-900">
+                      <div className="flex items-center gap-3 px-4 sm:px-5 py-3.5 bg-white border-t border-slate-100">
+                        <EyeOff className="w-4 h-4 shrink-0 text-slate-900" aria-hidden="true" />
+                        <p className="flex-1 min-w-0 text-xs leading-snug text-slate-900">
                           Invisible pour le propriétaire tant qu’elle n’est pas activée.
                         </p>
                         <button
                           type="button"
                           disabled={busy}
                           onClick={() => activateFound(f.id)}
-                          className="shrink-0 inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-gradient-to-b from-[#0E9A6E] to-[#047857] text-white text-sm font-semibold shadow-[0_8px_18px_-8px_rgba(4,120,87,0.6)] hover:brightness-110 active:scale-[0.98] transition cursor-pointer disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+                          className="shrink-0 inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-gradient-to-b from-[#1D3A8A] to-[#0A2463] text-white text-sm font-semibold shadow-[0_8px_18px_-8px_rgba(10,36,99,0.6)] hover:brightness-110 active:scale-[0.98] transition cursor-pointer disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
                         >
                           <Sparkles className="w-4 h-4" aria-hidden="true" />
-                          {busy ? 'Paiement…' : 'Activer · 100 F'}
+                          {busy ? 'Paiement…' : 'Activer · 100 FCFA'}
                         </button>
                       </div>
                     )}
@@ -1396,24 +1491,28 @@ export default function MySpace({
 
         {/* Historiques vides */}
         {view === 'lost' && myLosses.length === 0 && (
-          <section className="p-8 bg-white rounded-[28px] shadow-[0_1px_3px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.18)] ring-1 ring-slate-900/[0.04] text-center">
-            <p className="text-slate-600">Vous n’avez déclaré aucun document perdu.</p>
+          <section className="carte px-6 py-9 text-center">
+            <IllustrationVide sujet="perdu" />
+            <p className="mt-4 font-semibold text-slate-900">Aucun document perdu déclaré</p>
+            <p className="mt-1 text-sm text-slate-500">Déclarez une perte : KLATA vérifie si le document a déjà été trouvé.</p>
             <button
               type="button"
               onClick={() => setActiveSection('declare-lost')}
-              className="mt-3 min-h-11 text-sm font-semibold text-indigo-700 hover:text-indigo-900 cursor-pointer"
+              className="mt-5 inline-flex items-center justify-center min-h-11 px-5 rounded-full bg-indigo-900 text-white text-sm font-semibold hover:bg-indigo-800 transition-colors cursor-pointer"
             >
               Déclarer une perte
             </button>
           </section>
         )}
         {view === 'found' && myFound.length === 0 && (
-          <section className="p-8 bg-white rounded-[28px] shadow-[0_1px_3px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.18)] ring-1 ring-slate-900/[0.04] text-center">
-            <p className="text-slate-600">Vous n’avez déclaré aucun document trouvé.</p>
+          <section className="carte px-6 py-9 text-center">
+            <IllustrationVide sujet="trouve" />
+            <p className="mt-4 font-semibold text-slate-900">Aucun document trouvé déclaré</p>
+            <p className="mt-1 text-sm text-slate-500">Vous avez trouvé un document ? Déclarez-le et recevez une récompense à la remise.</p>
             <button
               type="button"
               onClick={() => setActiveSection('declare-found')}
-              className="mt-3 min-h-11 text-sm font-semibold text-indigo-700 hover:text-indigo-900 cursor-pointer"
+              className="mt-5 inline-flex items-center justify-center min-h-11 px-5 rounded-full bg-gradient-to-b from-[#0E9A6E] to-[#047857] text-white text-sm font-semibold hover:brightness-110 transition cursor-pointer"
             >
               Déclarer un document trouvé
             </button>
@@ -1702,8 +1801,8 @@ export default function MySpace({
             <section className="relative overflow-hidden px-5 sm:px-7 pt-6 pb-6 text-white rounded-[28px] bg-[radial-gradient(130%_120%_at_100%_0%,#1D3A8A_0%,#0A2463_48%,#061538_100%)] shadow-[0_24px_48px_-24px_rgba(10,36,99,0.6)]">
               <LogoWatermark className="-right-12 -top-10" size="w-60 h-60" opacity={0.07} />
 
-              <p className="relative text-[11px] font-semibold uppercase tracking-[0.2em] text-indigo-100/60">Solde disponible</p>
-              <p className="relative mt-2 font-display text-5xl sm:text-6xl font-semibold leading-none tracking-tight">{fcfaTitre(balance)}</p>
+              <p className="relative text-xs font-semibold uppercase tracking-[0.16em] text-indigo-100/80">Solde disponible</p>
+              <p className="relative mt-2 font-display text-5xl sm:text-6xl font-semibold leading-none tracking-tight"><MontantTitre valeur={balance} /></p>
 
               <dl className="relative mt-6 grid grid-cols-3 gap-2">
                 {[
@@ -1750,7 +1849,7 @@ export default function MySpace({
             {/* Mouvements */}
             <section className="space-y-3">
               <SectionTitle>Mes mouvements</SectionTitle>
-              <ul className="bg-white rounded-[28px] shadow-[0_1px_3px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.18)] ring-1 ring-slate-900/[0.04] divide-y divide-slate-100 overflow-hidden">
+              <ul className="carte divide-y divide-slate-100 overflow-hidden">
                 {asFinder
                   .filter(d => d.isReleased)
                   .map(d => (
@@ -1817,11 +1916,9 @@ export default function MySpace({
                 ))}
 
                 {received === 0 && paidOut === 0 && withdrawals.length === 0 && (
-                  <li className="px-6 py-10 text-center">
-                    <span className="mx-auto w-12 h-12 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center">
-                      <Coins className="w-5 h-5" aria-hidden="true" />
-                    </span>
-                    <p className="mt-3 text-sm text-slate-600">Aucun mouvement pour le moment.</p>
+                  <li className="px-6 py-9 text-center">
+                    <IllustrationVide sujet="argent" />
+                    <p className="mt-4 text-sm font-semibold text-slate-800">Aucun mouvement pour le moment.</p>
                     <p className="mt-1 text-xs text-slate-400">Vos récompenses et vos retraits apparaîtront ici.</p>
                   </li>
                 )}
@@ -1833,19 +1930,19 @@ export default function MySpace({
         {/* ------------------------------------------------ Retrait */}
         {view === 'withdraw' &&
           (wDone ? (
-            <section className="p-6 bg-white border border-slate-200 rounded-3xl text-center">
-              <span className="mx-auto w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
-                <Check className="w-7 h-7" aria-hidden="true" />
+            <section className="px-6 py-8 carte text-center">
+              <span className="mx-auto w-16 h-16 rounded-full bg-gradient-to-b from-[#22C38E] to-[#047857] text-white flex items-center justify-center ring-8 ring-emerald-50 shadow-[0_10px_20px_-8px_rgba(4,120,87,0.5)]">
+                <Check className="w-8 h-8" strokeWidth={2.2} aria-hidden="true" />
               </span>
-              <p className="mt-4 font-display text-3xl font-semibold text-slate-900">{fcfa(wDone.amount)}</p>
-              <p className="mt-2 text-slate-700">
-                Demandés sur {methodName(wDone.method)}
-                <br />
-                <span className="font-mono">{wDone.phone}</span>
+              <p className="mt-6 text-xs font-semibold uppercase tracking-[0.16em] text-slate-600">Demande envoyée</p>
+              <p className="mt-2 font-display text-4xl font-semibold tracking-tight text-slate-900"><MontantTitre valeur={wDone.amount} /></p>
+              <p className="mt-3 text-sm text-slate-600">
+                Sur {methodName(wDone.method)} · <span className="font-mono whitespace-nowrap">{wDone.phone}</span>
               </p>
+              <p className="mt-1 text-xs text-slate-500">Traitée par l’équipe KLATA, en général dans la journée.</p>
               <Button
                 size="lg"
-                className="mt-6 w-full"
+                className="mt-7 w-full rounded-full"
                 onClick={() => {
                   setWDone(null);
                   setActiveSection('space-wallet');
@@ -1856,11 +1953,18 @@ export default function MySpace({
             </section>
           ) : (
             !currentUser.hasIdDocument ? (
-            <section className="p-5 sm:p-6 bg-white border border-slate-200 rounded-3xl space-y-4" id="withdraw-id">
-              <h2 className="text-lg font-semibold text-slate-900">Votre pièce d'identité</h2>
-              <p className="text-sm text-slate-600">
-                Avant le premier versement, KLATA vérifie votre identité. Elle reste privée et n'est jamais publiée.
-              </p>
+            <section className="p-5 sm:p-6 carte space-y-5" id="withdraw-id">
+              <div className="flex items-start gap-3.5">
+                <span className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-6 h-6" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-lg font-semibold text-slate-900">Votre pièce d'identité</h2>
+                  <p className="mt-0.5 text-sm leading-relaxed text-slate-600">
+                    Avant le premier versement, KLATA vérifie votre identité. Elle reste privée et n'est jamais publiée.
+                  </p>
+                </div>
+              </div>
               <div className="grid grid-cols-2 gap-3">
                 <PhotoSlot id="withdraw-id-recto" label="Recto" preview={idRecto} onChange={url => { setIdRecto(url); setIdError(''); }} />
                 <PhotoSlot id="withdraw-id-verso" label="Verso" preview={idVerso} onChange={url => { setIdVerso(url); setIdError(''); }} />
@@ -1870,23 +1974,31 @@ export default function MySpace({
                   {idError}
                 </p>
               )}
-              <Button size="lg" className="w-full" disabled={idSending} onClick={sendIdDocument}>
+              <Button size="lg" className="w-full rounded-full" disabled={idSending} onClick={sendIdDocument}>
                 {idSending ? 'Envoi…' : 'Envoyer ma pièce'}
               </Button>
             </section>
             ) : (
-            <section className="p-5 sm:p-6 bg-white border border-slate-200 rounded-3xl space-y-5">
+            <section className="space-y-4">
+              {/* Solde disponible */}
+              <div className="relative overflow-hidden rounded-[28px] px-5 sm:px-7 py-5 text-white bg-[radial-gradient(130%_120%_at_100%_0%,#1D3A8A_0%,#0A2463_48%,#061538_100%)] shadow-[0_24px_48px_-24px_rgba(10,36,99,0.6)]">
+                <LogoWatermark className="-right-10 -top-10" size="w-44 h-44" opacity={0.07} />
+                <p className="relative text-xs font-semibold uppercase tracking-[0.16em] text-indigo-100/80">Disponible</p>
+                <p className="relative mt-1.5 font-display text-4xl font-semibold leading-none tracking-tight"><MontantTitre valeur={balance} /></p>
+              </div>
+
               {!currentUser.idVerified && (
-                <p className="p-4 bg-amber-50 text-amber-900 rounded-2xl text-sm">
+                <p className="flex items-start gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                  <Hourglass className="w-4 h-4 mt-0.5 shrink-0 text-amber-600" aria-hidden="true" />
+                  <span>
                   {withdrawals.some(w => w.status === 'paye')
                     ? 'Votre identité sera revérifiée avant ce retrait (votre nom ou votre pièce a changé). Vous pouvez faire la demande : elle sera versée dès la vérification terminée.'
                     : "Votre pièce d'identité est en cours de vérification. Vous pouvez faire la demande : elle sera versée dès la vérification terminée."}
+                  </span>
                 </p>
               )}
-              <div className="p-4 bg-slate-50 rounded-2xl text-center">
-                <p className="text-sm text-slate-600">Disponible</p>
-                <p className="font-display text-3xl font-semibold text-slate-900">{fcfa(balance)}</p>
-              </div>
+
+              <div className="p-5 sm:p-6 carte space-y-5">
 
               <Field id="withdraw-amount" label="Combien retirer ?" required error={wError.amount}>
                 <input
@@ -1908,7 +2020,7 @@ export default function MySpace({
                   setWAmount(String(balance));
                   setWError({});
                 }}
-                className="w-full min-h-11 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                className="mx-auto flex items-center justify-center min-h-10 px-4 rounded-full bg-slate-100 text-sm font-semibold text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
               >
                 Tout retirer · {fcfa(balance)}
               </button>
@@ -1923,11 +2035,16 @@ export default function MySpace({
                       role="radio"
                       aria-checked={wMethod === m.id}
                       onClick={() => setWMethod(m.id)}
-                      className={`flex flex-col items-center gap-2 p-3 min-h-24 rounded-2xl border cursor-pointer transition-colors ${
-                        wMethod === m.id ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200 hover:bg-slate-50'
+                      className={`relative flex flex-col items-center gap-2 p-3 min-h-24 rounded-2xl cursor-pointer transition ${
+                        wMethod === m.id ? 'bg-emerald-50 ring-2 ring-emerald-600' : 'bg-slate-50 hover:bg-slate-100'
                       }`}
                     >
-                      <img src={m.logo} alt="" className="w-10 h-10 rounded-xl object-cover" />
+                      {wMethod === m.id && (
+                        <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center" aria-hidden="true">
+                          <Check className="w-3 h-3" strokeWidth={2.5} />
+                        </span>
+                      )}
+                      <img src={m.logo} alt="" className="w-10 h-10 rounded-xl object-cover shadow-sm" />
                       <span className="text-xs font-medium text-slate-700 text-center leading-tight">{m.name}</span>
                     </button>
                   ))}
@@ -1954,7 +2071,7 @@ export default function MySpace({
 
               {/* Autre numéro que celui du compte : confirmation par un code envoyé au téléphone du compte */}
               {otherNumber && (
-                <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl space-y-3" id="withdraw-code-box">
+                <div className="p-4 bg-amber-50 rounded-2xl space-y-3" id="withdraw-code-box">
                   <p className="text-sm text-amber-900">
                     Ce numéro n’est pas celui de votre compte. Pour vous protéger, confirmez avec le code envoyé par SMS au{' '}
                     <span className="font-mono whitespace-nowrap">{currentUser.phone}</span>.
@@ -1997,14 +2114,15 @@ export default function MySpace({
                 </div>
               )}
 
-              <p className="text-sm text-slate-500">
-                Votre demande est traitée par l'équipe KLATA, en général dans la journée.
-              </p>
+              </div>
 
-              <Button variant="success" size="lg" className="w-full" disabled={wSending} onClick={submitWithdrawal} id="withdraw-submit">
+              <Button variant="success" size="lg" className="w-full rounded-full" disabled={wSending} onClick={submitWithdrawal} id="withdraw-submit">
                 {wSending ? 'Envoi…' : 'Retirer'}
                 <ArrowRight className="w-5 h-5" aria-hidden="true" />
               </Button>
+              <p className="text-center text-xs text-slate-500">
+                Votre demande est traitée par l'équipe KLATA, en général dans la journée.
+              </p>
             </section>
             )
           ))}
@@ -2090,7 +2208,7 @@ export default function MySpace({
                   </div>
                 </div>
 
-                <dl className="bg-white rounded-[28px] shadow-[0_1px_3px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.18)] ring-1 ring-slate-900/[0.04] divide-y divide-slate-100 overflow-hidden">
+                <dl className="carte divide-y divide-slate-100 overflow-hidden">
                   {[
                     { icone: UserRound, label: 'Nom', valeur: salutation.initiales ? currentUser.fullName : 'Non renseigné' },
                     { icone: Smartphone, label: 'Numéro de téléphone', valeur: telephoneLisible(currentUser.phone), mono: true },
@@ -2111,13 +2229,41 @@ export default function MySpace({
                 <p className="px-1 text-xs leading-relaxed text-slate-500">
                   Votre numéro est la clé de votre compte : c’est avec lui que vous vous connectez.
                 </p>
+
+                <div className="carte divide-y divide-slate-100 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('space-settings')}
+                    className="w-full flex items-center gap-3 px-5 sm:px-6 py-3.5 text-left hover:bg-slate-50 transition-colors cursor-pointer"
+                    id="account-settings-link"
+                  >
+                    <span className="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                      <Settings className="w-5 h-5" aria-hidden="true" />
+                    </span>
+                    <span className="flex-1 text-sm font-medium text-slate-800">Paramètres</span>
+                    <ChevronRight className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                  </button>
+                  {onLogout && (
+                    <button
+                      type="button"
+                      onClick={onLogout}
+                      className="w-full flex items-center gap-3 px-5 sm:px-6 py-3.5 text-left hover:bg-rose-50/60 transition-colors cursor-pointer"
+                      id="account-logout"
+                    >
+                      <span className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                        <LogOut className="w-5 h-5" aria-hidden="true" />
+                      </span>
+                      <span className="flex-1 text-sm font-semibold text-rose-700">Se déconnecter</span>
+                    </button>
+                  )}
+                </div>
               </>
             );
           })()}
 
         {/* ------------------------------------------------ Paramètres */}
         {view === 'settings' && (
-          <section className="bg-white rounded-[28px] shadow-[0_1px_3px_rgba(15,23,42,0.05),0_10px_24px_-14px_rgba(15,23,42,0.18)] ring-1 ring-slate-900/[0.04] overflow-hidden" id="space-account">
+          <section className="carte overflow-hidden" id="space-account">
             <button
               type="button"
               onClick={onOpenLegal}
@@ -2187,27 +2333,41 @@ export default function MySpace({
 
         {/* ------------------------------------------------ Paiements */}
         {view === 'payments' && (
-          <section className="space-y-3">
-            <p className="p-4 bg-white border border-slate-200 rounded-2xl text-slate-700">
-              Total payé : <strong className="font-chiffre tabular-nums font-semibold text-slate-900">{fcfa(paidOut)}</strong>
-            </p>
-            <ul className="bg-white border border-slate-200 rounded-3xl divide-y divide-slate-100">
+          <section className="space-y-4">
+            <div className="flex items-center gap-4 p-5 sm:p-6 carte">
+              <span className="w-12 h-12 rounded-2xl bg-accent-50 text-accent-600 flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-6 h-6" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-600">Total payé</p>
+                <p className="mt-1 font-display text-3xl font-semibold leading-none tracking-tight text-slate-900"><MontantTitre valeur={paidOut} /></p>
+              </div>
+            </div>
+
+            <ul className="carte divide-y divide-slate-100 overflow-hidden">
               {asOwner
                 .filter(d => d.isPaid)
                 .map(d => (
-                  <li key={d.id} className="flex items-center gap-3 p-4">
-                    <span className="w-10 h-10 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
-                      <Coins className="w-5 h-5" aria-hidden="true" />
+                  <li key={d.id} className="flex items-center gap-3.5 px-4 sm:px-5 py-4">
+                    <span className="w-11 h-11 rounded-2xl bg-accent-50 text-accent-600 flex items-center justify-center shrink-0">
+                      <ArrowUpRight className="w-5 h-5" aria-hidden="true" />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block font-medium text-slate-900 truncate">{d.docName}</span>
-                      <span className="block text-sm text-slate-500">{d.date}</span>
+                      <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                        {d.date}
+                        <StatusChip tone="emerald">Payé</StatusChip>
+                      </span>
                     </span>
-                    <span className="font-chiffre tabular-nums font-semibold text-slate-900 shrink-0">−{fcfa(rewardFor(d).total)}</span>
+                    <span className="font-chiffre tabular-nums text-[15px] font-semibold text-slate-800 shrink-0">−{fcfa(rewardFor(d).total)}</span>
                   </li>
                 ))}
               {asOwner.filter(d => d.isPaid).length === 0 && (
-                <li className="p-8 text-center text-slate-600">Vous n'avez encore rien payé.</li>
+                <li className="px-6 py-9 text-center">
+                  <IllustrationVide sujet="argent" />
+                  <p className="mt-4 text-sm font-semibold text-slate-800">Vous n'avez encore rien payé.</p>
+                  <p className="mt-1 text-xs text-slate-400">Les récompenses que vous payez apparaîtront ici.</p>
+                </li>
               )}
             </ul>
           </section>
@@ -2217,20 +2377,19 @@ export default function MySpace({
         {view === 'pay' &&
           (payingDemande ? (
             payDone ? (
-              <section className="p-6 bg-white border border-slate-200 rounded-3xl text-center space-y-4">
-                <span className="mx-auto w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
-                  <Check className="w-7 h-7" aria-hidden="true" />
+              <section className="carte px-6 py-8 text-center">
+                <span className="mx-auto w-16 h-16 rounded-full bg-gradient-to-b from-[#22C38E] to-[#047857] text-white flex items-center justify-center ring-8 ring-emerald-50 shadow-[0_10px_20px_-8px_rgba(4,120,87,0.5)]">
+                  <ShieldCheck className="w-8 h-8" aria-hidden="true" />
                 </span>
-                <div>
-                  <p className="font-display text-2xl font-semibold text-slate-900">Récompense consignée</p>
-                  <p className="mt-2 text-slate-700">
-                    L'argent est bloqué chez KLATA. La personne va déposer la pièce au commissariat et vous recevrez le
-                    rendez-vous.
-                  </p>
-                </div>
+                <p className="mt-6 text-xs font-semibold uppercase tracking-[0.16em] text-slate-600">Paiement confirmé</p>
+                <p className="mt-2 font-display text-2xl font-semibold tracking-tight text-slate-900">Récompense consignée</p>
+                <p className="mt-3 text-sm leading-relaxed text-slate-600">
+                  L'argent est bloqué chez KLATA. La personne va déposer la pièce au commissariat et vous recevrez le
+                  rendez-vous.
+                </p>
                 <Button
                   size="lg"
-                  className="w-full"
+                  className="mt-7 w-full rounded-full"
                   onClick={() => {
                     setPayDone(false);
                     setActiveSection('space');
@@ -2240,51 +2399,70 @@ export default function MySpace({
                 </Button>
               </section>
             ) : (
-              <section className="p-5 sm:p-6 bg-white border border-slate-200 rounded-3xl space-y-5">
-                <div className="p-4 bg-slate-50 rounded-2xl text-center">
-                  <p className="text-sm text-slate-600">{payingDemande.docName}</p>
-                  <p className="font-display text-4xl font-semibold text-slate-900">{fcfa(payTotal)}</p>
-                  {tip > 0 && <p className="text-sm text-slate-600">dont {fcfa(tip)} de pourboire</p>}
+              <section className="space-y-4">
+                {/* Montant à payer */}
+                <div className="relative overflow-hidden rounded-[28px] px-5 sm:px-7 py-6 text-white bg-[radial-gradient(130%_120%_at_100%_0%,#1D3A8A_0%,#0A2463_48%,#061538_100%)] shadow-[0_24px_48px_-24px_rgba(10,36,99,0.6)]">
+                  <LogoWatermark className="-right-10 -top-10" size="w-44 h-44" opacity={0.07} />
+                  <p className="relative text-xs font-semibold uppercase tracking-[0.16em] text-indigo-100/80">{payingDemande.docName}</p>
+                  <p className="relative mt-2 font-display text-4xl font-semibold leading-none tracking-tight">
+                    <MontantTitre valeur={payTotal} />
+                  </p>
+                  {tip > 0 && <p className="relative mt-2 text-sm text-indigo-100/80">dont {fcfa(tip)} de pourboire</p>}
+                  <p className="relative mt-4 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-indigo-50">
+                    <ShieldCheck className="w-4 h-4 text-emerald-300" aria-hidden="true" />
+                    Bloqué chez KLATA jusqu'à la remise
+                  </p>
                 </div>
 
-                <fieldset>
-                  <legend className="text-sm font-medium text-slate-800 mb-2">
-                    Un pourboire pour la personne qui a trouvé votre pièce ? (facultatif, versé en entier)
-                  </legend>
-                  <div className="grid grid-cols-4 gap-2">
-                    {[0, 500, 1000, 2000].map(amount => (
-                      <button
-                        key={amount}
-                        type="button"
-                        role="radio"
-                        aria-checked={tip === amount}
-                        onClick={() => setTip(amount)}
-                        className={`min-h-12 rounded-xl border text-sm font-semibold cursor-pointer transition-colors ${
-                          tip === amount ? 'border-emerald-600 bg-emerald-50 text-emerald-800' : 'border-slate-200 text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        {amount === 0 ? 'Non merci' : fcfa(amount)}
-                      </button>
-                    ))}
-                  </div>
-                </fieldset>
+                <div className="carte p-5 sm:p-6 space-y-6">
+                  <fieldset>
+                    <legend className="text-sm font-semibold text-slate-900">Un pourboire pour la personne qui a trouvé votre pièce ?</legend>
+                    <p className="mt-0.5 text-xs text-slate-500">Facultatif, versé en entier.</p>
+                    <div className="mt-3 grid grid-cols-4 gap-2">
+                      {[0, 500, 1000, 2000].map(amount => (
+                        <button
+                          key={amount}
+                          type="button"
+                          role="radio"
+                          aria-checked={tip === amount}
+                          onClick={() => setTip(amount)}
+                          className={`min-h-12 px-1 rounded-2xl text-sm font-semibold cursor-pointer transition ${
+                            tip === amount ? 'bg-emerald-50 text-emerald-800 ring-2 ring-emerald-600' : 'bg-slate-50 text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          {amount === 0 ? 'Non merci' : `+${amount.toLocaleString('fr-FR')}`}
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
 
-                <PaymentMethodPicker value={payMethod} onChange={setPayMethod} disabled={isPaying} />
+                  <PaymentMethodPicker value={payMethod} onChange={setPayMethod} disabled={isPaying} />
 
-                <p className="p-4 bg-slate-50 rounded-2xl text-sm text-slate-700">
-                  {payMethod
-                    ? `Vous allez être redirigé vers ${paymentMethodName(payMethod)} pour valider le paiement, puis ramené sur KLATA. `
-                    : 'Choisissez votre moyen de paiement. '}
-                  L'argent reste bloqué chez KLATA jusqu'à la remise de la pièce au commissariat.
-                </p>
-
-                {payError && (
-                  <p className="text-sm text-rose-700" role="alert">
-                    {payError}
+                  <p className="flex items-start gap-3 rounded-2xl bg-slate-50 px-4 py-3 text-sm text-slate-700">
+                    <ShieldCheck className="w-4 h-4 mt-0.5 shrink-0 text-indigo-600" aria-hidden="true" />
+                    <span>
+                      {payMethod
+                        ? `Vous allez être redirigé vers ${paymentMethodName(payMethod)} pour valider le paiement, puis ramené sur KLATA. `
+                        : 'Choisissez votre moyen de paiement. '}
+                      L'argent reste bloqué chez KLATA jusqu'à la remise de la pièce au commissariat.
+                    </span>
                   </p>
-                )}
 
-                <Button variant="success" size="lg" className="w-full" disabled={isPaying || !payMethod} onClick={submitPayment} id="pay-submit">
+                  {payError && (
+                    <p className="text-sm text-rose-700" role="alert">
+                      {payError}
+                    </p>
+                  )}
+                </div>
+
+                <Button
+                  variant="success"
+                  size="lg"
+                  className="w-full rounded-full"
+                  disabled={isPaying || !payMethod}
+                  onClick={submitPayment}
+                  id="pay-submit"
+                >
                   {isPaying ? (
                     <>
                       <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" aria-hidden="true" />
@@ -2300,9 +2478,10 @@ export default function MySpace({
               </section>
             )
           ) : (
-            <p className="p-8 text-center text-slate-600 bg-white border border-slate-200 rounded-3xl">
-              Aucun dossier à payer.
-            </p>
+            <section className="carte px-6 py-9 text-center">
+              <IllustrationVide sujet="argent" />
+              <p className="mt-4 text-sm font-semibold text-slate-800">Aucun dossier à payer.</p>
+            </section>
           ))}
       </div>
 
@@ -2592,6 +2771,100 @@ export default function MySpace({
         )}
       </AnimatePresence>
 
+      {/* Ma déclaration de perte, en détail */}
+      <AnimatePresence>
+        {voirPerte && (
+          <div
+            className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
+            onClick={() => setVoirPerteId(null)}
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="voir-perte-titre"
+              initial={{ opacity: 0, y: 32 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 32 }}
+              onClick={e => e.stopPropagation()}
+              className="w-full sm:max-w-md max-h-[92vh] flex flex-col bg-white rounded-t-[28px] sm:rounded-[28px] overflow-hidden"
+            >
+              <div className="flex items-start justify-between gap-4 px-5 pt-5 pb-3">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  {(() => {
+                    const Icone = docIcon(voirPerte.documentTypeId);
+                    return (
+                      <span className="w-12 h-12 rounded-2xl bg-gradient-to-br from-accent-50 to-orange-100/70 text-accent-700 flex items-center justify-center shrink-0">
+                        <Icone className="w-6 h-6" strokeWidth={1.5} aria-hidden="true" />
+                      </span>
+                    );
+                  })()}
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-accent-700">
+                      {SHORT_DOC_NAMES[voirPerte.documentTypeId] ?? voirPerte.documentTypeId}
+                    </p>
+                    <h2 id="voir-perte-titre" className="mt-0.5 font-display text-xl font-semibold text-slate-900 truncate">
+                      {voirPerte.ownerName}
+                    </h2>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setVoirPerteId(null)}
+                  className="w-10 h-10 -mr-1 shrink-0 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 flex items-center justify-center cursor-pointer"
+                  aria-label="Fermer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-5">
+                <dl className="rounded-3xl bg-slate-50 divide-y divide-slate-200/70">
+                  {[
+                    { icone: UserRound, label: 'Nom sur le document', valeur: voirPerte.ownerName },
+                    ...(voirPerte.ownerBirthDate
+                      ? [
+                          {
+                            icone: CalendarDays,
+                            label: 'Né(e) le',
+                            valeur: `${dateFr(voirPerte.ownerBirthDate)}${voirPerte.ownerBirthPlace ? ` à ${voirPerte.ownerBirthPlace}` : ''}`,
+                          },
+                        ]
+                      : []),
+                    ...(voirPerte.documentNumber
+                      ? [{ icone: FileText, label: 'Numéro du document', valeur: voirPerte.documentNumber, mono: true }]
+                      : []),
+                    { icone: CalendarDays, label: 'Perdu le', valeur: dateFr(voirPerte.lostDate) },
+                    { icone: MapPin, label: 'Lieu', valeur: voirPerte.lostPlace },
+                  ].map(({ icone: Icone, label, valeur, mono }) => (
+                    <div key={label} className="flex items-start gap-3 px-4 py-3">
+                      <Icone className="w-[18px] h-[18px] mt-0.5 shrink-0 text-slate-400" aria-hidden="true" />
+                      <div className="min-w-0">
+                        <dt className="text-xs text-slate-500">{label}</dt>
+                        <dd className={`mt-0.5 text-[15px] font-medium text-slate-900 break-words ${mono ? 'font-mono' : ''}`}>{valeur}</dd>
+                      </div>
+                    </div>
+                  ))}
+                </dl>
+
+                {voirPerte.description && (
+                  <section>
+                    <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Comment je l’ai perdu</h3>
+                    <p className="mt-2 text-[15px] leading-relaxed text-slate-700 whitespace-pre-line">{voirPerte.description}</p>
+                  </section>
+                )}
+
+                <p className="flex items-center justify-between gap-3 text-xs text-slate-500">
+                  <span>Déclaré le {new Date(voirPerte.createdAt).toLocaleDateString('fr-FR')}</span>
+                  <StatusChip tone={statutPerte(voirPerte).tone} pulse={statutPerte(voirPerte).pulse}>
+                    {statutPerte(voirPerte).label}
+                  </StatusChip>
+                </p>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
       {/* Ma déclaration de document trouvé, en détail */}
       <AnimatePresence>
         {voirTrouve && (
@@ -2611,7 +2884,7 @@ export default function MySpace({
             >
               <div className="flex items-start justify-between gap-4 px-5 pt-5 pb-3">
                 <div className="min-w-0">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-700">
+                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-700">
                     {SHORT_DOC_NAMES[voirTrouve.documentTypeId] ?? voirTrouve.documentTypeId}
                   </p>
                   <h2 id="voir-trouve-titre" className="mt-1 font-display text-xl font-semibold text-slate-900 truncate">
@@ -2681,10 +2954,10 @@ export default function MySpace({
                       setVoirTrouveId(null);
                       activateFound(id);
                     }}
-                    className="w-full inline-flex items-center justify-center gap-2 h-12 rounded-full bg-gradient-to-b from-[#0E9A6E] to-[#047857] text-white text-sm font-semibold shadow-[0_8px_18px_-8px_rgba(4,120,87,0.6)] hover:brightness-110 active:scale-[0.99] transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+                    className="w-full inline-flex items-center justify-center gap-2 h-12 rounded-full bg-gradient-to-b from-[#1D3A8A] to-[#0A2463] text-white text-sm font-semibold shadow-[0_8px_18px_-8px_rgba(10,36,99,0.6)] hover:brightness-110 active:scale-[0.99] transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
                   >
                     <Sparkles className="w-4 h-4" aria-hidden="true" />
-                    Activer · 100 F
+                    Activer · 100 FCFA
                   </button>
                 )}
               </div>

@@ -18,6 +18,8 @@ import { Withdrawal } from './components/inventor/withdrawals';
 import { CGU_ACCEPTED_EVENT, LegalTab, legalTabFromHash, OSM_ATTRIBUTION, OSM_COPYRIGHT_URL, setLegalHash } from './content/legal';
 import { enregistrerAcceptationLocale, etatConsentement, versionAccepteeLocalement } from './lib/consentement';
 import TermsConsentBanner from './components/TermsConsentBanner';
+import BarreOnglets from './components/space/BarreOnglets';
+import SqueletteEspace from './components/space/SqueletteEspace';
 import ErrorBoundary, { ErrorFallbackProps } from './components/ui/ErrorBoundary';
 import { User, DeclarationPerte, DeclarationDecouverte, Demande, Testimonial } from './types';
 import { myFinderDossiers } from './lib/dossiers';
@@ -812,9 +814,13 @@ export default function App() {
         <ErrorBoundary resetKey={activeSection} onHome={isStandalonePage ? () => goTo(currentUser ? 'space' : 'home') : undefined}>
         <Suspense
           fallback={
-            <div className="flex justify-center py-24" role="status" aria-label="Chargement">
-              <span className="w-8 h-8 border-[3px] border-indigo-200 border-t-indigo-600 rounded-full animate-spin" />
-            </div>
+            SPACE_SECTIONS.includes(activeSection) ? (
+              <SqueletteEspace />
+            ) : (
+              <div className="flex justify-center py-24" role="status" aria-label="Chargement">
+                <span className="w-8 h-8 border-[3px] border-indigo-200 border-t-indigo-600 rounded-full animate-spin" />
+              </div>
+            )
           }
         >
         {activeSection === 'home' && (
@@ -933,6 +939,7 @@ export default function App() {
                 window.scrollTo({ top: 0 });
               }}
               onOpenLegal={() => openLegalPage('cgu')}
+              onLogout={handleLogout}
               currentUser={currentUser}
               demandes={demandes}
               setDemandes={setDemandes}
@@ -962,6 +969,9 @@ export default function App() {
             />
           </div>
         )}
+
+        {/* Session en cours de reprise : la forme de l'espace plutôt qu'une page blanche */}
+        {SPACE_SECTIONS.includes(activeSection) && !currentUser && !sessionLoadFailed && estConnecte() && <SqueletteEspace />}
 
         {(SPACE_SECTIONS.includes(activeSection) || activeSection === 'supervision') && !currentUser && sessionLoadFailed && (
           <div className="max-w-md mx-auto my-12 sm:my-16 px-4" role="alert" id="space-offline">
@@ -1163,6 +1173,14 @@ export default function App() {
           </div>
         </div>
       </footer>
+      )}
+
+      {/* Espace : onglets en bas de l'écran sur téléphone (sauf pendant un paiement ou un retrait) */}
+      {currentUser && SPACE_SECTIONS.includes(activeSection) && !['space-pay', 'space-withdraw'].includes(activeSection) && (
+        <>
+          <div className="h-20 md:hidden" aria-hidden="true" />
+          <BarreOnglets activeSection={activeSection} onNavigate={goTo} badgeAccueil={pendingDemandesCount} />
+        </>
       )}
 
       {/* OTP Authentication Modal popup */}

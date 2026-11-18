@@ -115,7 +115,7 @@ export default function Navbar({
                   >
                     <Coins className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span className="text-xs font-black tracking-wide font-chiffre tabular-nums whitespace-nowrap">
-                      {pendingEscrowAmount.toLocaleString('fr-FR')} F
+                      {pendingEscrowAmount.toLocaleString('fr-FR')} FCFA
                     </span>
                   </div>
                 )}
@@ -194,18 +194,20 @@ export default function Navbar({
               >
                 <Coins className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span className="text-xs font-black tracking-wide font-chiffre tabular-nums whitespace-nowrap">
-                  {pendingEscrowAmount.toLocaleString('fr-FR')} F
+                  {pendingEscrowAmount.toLocaleString('fr-FR')} FCFA
                 </span>
               </div>
             )}
 
-            <button
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 text-slate-600 hover:bg-slate-50 rounded-lg transition-colors"
-              id="mobile-menu-toggle"
-            >
-              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-            </button>
+            {!currentUser && (
+              <button
+                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+                className="p-2 text-slate-600 hover:bg-slate-50 rounded-lg transition-colors"
+                id="mobile-menu-toggle"
+              >
+                {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+              </button>
+            )}
           </div>
         </div>
       </div>

@@ -7,7 +7,7 @@ interface SupervisionPageProps {
   onBack: () => void;
 }
 
-const fcfa = (n: number) => `${n.toLocaleString('fr-FR')} F`;
+const fcfa = (n: number) => `${n.toLocaleString('fr-FR')} FCFA`;
 const date = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
 
