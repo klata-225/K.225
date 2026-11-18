@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
@@ -9,6 +9,8 @@
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Fraunces", ui-serif, Georgia, serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  /* Montants : chiffres nets et alignés (à utiliser avec tabular-nums) */
+  --font-chiffre: "Plus Jakarta Sans", "Inter", ui-sans-serif, sans-serif;
 
   /* Petit breakpoint mobile (utilisé par xs:inline / xs:hidden) */
   --breakpoint-xs: 30rem;
@@ -193,4 +195,28 @@
   html {
     @apply font-sans;
   }
+}
+
+/* ------------------------------------------------------------------
+ * Typographie par espace
+ *  - Site public : Fraunces (titres, ton éditorial et rassurant) + Inter (texte).
+ *  - Espace citoyen : Plus Jakarta Sans, plus ronde et chaleureuse, façon application.
+ *  - Espace commissariat : IBM Plex, sobre et institutionnelle, lisible dans les tableaux.
+ *  - Codes, numéros, OTP : police à chasse fixe de chaque espace.
+ * ------------------------------------------------------------------ */
+#my-space {
+  --font-sans: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans", "Inter", ui-sans-serif, sans-serif;
+  font-family: var(--font-sans);
+}
+#my-space .font-display {
+  letter-spacing: -0.025em;
+}
+
+#view-commissariat {
+  --font-sans: "IBM Plex Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "IBM Plex Sans", "Inter", ui-sans-serif, sans-serif;
+  --font-mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, monospace;
+  --font-chiffre: "IBM Plex Sans", "Inter", ui-sans-serif, sans-serif;
+  font-family: var(--font-sans);
 }

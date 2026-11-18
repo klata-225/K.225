@@ -90,15 +90,15 @@ export default function EscrowFlowCard() {
       <div className="mt-5 pt-5 border-t border-slate-100 grid grid-cols-3 gap-3 text-sm">
         <div>
           <p className="text-xs text-slate-500">Inventeur</p>
-          <p className="font-mono font-semibold text-emerald-800">{fcfa(cni.inventorShare)}</p>
+          <p className="font-chiffre tabular-nums font-semibold text-emerald-800">{fcfa(cni.inventorShare)}</p>
         </div>
         <div>
           <p className="text-xs text-slate-500">Soutien police</p>
-          <p className="font-mono font-semibold text-slate-700">{fcfa(cni.policeShare)}</p>
+          <p className="font-chiffre tabular-nums font-semibold text-slate-700">{fcfa(cni.policeShare)}</p>
         </div>
         <div>
           <p className="text-xs text-slate-500">Frais KLATA</p>
-          <p className="font-mono font-semibold text-slate-700">{fcfa(cni.klataCommission)}</p>
+          <p className="font-chiffre tabular-nums font-semibold text-slate-700">{fcfa(cni.klataCommission)}</p>
         </div>
       </div>
     </figure>

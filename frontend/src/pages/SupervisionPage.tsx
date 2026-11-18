@@ -157,7 +157,7 @@ export default function SupervisionPage({ onBack }: SupervisionPageProps) {
                       <td className="p-3">{p.depots_30_jours}</td>
                       <td className="p-3">{p.restitutions_30_jours}</td>
                       <td className={`p-3 ${p.agents_actifs ? '' : 'text-rose-700 font-semibold'}`}>{p.agents_actifs}</td>
-                      <td className="p-3 font-mono">{fcfa(p.part_police_due)}</td>
+                      <td className="p-3 font-chiffre tabular-nums">{fcfa(p.part_police_due)}</td>
                       <td className="p-3">{date(p.dernier_inventaire)}</td>
                     </tr>
                   ))}

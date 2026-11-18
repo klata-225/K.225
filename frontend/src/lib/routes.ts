@@ -24,6 +24,8 @@ const SECTION_PATHS: Record<string, string> = {
   'space-notifications': '/espace/notifications',
   'space-lost': '/espace/pertes',
   'space-found': '/espace/trouvailles',
+  'space-account': '/espace/compte',
+  'space-settings': '/espace/parametres',
   commissariat: '/commissariat',
   supervision: '/supervision',
 };

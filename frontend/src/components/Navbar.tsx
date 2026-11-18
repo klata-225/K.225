@@ -52,8 +52,8 @@ export default function Navbar({
   const menuItems = currentUser
     ? [
         { id: 'space', label: 'Mon espace' },
-        { id: 'declare-lost', label: "J'ai perdu un document" },
-        { id: 'declare-found', label: "J'ai trouvé un document" },
+        { id: 'space-account', label: 'Mon compte' },
+        { id: 'space-settings', label: 'Paramètres' },
         ...(currentUser.isStaff ? [{ id: 'supervision', label: 'Supervision' }] : []),
       ]
     : [
@@ -114,24 +114,12 @@ export default function Navbar({
                     title="Votre argent en séquestre chez KLATA"
                   >
                     <Coins className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span className="text-xs font-black tracking-wide font-mono whitespace-nowrap">
+                    <span className="text-xs font-black tracking-wide font-chiffre tabular-nums whitespace-nowrap">
                       {pendingEscrowAmount.toLocaleString('fr-FR')} F
                     </span>
                   </div>
                 )}
 
-                <div className="flex items-center gap-2 px-3 py-1.5 bg-slate-50 rounded-xl border border-slate-100">
-                  <img
-                    src={currentUser.avatarUrl || 'https://api.dicebear.com/7.x/bottts/svg?seed=user'}
-                    alt="avatar"
-                    referrerPolicy="no-referrer"
-                    className="w-7 h-7 rounded-full bg-indigo-100 border border-slate-200"
-                  />
-                  <div className="text-left">
-                    <p className="text-xs font-bold text-slate-800 leading-none">{currentUser.fullName}</p>
-                    <span className="block text-[10px] font-mono text-slate-500 mt-0.5">{currentUser.phone}</span>
-                  </div>
-                </div>
                 <button
                   onClick={onLogout}
                   className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
@@ -205,7 +193,7 @@ export default function Navbar({
                 className="flex items-center gap-1.5 px-2.5 min-h-9 bg-emerald-700 active:scale-95 text-white rounded-full cursor-pointer transition-all select-none"
               >
                 <Coins className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span className="text-xs font-black tracking-wide font-mono whitespace-nowrap">
+                <span className="text-xs font-black tracking-wide font-chiffre tabular-nums whitespace-nowrap">
                   {pendingEscrowAmount.toLocaleString('fr-FR')} F
                 </span>
               </div>
@@ -250,19 +238,6 @@ export default function Navbar({
           <div className="pt-4 border-t border-slate-100">
             {currentUser ? (
               <div className="space-y-3">
-                <div className="flex items-center gap-3 px-4 py-2 bg-slate-50 rounded-xl">
-                  <img
-                    src={currentUser.avatarUrl || 'https://api.dicebear.com/7.x/bottts/svg?seed=user'}
-                    alt="avatar"
-                    referrerPolicy="no-referrer"
-                    className="w-8 h-8 rounded-full bg-indigo-100"
-                  />
-                  <div>
-                    <p className="text-sm font-bold text-slate-800">{currentUser.fullName}</p>
-                    <p className="text-xs text-slate-500">{currentUser.phone}</p>
-                  </div>
-
-                </div>
                 <button
                   onClick={() => {
                     onLogout();
