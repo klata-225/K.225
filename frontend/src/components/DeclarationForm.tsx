@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, ArrowRight, Check, ShieldCheck, Search, PartyPopper } from 'lucide-react';
-import { DOCUMENT_CONFIGS, POPULAR_CITIES } from '../data';
+import { DOCUMENT_CONFIGS } from '../data';
 import { User } from '../types';
 import Button from './ui/Button';
 import { documents, frais } from '../api/klata';
@@ -1032,19 +1032,15 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
                             <input id="decl-date" type="date" value={date} max={today()} onChange={e => { setDate(e.target.value); clearError('date'); }} className={inputClass(!!errors.date)} />
                           </Field>
                           <Field id="decl-place" label={isLoss ? 'Lieu de la perte' : 'Lieu de découverte'} required error={errors.place} className="sm:col-span-3">
-                            <input
+                            {/* Villes, communes et sous-préfectures de Côte d'Ivoire (saisie libre acceptée) */}
+                            <LieuInput
                               id="decl-place"
-                              list="decl-cities"
                               value={place}
-                              onChange={e => { setPlace(e.target.value); clearError('place'); }}
+                              onChange={texte => { setPlace(texte); clearError('place'); }}
+                              hasError={!!errors.place}
+                              describedBy={errors.place ? 'decl-place-error' : undefined}
                               placeholder="ex. Cocody Saint-Jean, Abidjan"
-                              className={inputClass(!!errors.place)}
                             />
-                            <datalist id="decl-cities">
-                              {[...new Set(POPULAR_CITIES)].map(city => (
-                                <option key={city} value={city} />
-                              ))}
-                            </datalist>
                           </Field>
                         </div>
                         <Field
