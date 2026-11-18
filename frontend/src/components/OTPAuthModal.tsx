@@ -6,7 +6,7 @@ import { compte } from '../api/klata';
 import { ApiError } from '../api/client';
 import { telephoneApi, telephoneValide, versUtilisateur } from '../api/conversion';
 import { ApiConnexion } from '../api/types';
-import { POPULAR_CITIES } from '../data';
+import { LieuInput } from './declaration/localisationKit';
 import Button from './ui/Button';
 import { LogoMark } from './ui/Logo';
 import { Field, inputClass, PhotoSlot } from './declaration/formKit';
@@ -166,6 +166,7 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
     }
     if (step === 1) {
       if (!telephoneValide(phoneNumber)) e.phone = 'Numéro ivoirien à 10 chiffres, par exemple 07 01 02 03 04.';
+      if (!city.trim()) e.city = 'Indiquez votre ville.';
       if (!address.trim()) e.address = 'Indiquez votre quartier ou adresse.';
     }
     if (step === 2) {
@@ -263,7 +264,7 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
         await compte.completerProfil({
           prenom: firstName.trim(),
           nom: lastName.trim(),
-          ville: city,
+          ville: city.trim(),
           adresse: address.trim(),
           recto: rectoPhoto ?? undefined,
           verso: versoPhoto ?? undefined,
@@ -505,14 +506,19 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
                           />
                         </Field>
 
-                        <Field id="auth-city" label="Ville" required>
-                          <select id="auth-city" value={city} onChange={e => setCity(e.target.value)} className={inputClass()}>
-                            {[...new Set(POPULAR_CITIES)].map(c => (
-                              <option key={c} value={c}>
-                                {c}
-                              </option>
-                            ))}
-                          </select>
+                        <Field id="auth-city" label="Ville" required error={errors.city}>
+                          {/* Villes, communes et sous-préfectures de Côte d'Ivoire (saisie libre acceptée) */}
+                          <LieuInput
+                            id="auth-city"
+                            value={city}
+                            onChange={texte => {
+                              setCity(texte);
+                              clear('city');
+                            }}
+                            hasError={!!errors.city}
+                            describedBy={errors.city ? 'auth-city-error' : undefined}
+                            placeholder="ex. Abidjan, Bouaké, Daloa"
+                          />
                         </Field>
 
                         <Field id="auth-address" label="Quartier ou adresse" required error={errors.address}>

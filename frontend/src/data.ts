@@ -176,18 +176,3 @@ export function regrouperParTarif(documents: DocumentTypeConfig[]): PricingTier[
 /** Clé React stable d'un palier : deux paliers peuvent avoir le même prix mais des parts différentes. */
 export const cleDePalier = (palier: PricingTier) => palier.docs.map(d => d.id).join('+');
 
-export const POPULAR_CITIES = [
-  'Abidjan',
-  'Yamoussoukro',
-  'Bouaké',
-  'San-Pédro',
-  'Korhogo',
-  'Daloa',
-  'Man',
-  'Gagnoa',
-  'Grand-Bassam',
-  'Abengourou',
-  'Korhogo',
-  'Sinfra'
-];
-
