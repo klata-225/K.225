@@ -94,7 +94,7 @@ test.describe('session et réseau', () => {
     donnees('compte', titulaire.api);
     await connecter(page, titulaire.saisie);
     await page.goto('/espace');
-    await expect(page.locator('#space-account')).toBeVisible();
+    await expect(page.locator('#my-space')).toBeVisible();
 
     // Jeton d'accès expiré (refusé par le serveur), renouvellement impossible : réseau coupé
     const avant = (await jetons(page))!;
@@ -117,7 +117,7 @@ test.describe('session et réseau', () => {
     // Le réseau revient : « Réessayer » renouvelle la session et ouvre l'espace
     await page.unroute('**/api/v1/compte/token/refresh/');
     await horsLigne.getByRole('button', { name: 'Réessayer' }).click();
-    await expect(page.locator('#space-account')).toBeVisible();
+    await expect(page.locator('#my-space')).toBeVisible();
     const apres = (await jetons(page))!;
     expect(apres.access).not.toBe('expire');
   });
@@ -127,7 +127,7 @@ test.describe('session et réseau', () => {
     donnees('compte', titulaire.api);
     await connecter(page, titulaire.saisie);
     await page.goto('/espace');
-    await expect(page.locator('#space-account')).toBeVisible();
+    await expect(page.locator('#my-space')).toBeVisible();
 
     // Jetons invalides des deux côtés : le serveur refuse vraiment le renouvellement
     await page.evaluate(() => localStorage.setItem('klata.jetons', JSON.stringify({ access: 'expire', refresh: 'invalide' })));
@@ -135,7 +135,7 @@ test.describe('session et réseau', () => {
     await page.reload();
     expect((await refus).status()).toBe(401);
     await expect.poll(() => jetons(page)).toBeNull();
-    await expect(page.locator('#space-account')).toHaveCount(0);
+    await expect(page.locator('#my-space')).toHaveCount(0);
     await expect(page.locator('#space-offline')).toHaveCount(0);
   });
 });
@@ -210,7 +210,7 @@ test.describe('hors ligne (service worker)', () => {
     await connecter(page, titulaire.saisie);
     await serviceWorkerActif(page);
     await page.goto('/espace');
-    await expect(page.locator('#space-account')).toBeVisible();
+    await expect(page.locator('#my-space')).toBeVisible();
     await expect.poll(async () => (await contenuDesCaches(page)).length).toBeGreaterThan(0);
 
     await page.locator('#logout-btn').click();

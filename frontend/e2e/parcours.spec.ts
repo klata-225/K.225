@@ -170,7 +170,7 @@ test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ 
   await verifierAccessibilite(aya, 'pièces retrouvées');
   await aya.getByRole('button', { name: /Oui, payer/ }).click();
   await verifierAccessibilite(aya, 'paiement');
-  await aya.getByRole('radio', { name: /^1[\s ]000 F$/ }).click();
+  await aya.getByRole('radio', { name: /^\+1[\s ]000$/ }).click();
   await choisirOperateur(aya, 'Moov Money');
   await aya.locator('#pay-submit').click();
   await expect(aya.getByText('Récompense consignée')).toBeVisible();

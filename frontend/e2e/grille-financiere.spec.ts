@@ -314,7 +314,7 @@ test.describe('grille financière', () => {
     const offre = page.locator('div').filter({ has: page.getByText('Vos 3 pièces ensemble') }).last();
     await expect(offre).toContainText(montant(17000));
     await expect(offre).toContainText(montant(19000));
-    await expect(offre).toContainText(/pourboire de 2[\s\u202f\u00a0]000 F compris/);
+    await expect(offre).toContainText(/pourboire de 2[\s\u202f\u00a0]000 FCFA compris/);
 
     const creation = page.waitForResponse(r => /\/api\/v1\/transaction\/packs\/$/.test(r.url()) && r.request().method() === 'POST');
     await offre.getByRole('button', { name: /Payer le pack/ }).click();

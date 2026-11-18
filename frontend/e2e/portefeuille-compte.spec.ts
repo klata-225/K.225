@@ -105,7 +105,7 @@ test('suppression du compte : refusée avec de l\'argent sur le solde, message a
   const inventeur = telephone(43);
   donnees('gain', inventeur.api, telephone(44).api, poste(5));
   await connecter(page, inventeur.saisie);
-  await page.goto('/espace');
+  await page.goto('/espace/parametres');
 
   await page.locator('#account-delete-open').click();
   const confirmation = page.locator('#account-delete-confirm');
@@ -140,7 +140,7 @@ test('suppression du compte : acceptée sans argent en jeu, déconnecté, ancien
   const titulaire = telephone(45);
   donnees('compte', titulaire.api);
   await connecter(page, titulaire.saisie);
-  await page.goto('/espace');
+  await page.goto('/espace/parametres');
   const avant = (await jetons(page))!;
 
   await page.locator('#account-delete-open').click();

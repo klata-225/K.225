@@ -35,8 +35,8 @@ test('absent une fois connecté, même sur les pages publiques', async ({ page }
     await expect(page.locator(pied)).toHaveCount(0);
   }
 
-  // Les pages légales restent accessibles depuis l'espace
-  await page.goto('/espace');
+  // Les pages légales restent accessibles depuis l'espace (Paramètres)
+  await page.goto('/espace/parametres');
   await page.locator('#account-legal-link').click();
   await expect(page).toHaveURL(/mentions-legales/);
   await expect(page.locator(pied)).toHaveCount(0);
