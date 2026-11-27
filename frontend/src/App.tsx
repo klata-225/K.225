@@ -176,6 +176,8 @@ export default function App() {
   const [legalReturnSection, setLegalReturnSection] = useState('home');
   /** Écran à rouvrir après la connexion (lien direct vers l'espace) */
   const [returnSection, setReturnSection] = useState<string | null>(null);
+  /** Données de l'espace en cours de chargement juste après la connexion */
+  const [espaceEnChargement, setEspaceEnChargement] = useState(false);
 
   const changeLegalTab = (tab: LegalTab) => {
     setLegalTab(tab);
@@ -562,11 +564,22 @@ export default function App() {
   const handleLoginSuccess = async (user: User, rattachees: number) => {
     setCurrentUser(user);
 
+    // L'espace s'ouvre tout de suite (squelette), sans laisser l'accueil affiché pendant le chargement
+    const versEspace = !pendingClaim && activeSection !== 'declare-found' && activeSection !== 'declare-lost';
+    if (versEspace) {
+      setEspaceEnChargement(true);
+      setActiveSection(returnSection ?? 'space');
+      setReturnSection(null);
+      window.scrollTo({ top: 0 });
+    }
+
     let pertes: ApiPerte[] = [];
     try {
       pertes = await chargerEspace(user);
     } catch (error) {
       setAppNotice({ tone: 'error', text: errorText(error) });
+    } finally {
+      setEspaceEnChargement(false);
     }
 
     if (rattachees > 0) {
@@ -583,11 +596,7 @@ export default function App() {
       return;
     }
 
-    // Après connexion depuis une page de déclaration, on y reste
-    if (activeSection === 'declare-found' || activeSection === 'declare-lost') return;
-
-    setActiveSection(returnSection ?? 'space');
-    setReturnSection(null);
+    // Après connexion depuis une page de déclaration, on y reste ; sinon l'espace est déjà ouvert
   };
 
   /** Profil modifié : un nom ou une pièce changés font revérifier l'identité */
@@ -906,7 +915,9 @@ export default function App() {
           </div>
         )}
 
-        {SPACE_SECTIONS.includes(activeSection) && currentUser && (
+        {SPACE_SECTIONS.includes(activeSection) && currentUser && espaceEnChargement && <SqueletteEspace />}
+
+        {SPACE_SECTIONS.includes(activeSection) && currentUser && !espaceEnChargement && (
           <div className="animate-fade-in" id="view-space">
             <MySpace
               view={
