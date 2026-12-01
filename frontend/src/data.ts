@@ -11,10 +11,10 @@ export const DOCUMENT_CONFIGS: DocumentTypeConfig[] = [
     id: 'cni',
     name: "Carte Nationale d'Identité (CNI)",
     icon: 'IdCard',
-    rewardAmount: 5000,
-    inventorShare: 4000,
-    policeShare: 550,
-    klataCommission: 450
+    rewardAmount: 3000,
+    inventorShare: 2500,
+    policeShare: 300,
+    klataCommission: 200
   },
   {
     id: 'passport',
@@ -47,10 +47,10 @@ export const DOCUMENT_CONFIGS: DocumentTypeConfig[] = [
     id: 'attestation',
     name: "Attestation d'identité",
     icon: 'FileUser',
-    rewardAmount: 5000,
-    inventorShare: 4000,
-    policeShare: 550,
-    klataCommission: 450
+    rewardAmount: 3000,
+    inventorShare: 2500,
+    policeShare: 300,
+    klataCommission: 200
   },
   {
     id: 'carte-grise',
