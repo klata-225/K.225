@@ -126,6 +126,14 @@ const emptyDoc = (): DocData => ({
 });
 const emptyDocs = () => Object.fromEntries(DOCUMENT_CONFIGS.map(d => [d.id, emptyDoc()])) as Record<string, DocData>;
 const today = () => new Date().toISOString().split('T')[0];
+/** Pièces qui portent la date de naissance du titulaire (pas la carte grise ni la carte bancaire) */
+const AVEC_NAISSANCE = ['cni', 'passport', 'license', 'attestation'];
+/** Pièces trouvées dont le numéro est recopié (exigé par le serveur) : il identifie la pièce sans ambiguïté */
+const NUMERO_LU: Record<string, string> = {
+  cni: "Numéro de la carte d'identité",
+  passport: 'Numéro du passeport',
+  license: 'Numéro du permis de conduire',
+};
 
 /** Message commun aux lieux de perte et de découverte */
 const MESSAGE_LIEU = "Indiquez un lieu d'au moins 2 caractères avec au moins une lettre, par exemple « Rue 12, Cocody ».";
@@ -184,6 +192,10 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
   const [foundIssuingCountry, setFoundIssuingCountry] = useState(CODE_COTE_IVOIRE);
   /** Carte grise trouvée : immatriculation, exigée par le serveur */
   const [foundPlate, setFoundPlate] = useState('');
+  /** Date de naissance inscrite sur la pièce trouvée (facultative) : évite de prévenir un homonyme */
+  const [foundBirthDate, setFoundBirthDate] = useState('');
+  /** Numéro recopié de chaque pièce trouvée qui en exige un (voir NUMERO_LU) */
+  const [foundNumbers, setFoundNumbers] = useState<Record<string, string>>({});
   const [showPayment, setShowPayment] = useState(false);
   const [isPaying, setIsPaying] = useState(false);
 
@@ -237,6 +249,8 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
     setVerso(null);
     setFoundIssuingCountry(CODE_COTE_IVOIRE);
     setFoundPlate('');
+    setFoundBirthDate('');
+    setFoundNumbers({});
     setDate(today());
     setPlace('');
     setDescription('');
@@ -307,6 +321,12 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
       else if (!nomComplet(foundOwnerName)) e.foundOwnerName = MESSAGE_NOM_INCOMPLET;
       if (foundDocTypes.includes('carte-grise') && !foundPlate.trim())
         e.foundPlate = "Indiquez le numéro d'immatriculation, par exemple 1234 AB 01.";
+      foundDocTypes.forEach(typeId => {
+        if (NUMERO_LU[typeId] && !(foundNumbers[typeId] ?? '').trim())
+          e[`foundNumber.${typeId}`] = 'Recopiez le numéro inscrit sur la pièce.';
+      });
+      if (foundDocTypes.some(typeId => AVEC_NAISSANCE.includes(typeId)) && !foundBirthDate)
+        e.foundBirthDate = 'Recopiez la date de naissance inscrite sur la pièce.';
     }
     if (step === 2) {
       if (isLoss && !telephoneValide(ownerPhone)) e.ownerPhone = 'Numéro ivoirien à 10 chiffres, par exemple 07 01 02 03 04.';
@@ -328,8 +348,10 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
           !isLoss && champ === 'pays_delivrance'
             ? 'foundIssuingCountry'
             : !isLoss && champ === 'numero_document'
-              ? 'foundPlate'
-              : API_FIELDS[champ];
+              ? docId && NUMERO_LU[docId] ? `foundNumber.${docId}` : 'foundPlate'
+              : !isLoss && champ === 'date_naissance'
+                ? 'foundBirthDate'
+                : API_FIELDS[champ];
         if (!key) return;
         const perDoc =
           (key === 'sharedName' && !useSharedName) ||
@@ -347,6 +369,7 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
             k === 'foundOwnerName' ||
             k === 'foundIssuingCountry' ||
             k === 'foundPlate' ||
+            k === 'foundBirthDate' ||
             k === 'sharedName' ||
             k.includes('.')
         );
@@ -438,9 +461,12 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
     setSubmitError('');
     const ownerName = foundOwnerName.trim();
     let saved = false;
+    /** Pièce en cours d'enregistrement : une erreur du serveur s'affiche sous son champ */
+    let enCours: string | undefined;
     try {
       for (const typeId of foundDocTypes) {
         if (createdFound.current[typeId]) continue;
+        enCours = typeId;
         const decouverte = await documents.declarerDecouverte({
           typeDocument: typeId,
           nomSurDocument: ownerName,
@@ -450,11 +476,14 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
           photoRecto: recto ?? undefined,
           photoVerso: verso ?? undefined,
           paysDelivrance: typeId === 'passport' && countriesAvailable ? foundIssuingCountry || undefined : undefined,
-          numeroDocument: typeId === 'carte-grise' ? foundPlate.trim() : undefined,
+          numeroDocument:
+            typeId === 'carte-grise' ? foundPlate.trim() : NUMERO_LU[typeId] ? (foundNumbers[typeId] ?? '').trim() : undefined,
+          dateNaissance: AVEC_NAISSANCE.includes(typeId) ? foundBirthDate || undefined : undefined,
         });
         createdFound.current[typeId] = String(decouverte.id);
         saved = true;
       }
+      enCours = undefined;
       // Frais d'annonce : une seule opération pour toutes les pièces trouvées ensemble
       await frais.payer(foundDocTypes.map(typeId => createdFound.current[typeId]), method);
       setShowPayment(false);
@@ -462,7 +491,7 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
       resetAll();
     } catch (error) {
       setShowPayment(false);
-      showApiError(error);
+      showApiError(error, enCours);
       if (Object.keys(createdFound.current).length > 0) {
         setSubmitError(`${errorText(error)} Votre annonce est enregistrée : relancez simplement le paiement.`);
       }
@@ -978,6 +1007,52 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
                             className={inputClass(!!errors.foundOwnerName)}
                           />
                         </Field>
+
+                        {foundDocTypes.filter(typeId => NUMERO_LU[typeId]).map(typeId => (
+                          <Field
+                            key={typeId}
+                            id={`found-number-${typeId}`}
+                            label={NUMERO_LU[typeId]}
+                            required
+                            error={errors[`foundNumber.${typeId}`]}
+                            hint="Recopiez-le tel qu’il est écrit sur la pièce."
+                          >
+                            <input
+                              id={`found-number-${typeId}`}
+                              value={foundNumbers[typeId] ?? ''}
+                              onChange={e => {
+                                const valeur = e.target.value;
+                                setFoundNumbers(n => ({ ...n, [typeId]: valeur }));
+                                clearError(`foundNumber.${typeId}`);
+                              }}
+                              autoComplete="off"
+                              spellCheck={false}
+                              className={inputClass(!!errors[`foundNumber.${typeId}`])}
+                            />
+                          </Field>
+                        ))}
+
+                        {foundDocTypes.some(t => AVEC_NAISSANCE.includes(t)) && (
+                          <Field
+                            id="found-birth-date"
+                            label="Date de naissance inscrite sur la pièce"
+                            required
+                            error={errors.foundBirthDate}
+                            hint="Elle évite de prévenir une autre personne qui porte le même nom."
+                          >
+                            <input
+                              id="found-birth-date"
+                              type="date"
+                              value={foundBirthDate}
+                              max={today()}
+                              onChange={e => {
+                                setFoundBirthDate(e.target.value);
+                                clearError('foundBirthDate');
+                              }}
+                              className={inputClass(!!errors.foundBirthDate)}
+                            />
+                          </Field>
+                        )}
 
                         {foundDocTypes.includes('passport') && countriesAvailable && (
                           <Field

@@ -30,6 +30,28 @@ class PaiementDeclarationViewSet(mixins.CreateModelMixin,
             active=True
         ).prefetch_related('declarations')
 
+    def create(self, request, *args, **kwargs):
+        # Nouvel essai après un paiement abandonné ou refusé par le prestataire :
+        # le paiement en attente des mêmes annonces est repris au lieu d'être refusé
+        en_cours = self._paiement_en_attente(request.data.get('declarations'))
+        if en_cours is not None:
+            return Response(self.get_serializer(en_cours).data, status=status.HTTP_200_OK)
+        return super().create(request, *args, **kwargs)
+
+    def _paiement_en_attente(self, ids):
+        """Paiement en attente de l'inventeur portant exactement sur ces annonces, sinon None."""
+        try:
+            voulues = {int(i) for i in ids}
+        except (TypeError, ValueError):
+            return None
+        if not voulues:
+            return None
+        candidats = self.get_queryset().filter(statut='en_attente', declarations__in=voulues).distinct()
+        for paiement in candidats:
+            if {d.pk for d in paiement.declarations.all()} == voulues:
+                return paiement
+        return None
+
     def perform_create(self, serializer):
         serializer.save(
             inventeur=self.request.user,

@@ -68,8 +68,8 @@ class RepartitionTestCase(BaseTestCase):
 @override_settings(GENIUS_PAY_WEBHOOK_TOKEN=JETON_WEBHOOK)
 class PackTestCase(BaseTestCase):
     """
-    3 pièces du même propriétaire trouvées par la même personne (2 CNI à 5 000 et un
-    permis à 7 000, soit 17 000 à l'unité) : un seul paiement de 15 000 FCFA.
+    3 pièces du même propriétaire trouvées par la même personne (une CNI à 3 000, un
+    permis à 7 000 et un passeport à 10 000, soit 20 000 à l'unité) : un seul paiement de 15 000 FCFA.
     """
 
     def setUp(self):
@@ -77,8 +77,8 @@ class PackTestCase(BaseTestCase):
         self.inventeur = creer_compte()
         self.client_proprietaire = self.client_pour(self.proprietaire)
         self.client_inventeur = self.client_pour(self.inventeur)
-        self.dossiers = [self.dossier_accorde('CI-0', self.inventeur), self.dossier_accorde('CI-1', self.inventeur),
-                         self.dossier_accorde('PC-2', self.inventeur, 'PERMIS')]
+        self.dossiers = [self.dossier_accorde('CI-0', self.inventeur), self.dossier_accorde('PC-1', self.inventeur, 'PERMIS'),
+                         self.dossier_accorde('PA-2', self.inventeur, 'PASSEPORT')]
         # Tarifs unitaires (récompense, part de la police, commission KLATA) par dossier
         self.unitaires = {i: (r, p, c) for i, r, p, c in Transaction.objects.filter(pk__in=self.dossiers)
                           .values_list('pk', 'montant_recompense', 'part_police', 'commission_klata')}
@@ -130,8 +130,8 @@ class PackTestCase(BaseTestCase):
         self.assertEqual(sorted(propositions[0]['dossiers']), sorted(self.dossiers))
         self.assertNotIn(autre, propositions[0]['dossiers'])
         self.assertEqual(propositions[0]['montant_pack'], 15000)
-        self.assertEqual(propositions[0]['montant_unitaire_total'], 17000)
-        self.assertEqual((propositions[0]['pourboires'], propositions[0]['economie']), (0, 2000))
+        self.assertEqual(propositions[0]['montant_unitaire_total'], 20000)
+        self.assertEqual((propositions[0]['pourboires'], propositions[0]['economie']), (0, 5000))
         self.assertEqual(propositions[0]['tarif']['montant_inventeur'], 10000)
         # Une fois le pack créé, il n'est plus proposé
         self.creer()
@@ -168,7 +168,7 @@ class PackTestCase(BaseTestCase):
         pack.dissoudre_lot(Lot.objects.get(pk=lot['id']))
         for dossier in Transaction.objects.filter(pk__in=ids):
             self.assertEqual((dossier.montant_recompense, dossier.part_police, dossier.commission_klata),
-                             self.unitaires.get(dossier.pk, (5000, 550, 450)))
+                             self.unitaires.get(dossier.pk, (3000, 300, 200)))
 
     def test_pack_de_quatre_pieces(self):
         self.verifier_pack_de(4)
@@ -195,7 +195,7 @@ class PackTestCase(BaseTestCase):
         lot_id = self.creer().json()['id']
         self.client_proprietaire.post(f'{URL}{self.dossiers[0]}/annuler/')
         self.assertEqual(Lot.objects.get(pk=lot_id).statut, 'dissous')
-        self.assertEqual(Transaction.objects.get(pk=self.dossiers[1]).montant_recompense, 5000)
+        self.assertEqual(Transaction.objects.get(pk=self.dossiers[1]).montant_recompense, 7000)  # le permis
 
     # --- Pack avantageux seulement -------------------------------------------------
 
@@ -205,7 +205,7 @@ class PackTestCase(BaseTestCase):
         return self.proprietaire, creer_compte()
 
     def test_trois_cni_sans_economie_refusees(self):
-        # 3 CNI = 15 000 à l'unité, autant que le pack : ni proposé, ni accepté
+        # 3 CNI = 9 000 à l'unité, moins que le pack : ni proposé, ni accepté
         proprietaire, inventeur = self.autre_proprietaire()
         ids = [self.dossier_accorde(f'CN-{i}', inventeur) for i in range(3)]
         self.assertEqual(self.client_proprietaire.get('/api/v1/transaction/packs/propositions/').json(), [])
@@ -214,9 +214,18 @@ class PackTestCase(BaseTestCase):
         self.assertIn("Le pack ne vous fait rien économiser sur ces pièces", reponse.json()['erreur'])
         self.assertFalse(Lot.objects.filter(perdant=proprietaire).exists())
 
-    def test_quatre_cni_avantageuses(self):
+    def test_cinq_cni_toujours_sans_economie(self):
+        # 5 CNI = 15 000 à l'unité, exactement le prix du pack : pas d'économie
         _, inventeur = self.autre_proprietaire()
-        ids = [self.dossier_accorde(f'CQ-{i}', inventeur) for i in range(4)]
+        ids = [self.dossier_accorde(f'CQ-{i}', inventeur) for i in range(5)]
+        self.assertEqual(self.client_proprietaire.get('/api/v1/transaction/packs/propositions/').json(), [])
+        self.assertEqual(self.creer(ids).status_code, 400)
+
+    def test_deux_passeports_et_une_cni_avantageux(self):
+        # 10 000 + 10 000 + 3 000 = 23 000 à l'unité : le pack fait économiser 8 000
+        _, inventeur = self.autre_proprietaire()
+        ids = [self.dossier_accorde(f'PQ-{i}', inventeur, 'PASSEPORT') for i in range(2)]
+        ids.append(self.dossier_accorde('CQ-0', inventeur))
         self.assertEqual(len(self.client_proprietaire.get('/api/v1/transaction/packs/propositions/').json()), 1)
         self.assertEqual(self.creer(ids).status_code, 201)
 
@@ -231,8 +240,8 @@ class PackTestCase(BaseTestCase):
         propositions = self.client_proprietaire.get('/api/v1/transaction/packs/propositions/').json()
         # Les deux montants comprennent le pourboire : la comparaison reste juste
         self.assertEqual((propositions[0]['montant_pack'], propositions[0]['montant_unitaire_total']),
-                         (17000, 19000))
-        self.assertEqual((propositions[0]['pourboires'], propositions[0]['economie']), (2000, 2000))
+                         (17000, 22000))
+        self.assertEqual((propositions[0]['pourboires'], propositions[0]['economie']), (2000, 5000))
 
         lot = self.creer().json()
         self.assertEqual(Decimal(lot['montant_recompense']), 17000)
@@ -272,13 +281,13 @@ class PackTestCase(BaseTestCase):
         apres = Transaction.objects.get(pk=self.dossiers[0])
         self.assertEqual((apres.montant_recompense, apres.montant_inventeur, apres.pourboire),
                          (avant.montant_recompense, avant.montant_inventeur, 2000))
-        self.assertEqual(apres.montant_recompense, 7000)
+        self.assertEqual(apres.montant_recompense, 5000)  # CNI à 3 000 + 2 000 de pourboire
         # De retour à l'unité, le pourboire se modifie de nouveau normalement
         self.ajouter_pourboire(self.dossiers[0], 0)
-        self.assertEqual(Transaction.objects.get(pk=self.dossiers[0]).montant_recompense, 5000)
+        self.assertEqual(Transaction.objects.get(pk=self.dossiers[0]).montant_recompense, 3000)
 
     def test_pourboire_ne_rend_pas_le_pack_avantageux(self):
-        # 3 CNI + 3 000 de pourboire = 18 000, mais 15 000 hors pourboire : pas de pack
+        # 3 CNI + 3 000 de pourboire = 12 000, et 9 000 hors pourboire : pas de pack
         _, inventeur = self.autre_proprietaire()
         ids = [self.dossier_accorde(f'CP-{i}', inventeur) for i in range(3)]
         self.ajouter_pourboire(ids[0], 3000)
@@ -290,7 +299,7 @@ class PortefeuilleTestCase(DossierTestCase):
 
     def setUp(self):
         super().setUp()
-        Transaction.objects.update(statut='libere')  # récompense de 4 000 FCFA libérée
+        Transaction.objects.update(statut='libere')  # récompense de 2 500 FCFA libérée
         # Pièce d'identité fournie : exigée avant toute demande de retrait
         from compte.models import Compte
         Compte.objects.filter(pk=self.inventeur.pk).update(
@@ -299,14 +308,14 @@ class PortefeuilleTestCase(DossierTestCase):
 
     def test_solde_et_retrait(self):
         solde = self.client_inventeur.get('/api/v1/transaction/portefeuille/').json()
-        self.assertEqual(Decimal(solde['disponible']), 4000)
+        self.assertEqual(Decimal(solde['disponible']), 2500)
         # Numéro du compte, saisi avec des espaces : normalisé, aucun code demandé
         tel = self.inventeur.telephone
         reponse = self.client_inventeur.post('/api/v1/transaction/retraits/', {
-            'montant': '3000', 'operateur': 'wave', 'telephone': f'{tel[:4]} {tel[4:6]} {tel[6:8]} {tel[8:]}',
+            'montant': '2000', 'operateur': 'wave', 'telephone': f'{tel[:4]} {tel[4:6]} {tel[6:8]} {tel[8:]}',
         }, format='json')
         self.assertEqual(reponse.status_code, 201, reponse.content)
-        self.assertEqual(Decimal(self.client_inventeur.get('/api/v1/transaction/portefeuille/').json()['disponible']), 1000)
+        self.assertEqual(Decimal(self.client_inventeur.get('/api/v1/transaction/portefeuille/').json()['disponible']), 500)
 
     def test_solde_insuffisant_et_minimum(self):
         donnees = {'operateur': 'orange', 'telephone': '+2250711223344'}
@@ -317,9 +326,9 @@ class PortefeuilleTestCase(DossierTestCase):
 
     def test_rejet_rend_le_montant(self):
         from transaction import portefeuille
-        retrait = portefeuille.demander_retrait(self.inventeur, 4000, 'mtn', self.inventeur.telephone)
+        retrait = portefeuille.demander_retrait(self.inventeur, 2500, 'mtn', self.inventeur.telephone)
         portefeuille.rejeter(retrait, creer_compte(is_staff=True), "numéro incorrect")
-        self.assertEqual(portefeuille.solde(self.inventeur)['disponible'], 4000)
+        self.assertEqual(portefeuille.solde(self.inventeur)['disponible'], 2500)
         self.assertEqual(Retrait.objects.get().statut, 'rejete')
 
     def test_retraits_prives(self):

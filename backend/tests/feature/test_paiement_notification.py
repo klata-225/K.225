@@ -34,9 +34,12 @@ class PaiementDeclarationTestCase(BaseTestCase):
         self.assertTrue(self.decouverte.frais_payes)
 
     def test_pas_deux_paiements_pour_la_meme_piece(self):
-        self.client.post(URL_PAIEMENTS, {'declarations': [self.decouverte.pk]}, format='json')
+        premier = self.client.post(URL_PAIEMENTS, {'declarations': [self.decouverte.pk]}, format='json').json()['id']
+        # Nouvel essai : le paiement en attente est repris, aucun second paiement n'est créé
         reponse = self.client.post(URL_PAIEMENTS, {'declarations': [self.decouverte.pk]}, format='json')
-        self.assertEqual(reponse.status_code, 400)
+        self.assertEqual(reponse.status_code, 200)
+        self.assertEqual(reponse.json()['id'], premier)
+        self.assertEqual(PaiementDeclaration.objects.count(), 1)
 
     def test_double_clic_meme_lien(self):
         paiement_id = self.client.post(URL_PAIEMENTS, {'declarations': [self.decouverte.pk]}, format='json').json()['id']

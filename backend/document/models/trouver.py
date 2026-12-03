@@ -77,6 +77,12 @@ class DeclarationDecouverte(StandardModel):
         validators=[valider_taille_image],
         verbose_name="Photo du document (verso)"
     )
+    # Date de naissance inscrite sur la pièce : écarte les homonymes au rapprochement
+    date_naissance = models.DateField(
+        blank=True,
+        null=True,
+        verbose_name="Date de naissance inscrite"
+    )
     # Contexte de la découverte
     date_decouverte = models.DateField(
         verbose_name="Date de découverte"
@@ -94,6 +100,8 @@ class DeclarationDecouverte(StandardModel):
         default=False,
         verbose_name="Frais d'annonce payés"
     )
+    # Une seule relance quand les frais ne sont pas payés (voir RELANCE_FRAIS_HEURES)
+    relance_frais_envoyee = models.BooleanField(default=False, verbose_name="Relance des frais envoyée")
     statut = models.CharField(
         max_length=20,
         choices=STATUT_CHOICES,

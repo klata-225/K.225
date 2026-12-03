@@ -96,7 +96,7 @@ class PiecesOublieesTestCase(DossierTestCase):
         self.transaction.refresh_from_db()
         self.assertEqual(self.transaction.statut, 'libere')
         self.assertEqual(Depot.objects.get().statut, 'transferee')
-        self.assertEqual(portefeuille.solde(self.inventeur)['disponible'], Decimal('4000'))
+        self.assertEqual(portefeuille.solde(self.inventeur)['disponible'], Decimal('2500'))
 
 
 class PourboireTestCase(DossierTestCase):
@@ -104,27 +104,27 @@ class PourboireTestCase(DossierTestCase):
     def test_pourboire_verse_en_entier_a_l_inventeur(self):
         reponse = self.client_perdant.post(f'{self.url}initier_sequestre/', {'pourboire': 1000}, format='json')
         self.assertEqual(reponse.status_code, 200, reponse.content)
-        self.assertEqual(Decimal(reponse.json()['montant']), 6000)
-        self.assertEqual(self.webhook(montant='6000.00').status_code, 200)
+        self.assertEqual(Decimal(reponse.json()['montant']), 4000)
+        self.assertEqual(self.webhook(montant='4000.00').status_code, 200)
         self.transaction.refresh_from_db()
         self.assertEqual(self.transaction.statut, 'en_sequestre')
         # Le pourboire ne change ni la commission ni la part de la police
-        self.assertEqual(self.transaction.montant_inventeur, 5000)
-        self.assertEqual(self.transaction.commission_klata, 450)
-        self.assertEqual(self.transaction.part_police, 550)
+        self.assertEqual(self.transaction.montant_inventeur, 3500)
+        self.assertEqual(self.transaction.commission_klata, 200)
+        self.assertEqual(self.transaction.part_police, 300)
 
     def test_pourboire_modifiable_avant_paiement(self):
         services.appliquer_pourboire(self.transaction, 2000)
         services.appliquer_pourboire(self.transaction, 500)
         self.transaction.refresh_from_db()
-        self.assertEqual((self.transaction.montant_recompense, self.transaction.pourboire), (5500, 500))
+        self.assertEqual((self.transaction.montant_recompense, self.transaction.pourboire), (3500, 500))
 
     @override_settings(POURBOIRE_MAX=5000)
     def test_pourboire_plafonne(self):
         reponse = self.client_perdant.post(f'{self.url}initier_sequestre/', {'pourboire': 9000}, format='json')
         self.assertEqual(reponse.status_code, 400)
         self.transaction.refresh_from_db()
-        self.assertEqual(self.transaction.montant_recompense, 5000)
+        self.assertEqual(self.transaction.montant_recompense, 3000)
 
 
 class RechercheToleranteTestCase(DossierTestCase):
@@ -165,7 +165,7 @@ class IdentiteAvantVersementTestCase(DossierTestCase):
 
     def test_versement_apres_verification_seulement(self):
         donner_piece_identite(self.inventeur)
-        retrait = portefeuille.demander_retrait(self.inventeur, 3000, 'wave', self.inventeur.telephone)
+        retrait = portefeuille.demander_retrait(self.inventeur, 2000, 'wave', self.inventeur.telephone)
         admin = creer_compte(is_staff=True)
         with self.assertRaises(portefeuille.ErreurRetrait):
             portefeuille.marquer_paye(retrait, admin)

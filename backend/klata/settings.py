@@ -372,6 +372,8 @@ RELANCE_ACCES_HEURES = int(os.environ.get('RELANCE_ACCES_HEURES', '24'))
 DELAI_REPONSE_ACCES_HEURES = int(os.environ.get('DELAI_REPONSE_ACCES_HEURES', '48'))
 # Pièces jamais réclamées : annonce close et invitation à remettre la pièce aux autorités
 DECOUVERTE_DUREE_MAX_JOURS = int(os.environ.get('DECOUVERTE_DUREE_MAX_JOURS', '180'))
+# Pièce déclarée sans que les frais d'annonce soient payés : une relance après N heures
+RELANCE_FRAIS_HEURES = int(os.environ.get('RELANCE_FRAIS_HEURES', '24'))
 # Pièce jamais retirée au poste : transférée à l'administration émettrice, récompense versée
 DEPOT_DUREE_MAX_JOURS = int(os.environ.get('DEPOT_DUREE_MAX_JOURS', '180'))
 # Pourboire facultatif ajouté par le propriétaire, versé en entier à la personne qui a trouvé la pièce

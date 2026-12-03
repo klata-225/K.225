@@ -70,25 +70,17 @@ test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ 
   await expect(amadou).toHaveURL(/\/espace$/);
   await verifierAccessibilite(amadou, 'espace personnel');
 
-  // Le formulaire web ne demande pas le numéro de la pièce trouvée ; l'API l'accepte
-  // (autres clients). On l'ajoute à l'envoi pour vérifier plus loin qu'il reste masqué
-  // à la propriétaire jusqu'au paiement.
-  await amadou.route('**/api/v1/document/decouvertes/', async route => {
-    const requete = route.request();
-    if (requete.method() !== 'POST') return route.continue();
-    const vide = 'name="numero_document"\r\n\r\n\r\n';
-    const corps = requete.postDataBuffer()!.toString('latin1');
-    if (!corps.includes(vide)) throw new Error("Champ numero_document introuvable dans l'envoi de la déclaration");
-    await route.continue({
-      postData: Buffer.from(corps.replace(vide, `name="numero_document"\r\n\r\n${NUMERO}\r\n`), 'latin1'),
-    });
-  });
-
   await amadou.goto('/declarer/trouvaille');
   await amadou.locator('#submit-declaration-btn').click();
   await amadou.locator('#document-recto-uploader').setInputFiles(photo('carte-recto.png'));
   await amadou.locator('#document-verso-uploader').setInputFiles(photo('carte-verso.png'));
   await amadou.locator('#found-owner-name').fill(nomSurPiece);
+  // Numéro et date de naissance recopiés de la pièce : le numéro reste masqué à la propriétaire jusqu'au paiement
+  await amadou.locator('#submit-declaration-btn').click();
+  await expect(amadou.locator('#found-number-cni-error')).toContainText('numéro');
+  await expect(amadou.locator('#found-birth-date-error')).toContainText('date de naissance');
+  await amadou.locator('#found-number-cni').fill(NUMERO);
+  await amadou.locator('#found-birth-date').fill('1994-03-02');
   await amadou.locator('#submit-declaration-btn').click();
   await amadou.locator('#decl-date').fill(DATE_DECOUVERTE);
   await amadou.locator('#decl-place').fill('Plateau, gare Sotra');
@@ -101,7 +93,6 @@ test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ 
   await choisirOperateur(amadou);
   await amadou.locator('#confirm-fee-payment-btn').click();
   expect((await (await declaration).json()).numero_document).toBe(NUMERO);
-  await amadou.unroute('**/api/v1/document/decouvertes/');
   await expect(amadou.getByText('Annonce activée')).toBeVisible();
 
   // 2. Aya, sans compte, déclare sa perte : la carte est retrouvée aussitôt

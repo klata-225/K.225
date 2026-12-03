@@ -102,7 +102,7 @@ class SupervisionTestCase(DossierTestCase):
         deposer(self.client_guichet(creer_agent()), self.transaction.code_depot)
         donnees = self.client_pour(creer_compte(is_staff=True)).get(self.URL).json()
         self.assertEqual(donnees['indicateurs']['dossiers_payes'], 1)
-        self.assertEqual(donnees['indicateurs']['sommes_en_sequestre'], 5000)
+        self.assertEqual(donnees['indicateurs']['sommes_en_sequestre'], 3000)
         poste = next(p for p in donnees['postes'] if p['en_garde'])
         self.assertEqual(poste['en_garde'], 1)
         self.assertEqual(donnees['a_traiter']['ecarts_paiement'], 0)
@@ -115,10 +115,10 @@ class SupervisionTestCase(DossierTestCase):
         deposer(self.client_guichet(creer_agent()), self.transaction.code_depot)
         Transaction.objects.filter(pk=self.transaction.pk).update(statut='libere')
         donnees = self.client_pour(creer_compte(is_staff=True)).get(self.URL).json()
-        self.assertEqual(donnees['indicateurs']['parts_police_dues'], 550)
-        self.assertEqual(donnees['indicateurs']['commissions_encaissees'], 450)
-        self.assertEqual(donnees['indicateurs']['recompenses_versees'], 4000)
-        self.assertEqual([p['part_police_due'] for p in donnees['postes']], [550])
+        self.assertEqual(donnees['indicateurs']['parts_police_dues'], 300)
+        self.assertEqual(donnees['indicateurs']['commissions_encaissees'], 200)
+        self.assertEqual(donnees['indicateurs']['recompenses_versees'], 2500)
+        self.assertEqual([p['part_police_due'] for p in donnees['postes']], [300])
 
 
 class ReversementPoliceTestCase(DossierTestCase):
@@ -146,16 +146,16 @@ class ReversementPoliceTestCase(DossierTestCase):
     def test_preparation_puis_versement(self):
         self.rendre()
         ligne = reversement.preparer(self.poste, self.equipe)
-        self.assertEqual((ligne.montant, ligne.nombre_dossiers, ligne.statut), (550, 1, 'a_verser'))
+        self.assertEqual((ligne.montant, ligne.nombre_dossiers, ligne.statut), (300, 1, 'a_verser'))
         # Préparé mais pas encore viré : la part reste due
         donnees = self.supervision()
-        self.assertEqual(donnees['indicateurs']['parts_police_dues'], 550)
+        self.assertEqual(donnees['indicateurs']['parts_police_dues'], 300)
         self.assertEqual(donnees['a_traiter']['reversements_police_a_verser'], 1)
 
         reversement.marquer_verse(ligne, self.equipe, 'WAVE-123')
         donnees = self.supervision()
         self.assertEqual(donnees['indicateurs']['parts_police_dues'], 0)
-        self.assertEqual(donnees['indicateurs']['parts_police_versees'], 550)
+        self.assertEqual(donnees['indicateurs']['parts_police_versees'], 300)
         self.assertEqual(donnees['a_traiter']['reversements_police_a_verser'], 0)
         self.assertEqual([p['part_police_due'] for p in donnees['postes']], [0])
 
@@ -183,9 +183,9 @@ class ReversementPoliceTestCase(DossierTestCase):
         self.rendre()
         ligne = reversement.preparer(self.poste, self.equipe)
         reversement.annuler(ligne, self.equipe)
-        self.assertEqual(self.supervision()['indicateurs']['parts_police_dues'], 550)
+        self.assertEqual(self.supervision()['indicateurs']['parts_police_dues'], 300)
         nouvelle = reversement.preparer(self.poste, self.equipe)
-        self.assertEqual(nouvelle.montant, 550)
+        self.assertEqual(nouvelle.montant, 300)
         reversement.marquer_verse(nouvelle, self.equipe, 'WAVE-123')
         with self.assertRaises(reversement.ErreurReversement):
             reversement.annuler(nouvelle, self.equipe)

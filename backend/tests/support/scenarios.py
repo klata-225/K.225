@@ -45,10 +45,16 @@ class DossierTestCase(BaseTestCase):
         self.assertEqual(self.client_inventeur.post(f'{self.url}accorder_acces/').status_code, 200)
         self.transaction = Transaction.objects.get()
 
-    def webhook(self, statut='SUCCESS', montant='5000.00', jeton=JETON_WEBHOOK, reference=None):
+    def webhook(self, statut='SUCCESS', montant=None, jeton=JETON_WEBHOOK, reference=None):
+        """Notification de paiement ; montant par défaut : celui attendu pour la référence (grille en vigueur)."""
+        from transaction.models import ReferencePaiement
         self.transaction.refresh_from_db()
+        reference = reference or self.transaction.reference_genius
+        if montant is None:
+            attendue = ReferencePaiement.objects.filter(reference=reference).first()
+            montant = str(attendue.montant if attendue else self.transaction.montant_recompense)
         return APIClient().post(URL_WEBHOOK, {
-            'reference': reference or self.transaction.reference_genius,
+            'reference': reference,
             'statut': statut,
             'montant': montant,
         }, format='json', HTTP_X_GENIUS_WEBHOOK_TOKEN=jeton)

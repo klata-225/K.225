@@ -185,9 +185,9 @@ class NotificationsSansTexteLibreTestCase(DossierTestCase):
             with self.executer_on_commit():
                 self.client_pour(creer_compte()).post(f'{URL}reclamer/', {
                     'decouverte': decouverte.pk,
-                    # Les chiffres sont refusés dans un nom ; reste le texte libre en lettres
-                    'nom_proprietaire': 'URGENT appelez Moussa et envoyez Argent',
-                    'date_perte': '2026-09-01', 'lieu_perte': 'Plateau',
+                    # Le nom doit correspondre à la pièce ; le texte libre passe par le lieu
+                    'nom_proprietaire': 'Kouassi Aya Marie',
+                    'date_perte': '2026-09-01', 'lieu_perte': 'URGENT appelez Moussa et envoyez Argent',
                 }, format='json')
             # Rien n'est envoyé pendant la requête : le SMS attend dans la file
             sms.assert_not_called()

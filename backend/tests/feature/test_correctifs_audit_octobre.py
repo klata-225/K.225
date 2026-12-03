@@ -201,7 +201,7 @@ class ValidationDeclarationsTestCase(BaseTestCase):
     def decouverte(self, **champs):
         valeurs = {
             'type_document': 'cni', 'nom_sur_document': 'Kouassi Aya Marie', 'numero_document': 'CI-1',
-            'date_decouverte': '2026-09-02', 'lieu_decouverte': 'Cocody',
+            'date_naissance': '1990-05-14', 'date_decouverte': '2026-09-02', 'lieu_decouverte': 'Cocody',
         }
         valeurs.update(champs)
         return self.client.post(URL_DECOUVERTES, valeurs, format='json')
@@ -246,7 +246,11 @@ class ValidationDeclarationsTestCase(BaseTestCase):
         reponse = self.client.post(f'{URL}reclamer/', {**infos, 'nom_proprietaire': 'Kouassi Aya', 'lieu_perte': '7'},
                                    format='json')
         self.assertRefuse(reponse, 'lieu_perte')
+        # Nom valide mais différent de celui de la pièce (KOUASSI AYA MARIE) : refusé
         reponse = self.client.post(f'{URL}reclamer/', {**infos, 'nom_proprietaire': 'Kouassi Aya'}, format='json')
+        self.assertEqual(reponse.status_code, 400)
+        self.assertIn('ne correspondent pas', reponse.json()['erreur'])
+        reponse = self.client.post(f'{URL}reclamer/', {**infos, 'nom_proprietaire': 'Kouassi Aya Marie'}, format='json')
         self.assertEqual(reponse.status_code, 201, reponse.content)
 
     def test_recherche_meme_regle(self):

@@ -180,6 +180,23 @@ class FraisAnnonceJekoTestCase(JekoTestCase):
         self.assertIn('momentanément indisponible', reponse.json()['erreur'])
         self.assertFalse(ReferencePaiement.objects.exists())
 
+    def test_nouvel_essai_apres_refus_reprend_le_paiement(self):
+        self.jeko.erreur_creation = (422, 'validation_error')
+        self.assertEqual(self.initier().status_code, 503)
+        self.jeko.erreur_creation = None
+        # Le site recrée le paiement des mêmes annonces : le paiement en attente est repris
+        reponse = self.client.post(URL_PAIEMENTS, {'declarations': [self.decouverte.pk]}, format='json')
+        self.assertEqual(reponse.status_code, 200, reponse.content)
+        self.assertEqual(reponse.json()['id'], self.paiement_id)
+        self.assertEqual(self.initier().status_code, 200)
+        self.assertEqual(PaiementDeclaration.objects.count(), 1)
+
+    def test_annonce_deja_dans_un_autre_paiement(self):
+        autre = creer_decouverte(self.inventeur, frais_payes=False)
+        reponse = self.client.post(URL_PAIEMENTS, {'declarations': [self.decouverte.pk, autre.pk]}, format='json')
+        self.assertEqual(reponse.status_code, 400)
+        self.assertIn('autre paiement en cours', reponse.json()['erreur'])
+
     def test_webhook_signe_puis_statut_relu(self):
         reference = self.initier().json()['reference']
         self.jeko.conclure('pr-1', 'success')
@@ -264,7 +281,7 @@ class RecompenseJekoTestCase(DossierTestCase):
         reponse = self.client_perdant.post(f'{self.url}initier_sequestre/', {'moyen': 'moov'}, format='json')
         self.assertEqual(reponse.status_code, 200, reponse.content)
         corps = json.loads(self.jeko.creations[0].data)
-        self.assertEqual(corps['amountCents'], 500000)  # 5 000 FCFA
+        self.assertEqual(corps['amountCents'], 300000)  # 3 000 FCFA
         self.assertEqual(corps['paymentDetails']['data']['paymentMethod'], 'moov')
 
         self.jeko.conclure('pr-1', 'success')

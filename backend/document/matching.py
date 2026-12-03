@@ -9,7 +9,11 @@ Règles (même type de document, déclarants différents) :
 - les deux numéros sont renseignés : ils doivent être identiques
   (score 100 si les noms concordent aussi, 90 sinon) ;
 - un numéro manque : le nom complet doit être identique, quel que soit
-  l'ordre des mots, et comporter au moins deux mots (score 70).
+  l'ordre des mots, et comporter au moins deux mots (score 70, 80 si la
+  date de naissance est aussi la même) ;
+- un numéro manque et les dates de naissance sont renseignées des deux
+  côtés : différentes, ce n'est pas la même personne (homonymes) ; identiques,
+  un nom proche malgré une petite faute suffit (score 60, alerte « à vérifier »).
 Un nom partiel ('KONE' contre 'KONE AMADOU') ne suffit jamais.
 Pays de délivrance (passeports surtout) : renseigné des deux côtés et
 différent, ce n'est pas la même pièce, quel que soit le score.
@@ -26,16 +30,24 @@ logger = logging.getLogger('klata.matching')
 
 SCORE_NUMERO_ET_NOM = 100
 SCORE_NUMERO = 90
+SCORE_NOM_ET_NAISSANCE = 80
 SCORE_NOM = 70
+SCORE_NOM_PROCHE = 60
 
 
-def calculer_score(numero_a, nom_a, numero_b, nom_b):
+def calculer_score(numero_a, nom_a, numero_b, nom_b, naissance_a=None, naissance_b=None):
     if numero_a and numero_b:
         if numero_a != numero_b:
             return 0
         return SCORE_NUMERO_ET_NOM if nom_a and nom_a == nom_b else SCORE_NUMERO
+    deux_dates = bool(naissance_a and naissance_b)
+    if deux_dates and naissance_a != naissance_b:
+        return 0
     if nom_a and nom_a == nom_b and len(nom_a.split()) >= 2:
-        return SCORE_NOM
+        return SCORE_NOM_ET_NAISSANCE if deux_dates else SCORE_NOM
+    if deux_dates and nom_a and nom_b and min(len(nom_a.split()), len(nom_b.split())) >= 2 \
+            and nom_approchant(nom_a, nom_b):
+        return SCORE_NOM_PROCHE
     return 0
 
 
@@ -51,17 +63,31 @@ def filtre_pays(pays):
     return Q(pays_delivrance__isnull=True) | Q(pays_delivrance=pays)
 
 
-def _filtre_candidats(numero, nom):
+def _filtre_candidats(numero, nom, naissance=None):
     filtre = Q()
     if numero:
         filtre |= Q(numero_normalise=numero)
     if nom:
         filtre |= Q(nom_normalise=nom)
+    if naissance:
+        # Nom proche avec la même date de naissance (vérifié ensuite par calculer_score)
+        filtre |= Q(date_naissance=naissance)
     return filtre
 
 
-def _correspond(a_numero, a_nom, b):
-    return calculer_score(a_numero, a_nom, b.numero_normalise, b.nom_normalise) > 0
+def score(perte, decouverte):
+    return calculer_score(
+        perte.numero_normalise, perte.nom_normalise, decouverte.numero_normalise, decouverte.nom_normalise,
+        perte.date_naissance, decouverte.date_naissance,
+    )
+
+
+def perte_joignable():
+    """
+    Pertes qu'une correspondance peut signaler : rattachées à un compte vérifié,
+    ou faites sans compte avec un numéro de contact (prévenu par SMS).
+    """
+    return Q(numero_verifie=True) | Q(perdant__isnull=True, telephone_contact__gt='')
 
 
 def decouvertes_publiees():
@@ -79,13 +105,13 @@ def decouvertes_correspondantes(perte):
     candidats = (
         decouvertes_publiees()
         .filter(type_document=perte.type_document)
-        .filter(_filtre_candidats(perte.numero_normalise, perte.nom_normalise))
+        .filter(_filtre_candidats(perte.numero_normalise, perte.nom_normalise, perte.date_naissance))
         .filter(filtre_pays(perte.pays_delivrance_id))
         .order_by('created_at')
     )
     if perte.perdant_id:
         candidats = candidats.exclude(inventeur_id=perte.perdant_id)
-    return [d for d in candidats if _correspond(perte.numero_normalise, perte.nom_normalise, d)]
+    return [d for d in candidats if score(perte, d) > 0]
 
 
 def pertes_correspondantes(decouverte):
@@ -94,42 +120,58 @@ def pertes_correspondantes(decouverte):
         return []
     candidats = (
         DeclarationPerte.objects
-        .filter(type_document=decouverte.type_document, statut='en_recherche', active=True, numero_verifie=True)
-        .filter(_filtre_candidats(decouverte.numero_normalise, decouverte.nom_normalise))
+        .filter(type_document=decouverte.type_document, statut='en_recherche', active=True)
+        .filter(perte_joignable())
+        .filter(_filtre_candidats(decouverte.numero_normalise, decouverte.nom_normalise, decouverte.date_naissance))
         .filter(filtre_pays(decouverte.pays_delivrance_id))
         .exclude(perdant_id=decouverte.inventeur_id)
         .order_by('created_at')
     )
-    return [p for p in candidats if _correspond(decouverte.numero_normalise, decouverte.nom_normalise, p)]
+    return [p for p in candidats if score(p, decouverte) > 0]
 
 
 def signaler(perte, decouverte):
     """
     Prévient le propriétaire, une seule fois par pièce : notification s'il a
-    un compte, SMS au numéro de contact sinon.
+    un compte, SMS au numéro de contact sinon (déclaration faite sans compte).
     """
-    from notification.services import alerter_contact, notifier
+    from django.db import transaction
 
-    if perte.decouvertes_signalees.filter(pk=decouverte.pk).exists():
+    from notification.services import alerter_contact, notifier
+    from transaction.models.transaction import Transaction
+
+    # Pièce déjà réclamée par cette personne (même abandonnée) : une seule demande par pièce
+    if perte.perdant_id and Transaction.objects.filter(
+        declaration_decouverte=decouverte, perdant_id=perte.perdant_id,
+    ).exists():
         return False
-    perte.decouvertes_signalees.add(decouverte)
 
     titre = "Votre pièce a peut-être été retrouvée"
-    message = (
-        f"Une {decouverte.type_document} correspondant à votre déclaration a été trouvée. "
-        f"Connectez-vous à KLATA avec votre numéro pour la réclamer."
-    )
-    if perte.perdant_id:
-        notifier(perte.perdant, 'MATCH', titre, message)
-    elif perte.telephone_contact:
-        alerter_contact(perte.telephone_contact, titre, message)
+    if score(perte, decouverte) == SCORE_NOM_PROCHE:
+        detail = (f"Une {decouverte.type_document} à un nom proche du vôtre, avec la même date de naissance, "
+                  f"a été trouvée. Vérifiez si c'est la vôtre :")
+    else:
+        detail = f"Une {decouverte.type_document} correspondant à votre déclaration a été trouvée."
+    with transaction.atomic():
+        # Verrou sur la perte : deux rapprochements simultanés ne préviennent qu'une fois
+        perte = DeclarationPerte.objects.select_for_update().get(pk=perte.pk)
+        if perte.decouvertes_signalees.filter(pk=decouverte.pk).exists():
+            return False
+        perte.decouvertes_signalees.add(decouverte)
+        if perte.perdant_id:
+            notifier(perte.perdant, 'MATCH', titre, f"{detail} Connectez-vous à KLATA avec votre numéro pour la réclamer.")
+        elif perte.telephone_contact:
+            alerter_contact(perte.telephone_contact, titre, (
+                f"{detail} Connectez-vous à KLATA avec ce numéro pour la voir "
+                f"(déclaration {perte.reference_suivi})."
+            ))
     logger.info("Correspondance signalée : perte %s, découverte %s.", perte.pk, decouverte.pk)
     return True
 
 
 def rapprocher_perte(perte_id):
     perte = DeclarationPerte.objects.filter(
-        pk=perte_id, statut='en_recherche', active=True, numero_verifie=True,
+        perte_joignable(), pk=perte_id, statut='en_recherche', active=True,
     ).first()
     if perte is None:
         return 0

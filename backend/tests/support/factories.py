@@ -16,7 +16,7 @@ def creer_compte(**extra):
 
 
 def type_cni():
-    """Le type CNI est créé par la migration de données (5000 / 500)."""
+    """Le type CNI est créé par les migrations de données (grille en vigueur : 3 000 FCFA)."""
     return TypeDocument.objects.get(nom='CNI')
 
 

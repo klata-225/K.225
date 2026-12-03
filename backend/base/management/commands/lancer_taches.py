@@ -8,7 +8,8 @@ Processus de fond de KLATA : remplace le cron, sans Redis ni Celery.
   battement de cœur lu par GET /api/v1/sante/ ;
 - toutes les 5 minutes : relecture chez Jèko des paiements restés en attente
   (webhook perdu, payeur qui n'est pas revenu sur le site) ;
-- toutes les 15 minutes : délais des dossiers (voir verifier_delais_depot) ;
+- toutes les 15 minutes : délais des dossiers (voir verifier_delais_depot) et
+  relance des annonces dont les frais ne sont pas payés ;
 - une fois par jour : purge des données personnelles des dossiers terminés (purger_donnees)
   et rapprochement des paiements (rapprocher_paiements).
 """
@@ -28,7 +29,9 @@ from transaction.rapprochement import rapprocher
 
 from notification.services import traiter_file_sms
 from transaction.paiement import verifier_paiements_en_attente
-from transaction.services import traiter_delais_depot, traiter_pieces_oubliees, traiter_reponses_acces
+from transaction.services import (
+    relancer_frais_impayes, traiter_delais_depot, traiter_pieces_oubliees, traiter_reponses_acces,
+)
 
 logger = logging.getLogger('klata.taches')
 
@@ -42,7 +45,9 @@ def passage_delais():
     relances, liberees = traiter_reponses_acces()
     rappels, remboursements = traiter_delais_depot()
     closes, transferes = traiter_pieces_oubliees()
+    relances_frais = relancer_frais_impayes()
     return {
+        'relances_frais': relances_frais,
         'relances_acces': relances, 'demandes_liberees': liberees, 'rappels_depot': rappels,
         'remboursements': remboursements, 'annonces_closes': closes, 'depots_transferes': transferes,
     }

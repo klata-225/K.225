@@ -109,7 +109,7 @@ class RetraitAutreNumeroTestCase(DossierTestCase):
 
     def demander(self, **extra):
         return self.client_inventeur.post(RETRAITS, {
-            'montant': '3000', 'operateur': 'wave', 'telephone': self.AUTRE, **extra}, format='json')
+            'montant': '2000', 'operateur': 'wave', 'telephone': self.AUTRE, **extra}, format='json')
 
     def recevoir_code(self):
         with mock.patch('base.sms.envoyer_sms') as sms:
@@ -146,7 +146,7 @@ class RetraitAutreNumeroTestCase(DossierTestCase):
 
     def test_meme_numero_sans_code(self):
         reponse = self.client_inventeur.post(RETRAITS, {
-            'montant': '3000', 'operateur': 'wave', 'telephone': self.inventeur.telephone}, format='json')
+            'montant': '2000', 'operateur': 'wave', 'telephone': self.inventeur.telephone}, format='json')
         self.assertEqual(reponse.status_code, 201, reponse.content)
 
     def test_limites_d_envoi(self):

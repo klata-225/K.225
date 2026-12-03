@@ -19,10 +19,10 @@ class TypesDocumentTestCase(BaseTestCase):
         reponse = APIClient().get('/api/v1/document/types/')
         self.assertEqual(reponse.status_code, 200)
         cni = next(t for t in reponse.json() if t['slug'] == 'cni')
-        # 5 000 = 4 000 à l'inventeur + 550 à la police + 450 à KLATA
-        self.assertEqual(cni['montant_inventeur'], '4000.00')
-        self.assertEqual(cni['part_police'], '550.00')
-        self.assertEqual(cni['commission_klata'], '450.00')
+        # 3 000 = 2 500 à l'inventeur + 300 à la police + 200 à KLATA
+        self.assertEqual(cni['montant_inventeur'], '2500.00')
+        self.assertEqual(cni['part_police'], '300.00')
+        self.assertEqual(cni['commission_klata'], '200.00')
 
     def test_recompense_entierement_repartie(self):
         for type_doc in APIClient().get('/api/v1/document/types/').json():
@@ -165,11 +165,31 @@ class DeclarationDecouverteTestCase(BaseTestCase):
             'type_document': 'CNI',
             'nom_sur_document': 'Kouassi Aya Marie',
             'numero_document': 'CI-998877',
+            'date_naissance': '1990-05-14',
             'date_decouverte': '2026-09-02',
             'lieu_decouverte': 'Cocody',
         }, format='json')
         self.assertEqual(reponse.status_code, 201, reponse.content)
         self.assertFalse(reponse.json()['frais_payes'])
+        self.assertEqual(reponse.json()['date_naissance'], '1990-05-14')
+
+    def test_numero_et_naissance_exiges_pour_une_cni_trouvee(self):
+        donnees = {'type_document': 'CNI', 'nom_sur_document': 'Kouassi Aya Marie', 'numero_document': 'CI-998877',
+                   'date_naissance': '1990-05-14', 'date_decouverte': '2026-09-02', 'lieu_decouverte': 'Cocody'}
+        for champ in ('numero_document', 'date_naissance'):
+            with self.subTest(champ=champ):
+                reponse = self.client.post(URL_DECOUVERTES, {**donnees, champ: ''}, format='json')
+                self.assertEqual(reponse.status_code, 400)
+                self.assertIn(champ, reponse.json()['champs'])
+        reponse = self.client.post(URL_DECOUVERTES, {**donnees, 'date_naissance': '2999-01-01'}, format='json')
+        self.assertIn('date_naissance', reponse.json()['champs'])
+
+    def test_carte_bancaire_sans_numero_ni_naissance(self):
+        reponse = self.client.post(URL_DECOUVERTES, {
+            'type_document': 'bank-card', 'nom_sur_document': 'Kouassi Aya Marie',
+            'date_decouverte': '2026-09-02', 'lieu_decouverte': 'Cocody',
+        }, format='json')
+        self.assertEqual(reponse.status_code, 201, reponse.content)
 
     def test_frais_payes_non_modifiable(self):
         decouverte = creer_decouverte(self.inventeur, frais_payes=False)

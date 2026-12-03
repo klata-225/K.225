@@ -18,8 +18,8 @@ class GrilleTypesTestCase(BaseTestCase):
 
     GRILLE = {
         # slug : (libellé, prix, inventeur, police, KLATA net)
-        'cni': ("Carte Nationale d'Identité", 5000, 4000, 550, 450),
-        'attestation': ("Attestation d'identité", 5000, 4000, 550, 450),
+        'cni': ("Carte Nationale d'Identité", 3000, 2500, 300, 200),
+        'attestation': ("Attestation d'identité", 3000, 2500, 300, 200),
         'license': ('Permis de conduire', 7000, 5500, 800, 700),
         'carte-grise': ('Carte grise', 7000, 5500, 800, 700),
         'passport': ('Passeport', 10000, 8000, 1000, 1000),
@@ -147,5 +147,5 @@ class AppariementNouveauxTypesTestCase(BaseTestCase):
         dossier = Transaction.objects.get()
         self.assertEqual(
             (dossier.montant_recompense, dossier.montant_inventeur, dossier.part_police, dossier.commission_klata),
-            (5000, 4000, 550, 450),
+            (3000, 2500, 300, 200),
         )

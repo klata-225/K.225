@@ -138,6 +138,8 @@ export interface NouvelleDecouverte {
   numeroDocument?: string;
   /** Passeport : code ISO alpha-2 du pays de délivrance */
   paysDelivrance?: string;
+  /** Date de naissance inscrite sur la pièce (AAAA-MM-JJ) : écarte les homonymes */
+  dateNaissance?: string;
   infoComplementaire?: string;
   dateDecouverte: string;
   lieuDecouverte: string;
@@ -188,6 +190,7 @@ export const documents = {
     formulaire.append('nom_sur_document', decouverte.nomSurDocument);
     formulaire.append('numero_document', decouverte.numeroDocument ?? '');
     if (decouverte.paysDelivrance) formulaire.append('pays_delivrance', decouverte.paysDelivrance);
+    if (decouverte.dateNaissance) formulaire.append('date_naissance', decouverte.dateNaissance);
     formulaire.append('info_complementaire', decouverte.infoComplementaire ?? '');
     formulaire.append('date_decouverte', decouverte.dateDecouverte);
     formulaire.append('lieu_decouverte', decouverte.lieuDecouverte);

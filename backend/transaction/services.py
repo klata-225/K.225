@@ -14,7 +14,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from base.utils import generer_code_numerique
-from document.matching import calculer_score, pays_compatibles
+from document.matching import pays_compatibles, score as score_correspondance
 from document.models.perdu import DeclarationPerte
 from document.models.trouver import DeclarationDecouverte
 from notification.services import notifier
@@ -51,7 +51,10 @@ def _liberer_perte(perte_id, sauf_dossier=None):
     if sauf_dossier is not None:
         autres = autres.exclude(pk=sauf_dossier)
     if not autres.exists():
-        DeclarationPerte.objects.filter(pk=perte_id, active=True).update(statut='en_recherche')
+        if DeclarationPerte.objects.filter(pk=perte_id, active=True).update(statut='en_recherche'):
+            # .update() ne déclenche pas le signal : la perte est rapprochée des pièces publiées entre-temps
+            from document.signals import lancer_rapprochement_perte
+            db_transaction.on_commit(lambda: lancer_rapprochement_perte(perte_id))
 
 
 def _remettre_a_disposition(dossier, motif):
@@ -68,9 +71,11 @@ def _remettre_a_disposition(dossier, motif):
     dossier.active = False
     dossier.save(update_fields=['active', 'updated_at'])
     if dossier.statut_acces == 'accorde' and dossier.declaration_decouverte_id:
-        DeclarationDecouverte.objects.filter(
-            pk=dossier.declaration_decouverte_id, statut='matche'
-        ).update(statut='en_attente')
+        decouverte_id = dossier.declaration_decouverte_id
+        if DeclarationDecouverte.objects.filter(pk=decouverte_id, statut='matche').update(statut='en_attente'):
+            # La pièce est de nouveau réclamable : les pertes déclarées entre-temps sont prévenues
+            from document.signals import lancer_rapprochement_decouverte
+            db_transaction.on_commit(lambda: lancer_rapprochement_decouverte(decouverte_id))
     _liberer_perte(dossier.declaration_perte_id, sauf_dossier=dossier.pk)
     logger.info("Dossier %s arrêté avant paiement : %s", dossier.pk, motif)
 
@@ -91,6 +96,12 @@ def _paiement_en_cours(dossier):
 
 
 # --- Demande d'accès -------------------------------------------------------------
+
+MESSAGE_SANS_CORRESPONDANCE = (
+    "Les informations de votre déclaration ne correspondent pas à cette pièce. Vérifiez le nom complet, "
+    "la date de naissance et le numéro indiqués dans votre déclaration de perte."
+)
+
 
 def reclamer(demandeur, decouverte, perte=None, infos=None):
     """
@@ -135,6 +146,12 @@ def reclamer(demandeur, decouverte, perte=None, infos=None):
         else:
             raise ErreurMetier("Décrivez votre perte pour que la personne puisse vérifier que la pièce est à vous.")
 
+        # Même règle que les alertes : seule une déclaration qui correspond à la pièce
+        # permet de la réclamer (sans dire quel élément diffère)
+        score = score_correspondance(perte, decouverte)
+        if score == 0:
+            raise ErreurMetier(MESSAGE_SANS_CORRESPONDANCE)
+
         type_doc = decouverte.type_document
         dossier = Transaction.objects.create(
             perdant=demandeur,
@@ -145,10 +162,7 @@ def reclamer(demandeur, decouverte, perte=None, infos=None):
             commission_klata=type_doc.commission_klata,
             part_police=type_doc.part_police,
             montant_inventeur=type_doc.montant_inventeur,
-            score_correspondance=calculer_score(
-                perte.numero_normalise, perte.nom_normalise,
-                decouverte.numero_normalise, decouverte.nom_normalise,
-            ),
+            score_correspondance=score,
             statut_acces='demande',
         )
         # Texte fixe : aucun contenu saisi par le demandeur ne part par SMS.
@@ -629,6 +643,36 @@ def traiter_reponses_acces(maintenant=None):
                      "reste active et vous pouvez refaire une demande.")
         liberees += 1
     return relances, liberees
+
+
+def relancer_frais_impayes(maintenant=None):
+    """
+    Pièce déclarée mais frais d'annonce jamais payés : elle n'est pas publiée,
+    donc personne n'est prévenu. Une seule relance, après RELANCE_FRAIS_HEURES.
+    Renvoie le nombre de relances envoyées.
+    """
+    if not settings.FRAIS_DECLARATION_OBLIGATOIRES:
+        return 0
+    from document.matching import pertes_correspondantes
+    maintenant = maintenant or timezone.now()
+    relances = 0
+    for decouverte in DeclarationDecouverte.objects.filter(
+        active=True, statut='en_attente', frais_payes=False, relance_frais_envoyee=False,
+        created_at__lte=maintenant - timedelta(hours=settings.RELANCE_FRAIS_HEURES),
+    ).select_related('inventeur', 'type_document'):
+        if not DeclarationDecouverte.objects.filter(pk=decouverte.pk, relance_frais_envoyee=False).update(
+            relance_frais_envoyee=True,
+        ):
+            continue
+        if pertes_correspondantes(decouverte):
+            message = (f"Quelqu'un a déclaré la perte d'une pièce qui correspond à la {decouverte.type_document} "
+                       f"que vous avez trouvée. Activez votre annonce (100 FCFA) pour qu'il puisse la récupérer.")
+        else:
+            message = (f"Votre annonce pour la {decouverte.type_document} trouvée n'est pas encore active. "
+                       f"Activez-la (100 FCFA) pour que son propriétaire puisse la retrouver.")
+        notifier(decouverte.inventeur, 'PAIEMENT', "Activez votre annonce", message)
+        relances += 1
+    return relances
 
 
 def traiter_pieces_oubliees(maintenant=None):

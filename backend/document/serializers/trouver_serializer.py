@@ -8,6 +8,16 @@ from document.serializers.type_document_serializer import TypeDocumentField, Typ
 from localisation.serializers import PaysField
 
 
+# Pièce trouvée, donc en main : ce qui y est inscrit est exigé pour un rapprochement fiable
+# (le numéro identifie la pièce ; la date de naissance écarte les homonymes)
+NUMERO_LU_SUR_LA_PIECE = {
+    'CNI': "Recopiez le numéro inscrit sur la carte d'identité.",
+    'PASSEPORT': "Recopiez le numéro du passeport.",
+    'PERMIS': "Recopiez le numéro du permis de conduire.",
+}
+TYPES_AVEC_NAISSANCE = ('CNI', 'ATTESTATION', 'PASSEPORT', 'PERMIS')
+
+
 class DeclarationDecouverteSerializer(FichiersPrivesMixin, serializers.ModelSerializer):
     """Photos de la pièce trouvée : liens signés de courte durée (base/fichiers.py)."""
 
@@ -31,6 +41,7 @@ class DeclarationDecouverteSerializer(FichiersPrivesMixin, serializers.ModelSeri
             'nom_sur_document',
             'info_complementaire',
             'pays_delivrance',
+            'date_naissance',
             'date_decouverte',
             'lieu_decouverte',
             'description',
@@ -58,6 +69,11 @@ class DeclarationDecouverteSerializer(FichiersPrivesMixin, serializers.ModelSeri
     def validate_lieu_decouverte(self, valeur):
         return valider_lieu(valeur)
 
+    def validate_date_naissance(self, valeur):
+        if valeur and valeur > timezone.localdate():
+            raise serializers.ValidationError("La date de naissance ne peut pas être dans le futur.")
+        return valeur
+
     def validate_date_decouverte(self, valeur):
         if valeur > timezone.localdate():
             raise serializers.ValidationError("La date de découverte ne peut pas être dans le futur.")
@@ -65,6 +81,15 @@ class DeclarationDecouverteSerializer(FichiersPrivesMixin, serializers.ModelSeri
 
     def validate(self, data):
         exiger_numero(data, self.instance)
+        type_doc = data.get('type_document')
+        if self.instance is None and type_doc is not None:
+            # Création seulement : les annonces plus anciennes restent modifiables
+            message = NUMERO_LU_SUR_LA_PIECE.get(type_doc.nom)
+            if message and not (data.get('numero_document') or '').strip():
+                raise serializers.ValidationError({'numero_document': message})
+            if type_doc.nom in TYPES_AVEC_NAISSANCE and not data.get('date_naissance'):
+                raise serializers.ValidationError(
+                    {'date_naissance': "Recopiez la date de naissance inscrite sur la pièce."})
         return data
 
 

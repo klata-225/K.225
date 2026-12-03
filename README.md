@@ -144,11 +144,14 @@ Les listes sont paginées (`count`, `next`, `previous`, `results`, 20 éléments
 
 **Frais d'annonce** : une pièce trouvée n'est publiée (recherche, rapprochement, réclamation) qu'une fois ses 100 FCFA payés (`FRAIS_DECLARATION_OBLIGATOIRES`).
 
-**Alertes de correspondance** (`document/matching.py`), après chaque nouvelle déclaration :
+**Alertes de correspondance** (`document/matching.py`), après chaque nouvelle déclaration, après le paiement des frais d'annonce, et quand une pièce ou une perte redevient disponible (dossier abandonné ou expiré) :
 - même type de document, déclarants différents ;
 - si les deux numéros sont renseignés, ils doivent être identiques (espaces, tirets et casse ignorés) ;
 - sinon, le nom complet doit être identique, quel que soit l'ordre des mots (au moins deux mots). Un nom partiel ne suffit jamais ;
-- le propriétaire est **prévenu** (notification, ou SMS s'il n'a pas de compte), une seule fois par pièce. Aucun dossier n'est créé automatiquement.
+- sans numéro des deux côtés, la date de naissance (inscrite sur la pièce trouvée, facultative) départage : différente, ce sont des homonymes et rien n'est envoyé ; identique, un nom proche malgré une petite faute suffit, avec une alerte « à vérifier » ;
+- le propriétaire est **prévenu** une seule fois par pièce : notification et SMS s'il a un compte, SMS au numéro de contact (avec sa référence PER-…) s'il a déclaré sans compte. Une pièce qu'il a déjà réclamée ne lui est plus signalée. Aucun dossier n'est créé automatiquement.
+
+**Relance des frais d'annonce** : une pièce déclarée dont les 100 FCFA ne sont pas payés n'est pas publiée. La personne qui l'a trouvée est relancée une fois après `RELANCE_FRAIS_HEURES` (24 h), avec un message plus pressant si une perte correspondante existe.
 
 **Dossier de restitution** (`transaction/services.py`) :
 
