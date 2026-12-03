@@ -284,7 +284,7 @@ test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ 
   await expect(equipe.getByText('Restitutions', { exact: true })).toBeVisible();
   await verifierAccessibilite(equipe, 'supervision');
 
-  // 11. Amadou reçoit sa récompense, pourboire compris : 4 000 + 1 000 F (550 F vont à la police)
+  // 11. Amadou reçoit sa récompense, pourboire compris : 2 500 + 1 000 F (300 F vont à la police)
   await amadou.goto('/espace/argent');
-  await expect(amadou.getByText(/5[\s ]000 F/).first()).toBeVisible();
+  await expect(amadou.getByText(/3[\s ]500 F/).first()).toBeVisible();
 });

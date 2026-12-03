@@ -11,13 +11,13 @@ mêmes règles que l'API) ; ce que le test vérifie se fait à l'écran.
       Change la grille d'un type de document ; renvoie l'ancienne.
   compte +2250700000001
       Compte vérifié, prêt à se connecter par SMS.
-  pack +225PROPRIETAIRE +225INVENTEUR CNI,CNI,PERMIS [POURBOIRE]
+  pack +225PROPRIETAIRE +225INVENTEUR CNI,PERMIS,PASSEPORT [POURBOIRE]
       Pièces trouvées par l'inventeur, réclamées par le propriétaire, accès
       accordé, non payées. Le pourboire éventuel est posé sur la première,
       comme après un paiement unitaire commencé puis abandonné.
   demande +225PROPRIETAIRE +225INVENTEUR CNI [accorde]
       Une pièce réclamée, en attente de l'accord de l'inventeur (ou accordée).
-  lot +225PROPRIETAIRE +225INVENTEUR CNI,CNI,PERMIS
+  lot +225PROPRIETAIRE +225INVENTEUR CNI,PERMIS,PASSEPORT
       Comme « pack », puis le pack est créé (non payé).
   agent +225AGENT ABJ-03
       Agent du poste indiqué, prêt à se connecter avec son matricule

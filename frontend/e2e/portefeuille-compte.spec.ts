@@ -28,7 +28,7 @@ test('retrait : vers le numéro du compte sans code, vers un autre numéro avec 
   const inventeur = telephone(40);
   const autreNumero = telephone(42);
   const { disponible } = donnees('gain', inventeur.api, telephone(41).api, poste(4));
-  expect(disponible).toBe(4000);
+  expect(disponible).toBe(2500);
   donnees('identite', inventeur.api);
   const envois = suivreRetraits(page);
 
@@ -97,8 +97,8 @@ test('retrait : vers le numéro du compte sans code, vers un autre numéro avec 
   await expect(page.getByText('Demandés sur')).toBeVisible();
   await expect(page.getByText(autreNumero.api)).toBeVisible();
 
-  // Solde : 4 000 − 2 × 1 000
-  expect(Number((await lireApi(page, '/api/v1/transaction/portefeuille/')).disponible)).toBe(2000);
+  // Solde : 2 500 − 2 × 1 000
+  expect(Number((await lireApi(page, '/api/v1/transaction/portefeuille/')).disponible)).toBe(500);
 });
 
 test('suppression du compte : refusée avec de l\'argent sur le solde, message affiché, compte intact', async ({ page }) => {

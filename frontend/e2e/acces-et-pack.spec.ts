@@ -124,7 +124,7 @@ test.describe('pack', () => {
   test('pack créé puis défait : chaque pièce revient à son tarif, l\'offre est de nouveau proposée', async ({ browser }) => {
     const proprietaire = telephone(16);
     const inventeur = telephone(17);
-    const { lot, dossiers } = donnees('lot', proprietaire.api, inventeur.api, 'CNI,CNI,PERMIS') as { lot: number; dossiers: number[] };
+    const { lot, dossiers } = donnees('lot', proprietaire.api, inventeur.api, 'CNI,PERMIS,PASSEPORT') as { lot: number; dossiers: number[] };
 
     const aya = await nouvellePage(browser);
     await connecter(aya, proprietaire.saisie);
@@ -154,7 +154,7 @@ test.describe('pack', () => {
     expect((await dissolution).ok()).toBe(true);
     await expect(aya.getByText('Pack défait : chaque pièce se paie maintenant séparément.')).toBeVisible();
     const unitaires = (await dossiersServeur(aya)).filter(d => dossiers.includes(d.id));
-    expect(unitaires.map(d => Number(d.montant_recompense)).sort((a, b) => a - b)).toEqual([5000, 5000, 7000]);
+    expect(unitaires.map(d => Number(d.montant_recompense)).sort((a, b) => a - b)).toEqual([3000, 7000, 10000]);
     expect(unitaires.every(d => !d.lot)).toBe(true);
 
     await expect(defaire).toHaveCount(0);
@@ -168,7 +168,7 @@ test.describe('pack', () => {
     const proprietaire = telephone(18);
     const inventeur = telephone(19);
     const agentTel = telephone(20);
-    donnees('pack', proprietaire.api, inventeur.api, 'CNI,CNI,PERMIS');
+    donnees('pack', proprietaire.api, inventeur.api, 'CNI,PERMIS,PASSEPORT');
     const { libelle, matricule } = donnees('agent', agentTel.api, poste(1)) as { libelle: string; matricule: string };
 
     // 1. Aya paie le pack

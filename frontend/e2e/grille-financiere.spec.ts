@@ -54,7 +54,7 @@ test.describe('grille financière', () => {
     const avantCni = donnees('tarif', 'CNI', '5200', '550', '450');
     const avantCarte = donnees('tarif', 'CARTE_BANCAIRE', '12340', '1100', '900');
     try {
-      expect(avantCni).toEqual({ recompense: 5000, police: 550, commission: 450 });
+      expect(avantCni).toEqual({ recompense: 3000, police: 300, commission: 200 });
       expect(avantCarte).toEqual({ recompense: 10000, police: 1000, commission: 1000 });
       await page.setViewportSize({ width: 390, height: 844 });
       const types = page.waitForResponse(r => r.url().includes('/api/v1/document/types/') && r.ok());
@@ -68,12 +68,12 @@ test.describe('grille financière', () => {
       await expect(bancaire).toContainText(montant(12340));
       await expect(bancaire).not.toContainText('Passeport');
       for (const n of [10340, 1100, 900]) await expect(bancaire).toContainText(montant(n));
-      // CNI seule à 5 200 ; l'attestation reste à 5 000
+      // CNI seule à 5 200 ; l'attestation reste à 3 000
       const cni = cartes.filter({ hasText: "Carte d'identité" });
       await expect(cni).toContainText(montant(5200));
       await expect(cni).toContainText(montant(4200));
       await expect(cni).not.toContainText('Attestation');
-      await expect(cartes.filter({ hasText: "Attestation d'identité" })).toContainText(montant(5000));
+      await expect(cartes.filter({ hasText: "Attestation d'identité" })).toContainText(montant(3000));
       // Les autres paliers : permis et carte grise à 7 000, passeport à 10 000
       const permis = cartes.filter({ hasText: 'Permis de conduire' });
       await expect(permis).toContainText('Carte grise');
@@ -246,11 +246,11 @@ test.describe('grille financière', () => {
     await expect(page.getByText('Annonce activée')).toBeVisible();
   });
 
-  test('pack : proposé pour 2 CNI + 1 permis (15 000 au lieu de 17 000), jamais pour 3 CNI', async ({ page, browser }) => {
-    // 2 CNI + 1 permis trouvés par la même personne : 17 000 à l'unité, pack avantageux
+  test('pack : proposé pour une CNI, un permis et un passeport (15 000 au lieu de 20 000), jamais pour 3 CNI', async ({ page, browser }) => {
+    // Une CNI, un permis et un passeport trouvés par la même personne : 20 000 à l'unité, pack avantageux
     const proprietaire = telephone(2);
-    const eligible = donnees('pack', proprietaire.api, telephone(3).api, 'CNI,CNI,PERMIS').dossiers as number[];
-    // 3 CNI trouvées par la même personne : 15 000 à l'unité, pas de pack
+    const eligible = donnees('pack', proprietaire.api, telephone(3).api, 'CNI,PERMIS,PASSEPORT').dossiers as number[];
+    // 3 CNI trouvées par la même personne : 9 000 à l'unité, pas de pack
     const autre = telephone(7);
     const nonEligible = donnees('pack', autre.api, telephone(8).api, 'CNI,CNI,CNI').dossiers as number[];
 
@@ -279,11 +279,11 @@ test.describe('grille financière', () => {
     expect(liste).toHaveLength(1);
     expect([...liste[0].dossiers].sort()).toEqual([...eligible].sort());
     expect(liste[0].montant_pack).toBe(15000);
-    expect(liste[0].montant_unitaire_total).toBe(17000);
+    expect(liste[0].montant_unitaire_total).toBe(20000);
     await expect(page.getByText(/Vos \d pièces ensemble/)).toHaveCount(1);
     const offre = page.locator('div').filter({ has: page.getByText('Vos 3 pièces ensemble') }).last();
     await expect(offre).toContainText(montant(15000));
-    await expect(offre).toContainText(montant(17000));
+    await expect(offre).toContainText(montant(20000));
 
     // Il choisit le pack : créé à 15 000, puis payé (paiement simulé)
     const creation = page.waitForResponse(r => /\/api\/v1\/transaction\/packs\/$/.test(r.url()) && r.request().method() === 'POST');
@@ -301,7 +301,7 @@ test.describe('grille financière', () => {
 
   test('pack avec pourboire : 15 000 + 2 000 = 17 000, le pourboire va à l\'inventeur', async ({ page }) => {
     const proprietaire = telephone(5);
-    const dossiers = donnees('pack', proprietaire.api, telephone(6).api, 'CNI,CNI,PERMIS', '2000').dossiers as number[];
+    const dossiers = donnees('pack', proprietaire.api, telephone(6).api, 'CNI,PERMIS,PASSEPORT', '2000').dossiers as number[];
 
     const offres = propositions(page);
     await connecter(page, proprietaire.saisie);
@@ -313,7 +313,7 @@ test.describe('grille financière', () => {
 
     const offre = page.locator('div').filter({ has: page.getByText('Vos 3 pièces ensemble') }).last();
     await expect(offre).toContainText(montant(17000));
-    await expect(offre).toContainText(montant(19000));
+    await expect(offre).toContainText(montant(22000));
     await expect(offre).toContainText(/pourboire de 2[\s\u202f\u00a0]000 FCFA compris/);
 
     const creation = page.waitForResponse(r => /\/api\/v1\/transaction\/packs\/$/.test(r.url()) && r.request().method() === 'POST');
