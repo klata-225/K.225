@@ -33,82 +33,61 @@ body, #page, #main { background: var(--kl-fond) !important; }
   border-bottom: 0 !important;
 }
 
-/* ------------------------------------------------------------------ Menu latéral */
-#nav-sidebar,
-#nav-sidebar-inner,
-#nav-sidebar > *,
-#nav-sidebar ~ *,
-#nav-sidebar-inner > div {
-  border-color: rgba(255, 255, 255, 0.08) !important;
-}
+/* ------------------------------------------------------------------ Menu latéral : fond blanc */
 #nav-sidebar {
-  background: radial-gradient(140% 90% at 0% 0%, var(--kl-navy-2) 0%, var(--kl-navy) 45%, var(--kl-nuit) 100%) !important;
-  border-right: 0 !important;
+  background: #FFFFFF !important;
+  border-right: 1px solid #EEF2F7 !important;
+  box-shadow: 8px 0 24px -20px rgba(15, 23, 42, 0.25);
 }
-#nav-sidebar-inner { background: transparent !important; color: rgba(224, 231, 255, 0.84) !important; }
-#nav-sidebar .bg-base-50 { background: transparent !important; }
+#nav-sidebar-inner, #nav-sidebar .bg-base-50 { background: #FFFFFF !important; }
+#nav-sidebar-inner { color: #334155 !important; }
+#nav-sidebar-inner > div { border-color: #EEF2F7 !important; }
 
-/* Nom du site en haut du menu */
-#nav-sidebar-inner > div:first-child,
-#nav-sidebar-inner > div:first-child * { color: #FFFFFF !important; }
-#nav-sidebar-inner > div:first-child { border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important; }
+/* Logo + « KLATA » en haut du menu */
+#nav-sidebar-inner > div:first-child { height: 72px !important; }
+#nav-sidebar-inner > div:first-child img { height: 40px !important; width: auto; }
+#nav-sidebar-inner > div:first-child .text-important {
+  color: #0F172A !important; font-size: 22px !important; font-weight: 800 !important; letter-spacing: 0.02em !important;
+}
+#nav-sidebar-inner > div:first-child .text-subtle { color: #64748B !important; font-size: 12px !important; }
 
 /* Recherche du menu */
 #nav-sidebar-inner > div.relative > div {
-  background: rgba(255, 255, 255, 0.08) !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  border-radius: 14px !important;
+  background: #F1F5F9 !important; border: 0 !important; box-shadow: none !important; border-radius: 14px !important;
 }
-#nav-sidebar-inner > div.relative * { color: rgba(224, 231, 255, 0.75) !important; }
+#nav-sidebar-inner > div.relative * { color: #64748B !important; }
 
 /* Titres de groupes : petites capitales */
 #nav-sidebar-apps h2 {
-  color: rgba(224, 231, 255, 0.62) !important;
-  font-size: 11px !important;
-  font-weight: 700 !important;
-  letter-spacing: 0.14em !important;
-  text-transform: uppercase !important;
+  color: #64748B !important; font-size: 11px !important; font-weight: 700 !important;
+  letter-spacing: 0.14em !important; text-transform: uppercase !important;
 }
-#nav-sidebar-apps h2:hover { color: #FFFFFF !important; }
+#nav-sidebar-apps h2:hover { color: #0A2463 !important; }
 
 /* Liens */
 #nav-sidebar-apps a {
-  color: rgba(224, 231, 255, 0.84) !important;
-  border-radius: 12px !important;
-  font-size: 14px !important;
-  font-weight: 500 !important;
+  color: #334155 !important; border-radius: 12px !important; font-size: 14px !important; font-weight: 500 !important;
   transition: background-color .15s ease, color .15s ease;
 }
-#nav-sidebar-apps a:hover { color: #FFFFFF !important; background: rgba(255, 255, 255, 0.07) !important; }
-#nav-sidebar-apps a.active {
-  color: #FFFFFF !important;
-  background: rgba(255, 255, 255, 0.13) !important;
-  font-weight: 600 !important;
-}
-#nav-sidebar-apps .material-symbols-outlined { color: inherit !important; }
+#nav-sidebar-apps a .material-symbols-outlined { color: #64748B !important; }
+#nav-sidebar-apps a:hover { color: #0A2463 !important; background: #F1F5F9 !important; }
+#nav-sidebar-apps a:hover .material-symbols-outlined { color: #0A2463 !important; }
+#nav-sidebar-apps a.active { color: #0A2463 !important; background: #EEF2FA !important; font-weight: 700 !important; }
+#nav-sidebar-apps a.active .material-symbols-outlined { color: #0A2463 !important; }
 
 /* Pastilles du menu : orange KLATA */
 #nav-sidebar .sidebar-badge {
-  background: var(--kl-orange) !important;
-  color: #FFFFFF !important;
-  border-radius: 999px !important;
-  min-width: 22px !important;
-  height: 22px !important;
-  line-height: 22px !important;
-  padding: 0 7px !important;
-  font-size: 11px !important;
+  background: var(--kl-orange) !important; color: #FFFFFF !important; border-radius: 999px !important;
+  min-width: 22px !important; height: 22px !important; line-height: 22px !important; padding: 0 7px !important; font-size: 11px !important;
 }
 
 /* Compte en bas du menu */
-#nav-sidebar-inner > div:last-child { border-top: 1px solid rgba(255, 255, 255, 0.08) !important; }
-#nav-sidebar-inner > div:last-child > div:last-child,
-#nav-sidebar-inner > div:last-child > div:last-child * { color: #FFFFFF !important; }
-#nav-sidebar-inner > div:last-child > div:last-child:hover { background: rgba(255, 255, 255, 0.07) !important; }
-#nav-sidebar-inner > div:last-child nav, #nav-sidebar-inner > div:last-child nav * { color: #0F172A !important; }
+#nav-sidebar-inner > div:last-child { border-top: 1px solid #EEF2F7 !important; }
+#nav-sidebar-inner > div:last-child > div:last-child:hover { background: #F1F5F9 !important; }
 
 /* Poignée de redimensionnement discrète */
 #nav-sidebar .cursor-col-resize > div { background: transparent !important; }
+#nav-sidebar .cursor-col-resize:hover > div { background: #E2E8F0 !important; }
 
 /* ------------------------------------------------------------------ Titres de page */
 #content h1, #content-main h1 {
@@ -343,24 +322,24 @@ body.login #content, body.login .bg-white { border-radius: 24px !important; }
 }
 
 /* ================================================================== Menu réduit : barre d'icônes */
-.kl-mini #nav-sidebar-inner > div:first-child > div:first-child > div:not(.shrink-0) { display: none !important; }
-.kl-mini #nav-sidebar-inner > div:first-child { justify-content: center; padding-left: 0 !important; padding-right: 0 !important; }
-.kl-mini #nav-sidebar-inner > div:first-child > div:first-child { justify-content: center; padding: 0 !important; flex-grow: 0 !important; }
-.kl-mini #nav-sidebar-inner > div.relative { display: none !important; }        /* recherche */
-.kl-mini #nav-sidebar-apps h2 { display: none !important; }                      /* titres de groupes */
-.kl-mini #nav-sidebar-apps ol { display: flex !important; padding: 0 12px !important; } /* groupes toujours dépliés */
-.kl-mini #nav-sidebar-apps > div { margin-bottom: 6px !important; padding-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.08); }
-.kl-mini #nav-sidebar-apps a { justify-content: center; margin: 0 !important; padding: 0 !important; height: 44px !important; position: relative; }
-.kl-mini #nav-sidebar-apps a > span:not(.material-symbols-outlined):not(.sidebar-badge) { display: none !important; }
-.kl-mini #nav-sidebar-apps a .material-symbols-outlined { margin: 0 !important; font-size: 22px !important; width: auto !important; }
-.kl-mini #nav-sidebar .sidebar-badge {                                          /* pastille : petit point orange */
+.kl-rail #nav-sidebar-inner > div:first-child > div:first-child > div:not(.shrink-0) { display: none !important; }
+.kl-rail #nav-sidebar-inner > div:first-child { justify-content: center; padding-left: 0 !important; padding-right: 0 !important; }
+.kl-rail #nav-sidebar-inner > div:first-child > div:first-child { justify-content: center; padding: 0 !important; flex-grow: 0 !important; }
+.kl-rail #nav-sidebar-inner > div.relative { display: none !important; }        /* recherche */
+.kl-rail #nav-sidebar-apps h2 { display: none !important; }                      /* titres de groupes */
+.kl-rail #nav-sidebar-apps ol { display: flex !important; padding: 0 12px !important; } /* groupes toujours dépliés */
+.kl-rail #nav-sidebar-apps > div { margin-bottom: 6px !important; padding-bottom: 6px; border-bottom: 1px solid #EEF2F7; }
+.kl-rail #nav-sidebar-apps a { justify-content: center; margin: 0 !important; padding: 0 !important; height: 44px !important; position: relative; }
+.kl-rail #nav-sidebar-apps a > span:not(.material-symbols-outlined):not(.sidebar-badge) { display: none !important; }
+.kl-rail #nav-sidebar-apps a .material-symbols-outlined { margin: 0 !important; font-size: 22px !important; width: auto !important; }
+.kl-rail #nav-sidebar .sidebar-badge {                                          /* pastille : petit point orange */
   position: absolute !important; top: 6px; right: 10px; margin: 0 !important;
   min-width: 10px !important; width: 10px !important; height: 10px !important; padding: 0 !important;
-  font-size: 0 !important; line-height: 0 !important; box-shadow: 0 0 0 2px #0A2463;
+  font-size: 0 !important; line-height: 0 !important; box-shadow: 0 0 0 2px #FFFFFF;
 }
-.kl-mini #nav-sidebar-inner > div:last-child { padding-left: 0 !important; padding-right: 0 !important; }
-.kl-mini #nav-sidebar-inner > div:last-child > div:last-child { justify-content: center; margin: 0 !important; padding-left: 0 !important; padding-right: 0 !important; }
-.kl-mini #nav-sidebar-inner > div:last-child > div:last-child > div:not(:first-child) { display: none !important; }
+.kl-rail #nav-sidebar-inner > div:last-child { padding-left: 0 !important; padding-right: 0 !important; }
+.kl-rail #nav-sidebar-inner > div:last-child > div:last-child { justify-content: center; margin: 0 !important; padding-left: 0 !important; padding-right: 0 !important; }
+.kl-rail #nav-sidebar-inner > div:last-child > div:last-child > div:not(:first-child) { display: none !important; }
 
 /* Panneaux blancs ouverts depuis le menu (s'il en reste) : texte sombre, pas le blanc du menu */
 #nav-sidebar [x-show="openAllApplications"] a,

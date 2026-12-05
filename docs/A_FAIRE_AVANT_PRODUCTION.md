@@ -123,9 +123,13 @@ Ce que le code doit respecter. Ces décisions sont prises ; elles ne se rediscut
    commissariat, retrait par le propriétaire avec son code.
 8. **Notifications par SMS et dans l'application.**
 9. **Tarifs** : perte gratuite ; trouvaille 100 FCFA ; récompense (prix client = inventeur + police + KLATA net) :
-   CNI et attestation d'identité 5 000 = 4 000 + 550 + 450 ; permis et carte grise 7 000 = 5 500 + 800 + 700 ;
-   passeport et carte bancaire 10 000 = 8 000 + 1 000 + 1 000 ; pack multi-documents 15 000 dès 3 pièces
-   = 10 000 + 1 500 + 3 500 (montants fixes `PACK_PRIX`, `PACK_PART_POLICE`, `PACK_COMMISSION_KLATA`).
+   CNI et attestation d'identité 3 000 = 2 500 + 300 + 200 ; permis et carte grise 7 000 = 5 500 + 800 + 700 ;
+   passeport et carte bancaire 10 000 = 8 000 + 1 000 + 1 000. Pack multi-documents dès 2 pièces trouvées par
+   une même personne (doublons compris) : somme des prix en pack (CNI et attestation 2 500, permis et carte
+   grise 5 500, passeport et carte bancaire 8 000, réglés par type dans le back-office), jamais plus de
+   15 000 (`PACK_PLAFOND`), réparti 80 % inventeur, 10 % police (`PACK_TAUX_POLICE`), 10 % KLATA (`PACK_TAUX_KLATA`).
+   **En production : retirer `PACK_PRIX`, `PACK_PART_POLICE` et `PACK_COMMISSION_KLATA` de l'environnement**
+   (le serveur refuse de démarrer tant qu'elles y sont).
    La part brute de KLATA (police + net) est calculée, la police étant reversée au poste qui rend la pièce.
 
 > Ce document remplace l'ancienne `FEUILLE_DE_ROUTE.md`, supprimée pour éviter deux listes qui divergent.

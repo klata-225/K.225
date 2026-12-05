@@ -15,12 +15,12 @@ const ONGLETS = [
   { section: 'space-account', label: 'Compte', icone: UserRound, sousPages: [] },
 ];
 
-/** Barre d'onglets de l'espace, en bas de l'écran sur téléphone (comme une application). */
+/** Barre d'onglets de l'espace, en bas de l'écran (comme une application), sur téléphone comme sur ordinateur. */
 export default function BarreOnglets({ activeSection, onNavigate, badgeAccueil = 0 }: BarreOngletsProps) {
   return (
     <nav
       aria-label="Navigation de l’espace"
-      className="md:hidden fixed inset-x-0 bottom-0 z-40 bg-white/90 backdrop-blur-xl border-t border-slate-900/[0.06] shadow-[0_-8px_24px_-16px_rgba(15,23,42,0.25)] pb-[env(safe-area-inset-bottom)]"
+      className="fixed inset-x-0 bottom-0 z-40 bg-white/90 backdrop-blur-xl border-t border-slate-900/[0.06] shadow-[0_-8px_24px_-16px_rgba(15,23,42,0.25)] pb-[env(safe-area-inset-bottom)]"
       id="space-tabbar"
     >
       <ul className="grid grid-cols-5 max-w-lg mx-auto px-1">

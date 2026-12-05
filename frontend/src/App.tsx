@@ -1186,10 +1186,10 @@ export default function App() {
       </footer>
       )}
 
-      {/* Espace : onglets en bas de l'écran sur téléphone (sauf pendant un paiement ou un retrait) */}
+      {/* Espace : onglets en bas de l'écran, partout (sauf pendant un paiement ou un retrait) */}
       {currentUser && SPACE_SECTIONS.includes(activeSection) && !['space-pay', 'space-withdraw'].includes(activeSection) && (
         <>
-          <div className="h-20 md:hidden" aria-hidden="true" />
+          <div className="h-20" aria-hidden="true" />
           <BarreOnglets activeSection={activeSection} onNavigate={goTo} badgeAccueil={pendingDemandesCount} />
         </>
       )}

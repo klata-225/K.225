@@ -136,21 +136,21 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="p-5 rounded-2xl border border-emerald-200 bg-emerald-50/50">
-                <p className="font-display text-3xl font-semibold text-emerald-800">2&nbsp;500&nbsp;F</p>
+                <p className="font-display text-3xl font-semibold text-emerald-800">83&nbsp;%</p>
                 <p className="mt-1 font-semibold text-slate-900">Gratification de l'inventeur</p>
                 <p className="mt-1 text-sm text-slate-600 leading-relaxed">
                   Créditée sur le solde KLATA de l'inventeur après la remise (QR code de décharge). L'inventeur en demande ensuite le retrait vers son Mobile Money ; les retraits sont traités par l'équipe KLATA.
                 </p>
               </div>
               <div className="p-5 rounded-2xl border border-slate-200 bg-slate-50">
-                <p className="font-display text-3xl font-semibold text-slate-800">300&nbsp;F</p>
+                <p className="font-display text-3xl font-semibold text-slate-800">10&nbsp;%</p>
                 <p className="mt-1 font-semibold text-slate-900">Soutien au commissariat</p>
                 <p className="mt-1 text-sm text-slate-600 leading-relaxed">
                   Versé au fonds social du commissariat qui garde et remet la pièce.
                 </p>
               </div>
               <div className="p-5 rounded-2xl border border-indigo-100 bg-indigo-50/50">
-                <p className="font-display text-3xl font-semibold text-indigo-600">200&nbsp;F</p>
+                <p className="font-display text-3xl font-semibold text-indigo-600">7&nbsp;%</p>
                 <p className="mt-1 font-semibold text-slate-900">Frais de service KLATA</p>
                 <p className="mt-1 text-sm text-slate-600 leading-relaxed">
                   Couvrent l'infrastructure, la vérification d'identité, la sécurisation bancaire et l'assistance.
@@ -158,7 +158,7 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
               </div>
             </div>
             <p className="text-sm text-slate-600">
-              Montants indiqués pour une carte nationale d'identité (3&nbsp;000&nbsp;F). Chaque type de pièce a son
+              Répartition d'une carte nationale d'identité (3&nbsp;000&nbsp;F). Chaque type de pièce a son
               propre barème, publié sur la page Tarifs.
             </p>
             <p>

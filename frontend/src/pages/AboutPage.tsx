@@ -17,7 +17,7 @@ import SectionHeader from '../components/ui/SectionHeader';
 import Reveal from '../components/ui/Reveal';
 import Button from '../components/ui/Button';
 import { LogoWatermark } from '../components/ui/Logo';
-import { cleDePalier } from '../data';
+import { cleDePalier, pourcentages } from '../data';
 import { useTarifs } from '../lib/tarifs';
 import { SHORT_DOC_NAMES } from '../components/declaration/formKit';
 
@@ -314,7 +314,7 @@ export default function AboutPage({ onSearch, onDeclareFound }: AboutPageProps) 
                   <dt className="text-slate-700">
                     {tierLabel(tier.docs)}
                     <span className="block text-sm text-slate-500">
-                      dont {fcfa(tier.inventorShare)} pour la personne qui a trouvé la pièce
+                      dont {pourcentages(tier).inventeur} % pour la personne qui a trouvé la pièce
                     </span>
                   </dt>
                   <dd className="font-semibold text-slate-900 shrink-0">{fcfa(tier.rewardAmount)}</dd>
@@ -324,12 +324,12 @@ export default function AboutPage({ onSearch, onDeclareFound }: AboutPageProps) 
                 <dt className="text-slate-700">
                   Pack multi-documents
                   <span className="block text-sm text-slate-500">
-                    Au choix du propriétaire, pour {pack.minDocs} pièces ou plus trouvées par la même personne,
-                    s'il coûte moins cher que leurs tarifs additionnés · dont {fcfa(pack.inventorShare)} pour la
+                    Au choix du propriétaire, dès {pack.minDocs} pièces trouvées par la même personne : chaque pièce
+                    coûte moins cher, jamais plus de ce montant au total · dont {pourcentages(pack).inventeur} % pour la
                     personne qui les a trouvées
                   </span>
                 </dt>
-                <dd className="font-semibold text-slate-900 shrink-0">{fcfa(pack.rewardAmount)}</dd>
+                <dd className="font-semibold text-slate-900 shrink-0">au plus {fcfa(pack.rewardAmount)}</dd>
               </div>
             </dl>
           </Reveal>

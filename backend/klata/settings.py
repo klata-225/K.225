@@ -384,39 +384,42 @@ RECHERCHE_SEUIL_APPROCHANT = float(os.environ.get('RECHERCHE_SEUIL_APPROCHANT', 
 
 def config_pack(environ):
     """
-    Lit et valide la grille du pack (FCFA entiers) : refuse le démarrage
-    plutôt que d'appliquer une grille fausse ou d'ignorer une ancienne variable.
+    Lit et valide la règle du pack (FCFA entiers, taux en pourcentage) : refuse
+    le démarrage plutôt que d'appliquer une règle fausse ou d'ignorer une
+    ancienne variable.
     """
-    anciennes = [nom for nom in ('PACK_COMMISSION_TAUX', 'PACK_PART_POLICE_TAUX') if nom in environ]
+    anciennes = [nom for nom in ('PACK_COMMISSION_TAUX', 'PACK_PART_POLICE_TAUX', 'PACK_PRIX', 'PACK_PART_POLICE',
+                                 'PACK_COMMISSION_KLATA') if nom in environ]
     if anciennes:
         raise ImproperlyConfigured(
-            f"{', '.join(anciennes)} ne sont plus lues : le pack utilise des montants fixes. Remplacez-les par "
-            f"PACK_COMMISSION_KLATA et PACK_PART_POLICE (en FCFA), puis retirez-les de l'environnement."
+            f"{', '.join(anciennes)} ne sont plus lues : le pack coûte la somme des prix en pack de ses pièces "
+            f"(réglés par type de document), plafonnée à PACK_PLAFOND, répartie selon PACK_TAUX_POLICE et "
+            f"PACK_TAUX_KLATA. Retirez-les de l'environnement."
         )
     valeurs = {}
-    for nom, defaut in (('PACK_MIN_DOCUMENTS', '3'), ('PACK_PRIX', '15000'), ('PACK_PART_POLICE', '1500'),
-                        ('PACK_COMMISSION_KLATA', '3500')):
+    for nom, defaut in (('PACK_MIN_DOCUMENTS', '2'), ('PACK_PLAFOND', '15000'), ('PACK_TAUX_POLICE', '10'),
+                        ('PACK_TAUX_KLATA', '10')):
         try:
             valeurs[nom] = int(environ.get(nom, defaut))
         except ValueError:
-            raise ImproperlyConfigured(f"{nom} doit être un nombre entier de FCFA.") from None
+            raise ImproperlyConfigured(f"{nom} doit être un nombre entier.") from None
     if valeurs['PACK_MIN_DOCUMENTS'] < 2:
         raise ImproperlyConfigured("PACK_MIN_DOCUMENTS doit valoir au moins 2.")
-    if valeurs['PACK_PRIX'] <= 0:
-        raise ImproperlyConfigured("PACK_PRIX doit être un entier positif.")
-    if min(valeurs['PACK_PART_POLICE'], valeurs['PACK_COMMISSION_KLATA']) < 0 \
-            or valeurs['PACK_PART_POLICE'] + valeurs['PACK_COMMISSION_KLATA'] > valeurs['PACK_PRIX']:
-        raise ImproperlyConfigured("PACK_PART_POLICE + PACK_COMMISSION_KLATA ne peuvent pas dépasser PACK_PRIX.")
+    if valeurs['PACK_PLAFOND'] <= 0:
+        raise ImproperlyConfigured("PACK_PLAFOND doit être un entier positif.")
+    if min(valeurs['PACK_TAUX_POLICE'], valeurs['PACK_TAUX_KLATA']) < 0             or valeurs['PACK_TAUX_POLICE'] + valeurs['PACK_TAUX_KLATA'] > 100:
+        raise ImproperlyConfigured("PACK_TAUX_POLICE + PACK_TAUX_KLATA ne peuvent pas dépasser 100.")
     return valeurs
 
 
-# Pack de 15 000 FCFA : montants fixes, quel que soit le nombre de pièces.
-# 1 500 à la police, 3 500 net à KLATA, le reste (10 000) à l'inventeur.
-_grille_pack = config_pack(os.environ)
-PACK_MIN_DOCUMENTS = _grille_pack['PACK_MIN_DOCUMENTS']
-PACK_PRIX = _grille_pack['PACK_PRIX']
-PACK_PART_POLICE = _grille_pack['PACK_PART_POLICE']
-PACK_COMMISSION_KLATA = _grille_pack['PACK_COMMISSION_KLATA']
+# Pack : dès 2 pièces d'un même propriétaire trouvées par une même personne.
+# Prix = somme des prix en pack des pièces (TypeDocument.prix_pack), jamais plus de
+# 15 000 FCFA ; 10 % à la police, 10 % à KLATA, le reste (80 %) à l'inventeur.
+_regle_pack = config_pack(os.environ)
+PACK_MIN_DOCUMENTS = _regle_pack['PACK_MIN_DOCUMENTS']
+PACK_PLAFOND = _regle_pack['PACK_PLAFOND']
+PACK_TAUX_POLICE = _regle_pack['PACK_TAUX_POLICE']
+PACK_TAUX_KLATA = _regle_pack['PACK_TAUX_KLATA']
 # Retraits Mobile Money : montant minimum
 RETRAIT_MINIMUM = int(os.environ.get('RETRAIT_MINIMUM', '500'))
 # Durée de validité du QR code de décharge présenté au guichet
@@ -530,9 +533,9 @@ UNFOLD = {
     'SITE_HEADER': 'KLATA',
     'SITE_SUBHEADER': 'Administration',
     # Logo KLATA (le même que le site) dans le menu et l'onglet du navigateur
-    'SITE_ICON': lambda request: static('klata/logo.svg'),
+    'SITE_ICON': lambda request: static('klata/logo-clair.svg'),  # logo sur fond blanc (menu blanc)
     'SITE_FAVICONS': [
-        {'rel': 'icon', 'sizes': 'any', 'type': 'image/svg+xml', 'href': lambda request: static('klata/logo.svg')},
+        {'rel': 'icon', 'sizes': 'any', 'type': 'image/svg+xml', 'href': lambda request: static('klata/favicon.svg')},
     ],
     'SITE_URL': '/',
     'THEME': 'light',

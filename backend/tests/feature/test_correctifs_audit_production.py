@@ -102,7 +102,7 @@ class RetraitAutreNumeroTestCase(DossierTestCase):
 
     def setUp(self):
         super().setUp()
-        Transaction.objects.update(statut='libere')  # 4 000 FCFA disponibles
+        Transaction.objects.update(statut='libere')  # 2 500 FCFA disponibles
         Compte.objects.filter(pk=self.inventeur.pk).update(
             piece_identite_recto='pieces_identite/r.png', piece_identite_verso='pieces_identite/v.png')
         self.inventeur.refresh_from_db()
@@ -246,7 +246,7 @@ class SuppressionCompteTestCase(MediaTemporaireMixin, DossierTestCase):
 
     def test_refus_si_retrait_demande(self):
         Transaction.objects.update(statut='libere')
-        Retrait.objects.create(inventeur=self.inventeur, montant=4000, operateur='wave',
+        Retrait.objects.create(inventeur=self.inventeur, montant=2500, operateur='wave',
                                telephone=self.inventeur.telephone)
         reponse = self.client_inventeur.delete(PROFIL)
         self.assertEqual(reponse.status_code, 400)
@@ -257,7 +257,7 @@ class SuppressionCompteTestCase(MediaTemporaireMixin, DossierTestCase):
         Transaction.objects.update(statut='libere')
         DeclarationPerte.objects.update(statut='cloture')
         DeclarationDecouverte.objects.update(statut='cloture')
-        retrait = Retrait.objects.create(inventeur=self.inventeur, montant=4000, operateur='wave',
+        retrait = Retrait.objects.create(inventeur=self.inventeur, montant=2500, operateur='wave',
                                          telephone=self.inventeur.telephone, statut='paye')
         compte = donner_photos(Compte.objects.get(pk=self.inventeur.pk), verifiee=True)
         Compte.objects.filter(pk=compte.pk).update(first_name='Aya', last_name='Kouassi', adresse='Cocody')
@@ -280,7 +280,7 @@ class SuppressionCompteTestCase(MediaTemporaireMixin, DossierTestCase):
                                           format='json').status_code, 401)
         # Historique financier intact, rattaché au compte anonymisé
         retrait.refresh_from_db()
-        self.assertEqual((retrait.inventeur_id, retrait.montant, retrait.statut), (compte.pk, 4000, 'paye'))
+        self.assertEqual((retrait.inventeur_id, retrait.montant, retrait.statut), (compte.pk, 2500, 'paye'))
         self.assertEqual(Transaction.objects.get().inventeur_id, compte.pk)
         # Le numéro libéré peut créer un nouveau compte
         self.assertFalse(Compte.objects.filter(telephone=ancien).exists())
@@ -289,7 +289,7 @@ class SuppressionCompteTestCase(MediaTemporaireMixin, DossierTestCase):
         from notification.services import notifier
         Transaction.objects.update(statut='libere')
         DeclarationDecouverte.objects.update(statut='cloture')
-        Retrait.objects.create(inventeur=self.inventeur, montant=4000, operateur='wave',
+        Retrait.objects.create(inventeur=self.inventeur, montant=2500, operateur='wave',
                                telephone=self.inventeur.telephone, statut='paye')
         self.assertEqual(self.client_inventeur.delete(PROFIL).status_code, 204)
         EnvoiSMS.objects.all().delete()

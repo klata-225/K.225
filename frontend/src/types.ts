@@ -40,6 +40,8 @@ export interface DocumentTypeConfig {
   inventorShare: number;
   /** Soutien au fonds social du commissariat, en FCFA */
   policeShare: number;
+  /** Prix de la pièce dans un pack, en FCFA (absent : tarif unitaire) */
+  packPrice?: number;
 }
 
 export interface DeclarationPerte {

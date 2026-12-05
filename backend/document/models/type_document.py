@@ -60,6 +60,17 @@ class TypeDocument(StandardModel):
         verbose_name="Part de la police"
     )
 
+    # Prix de la pièce quand elle fait partie d'un pack (pièces trouvées par une même
+    # personne) : le pack coûte la somme de ces prix, plafonnée à PACK_PLAFOND.
+    # 0 : la pièce compte à son tarif unitaire.
+    prix_pack = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=0,
+        validators=[MinValueValidator(0)],
+        verbose_name="Prix en pack"
+    )
+
     # Types dont le numéro est obligatoire pour déclarer (seul moyen fiable de rapprocher
     # les pièces), avec le message renvoyé quand il manque
     NUMERO_OBLIGATOIRE = {
@@ -84,6 +95,8 @@ class TypeDocument(StandardModel):
     def clean(self):
         if self.commission_klata + self.part_police > self.montant_recompense:
             raise ValidationError("La commission et la part de la police ne peuvent pas dépasser la récompense.")
+        if self.prix_pack > self.montant_recompense:
+            raise ValidationError("Le prix en pack ne peut pas dépasser le tarif unitaire.")
 
     def __str__(self):
         return self.get_nom_display()

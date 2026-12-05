@@ -1,7 +1,7 @@
 {% load i18n unfold %}
 
 {% comment %}KLATA : menu fermé = barre d'icônes sur ordinateur, caché sur téléphone.{% endcomment %}
-<div class="relative z-60" x-bind:class="{'select-none': resizing, 'kl-mini': !ouvert}" x-on:mousemove.window="if (resizing) { sidebarWidth = Math.min(max, Math.max(min, getComputedStyle($el).direction === 'rtl' ? document.getElementById('nav-sidebar').getBoundingClientRect().right - $event.clientX : $event.clientX)); localStorage.setItem('sidebarWidth', sidebarWidth); }" x-on:mouseup.window="resizing = false" x-data="{ min: 220, max: 360, resizing: false,
+<div class="relative z-60" x-bind:class="{'select-none': resizing, 'kl-rail': !ouvert}" x-on:mousemove.window="if (resizing) { sidebarWidth = Math.min(max, Math.max(min, getComputedStyle($el).direction === 'rtl' ? document.getElementById('nav-sidebar').getBoundingClientRect().right - $event.clientX : $event.clientX)); localStorage.setItem('sidebarWidth', sidebarWidth); }" x-on:mouseup.window="resizing = false" x-data="{ min: 220, max: 360, resizing: false,
         ouvert: window.innerWidth > 1280 &amp;&amp; localStorage.getItem('klMenu') !== '0',
         init() { this.sidebarOpen = this.ouvert; },
         basculer() {

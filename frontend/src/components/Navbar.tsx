@@ -49,13 +49,10 @@ export default function Navbar({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [spaceMenuOpen, setSpaceMenuOpen] = useState(false);
 
+  // Connecté : la barre d'onglets du bas sert de menu (ordinateur comme téléphone).
+  // Seule l'équipe KLATA garde un lien vers la supervision.
   const menuItems = currentUser
-    ? [
-        { id: 'space', label: 'Mon espace' },
-        { id: 'space-account', label: 'Mon compte' },
-        { id: 'space-settings', label: 'Paramètres' },
-        ...(currentUser.isStaff ? [{ id: 'supervision', label: 'Supervision' }] : []),
-      ]
+    ? [...(currentUser.isStaff ? [{ id: 'supervision', label: 'Supervision' }] : [])]
     : [
         { id: 'home', label: 'Accueil' },
         { id: 'how-it-works', label: 'Comment ça marche' },
@@ -120,14 +117,6 @@ export default function Navbar({
                   </div>
                 )}
 
-                <button
-                  onClick={onLogout}
-                  className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                  title="Se déconnecter"
-                  id="logout-btn"
-                >
-                  <LogOut className="w-5 h-5" />
-                </button>
               </div>
             ) : (
               <div

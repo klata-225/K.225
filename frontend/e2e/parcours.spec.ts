@@ -286,5 +286,9 @@ test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ 
 
   // 11. Amadou reçoit sa récompense, pourboire compris : 2 500 + 1 000 F (300 F vont à la police)
   await amadou.goto('/espace/argent');
+<<<<<<< Updated upstream
   await expect(amadou.getByText(/3[\s ]500 F/).first()).toBeVisible();
+=======
+  await expect(amadou.getByText(/3[\s\u202f\u00a0]500 F/).first()).toBeVisible();
+>>>>>>> Stashed changes
 });

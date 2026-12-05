@@ -7,6 +7,7 @@ class TypeDocumentSerializer(serializers.ModelSerializer):
     Type de document et sa grille : montant_recompense (prix payé par le
     propriétaire) = montant_inventeur + part_police + commission_klata (part
     nette de KLATA) ; part_klata_brute = part_police + commission_klata.
+    prix_pack : prix de la pièce dans un pack (0 : tarif unitaire).
     """
     libelle = serializers.CharField(source='get_nom_display', read_only=True)
     montant_inventeur = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
@@ -25,6 +26,7 @@ class TypeDocumentSerializer(serializers.ModelSerializer):
             'part_police',
             'montant_inventeur',
             'part_klata_brute',
+            'prix_pack',
             'active',
         ]
         read_only_fields = fields

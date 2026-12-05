@@ -268,7 +268,7 @@ class FraisAnnonceJekoTestCase(JekoTestCase):
 
 @JEKO_DE_TEST
 class RecompenseJekoTestCase(DossierTestCase):
-    """Récompense de 5 000 FCFA mise en séquestre après paiement Jèko."""
+    """Récompense de 3 000 FCFA mise en séquestre après paiement Jèko."""
 
     def setUp(self):
         super().setUp()

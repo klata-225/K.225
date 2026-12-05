@@ -1092,7 +1092,7 @@ export default function MySpace({
         {isHome && (
           <section
             id="space-money"
-            className="relative overflow-hidden -mx-4 sm:mx-0 px-5 sm:px-7 pt-6 pb-7 md:pb-20 text-white sm:rounded-[28px] bg-[radial-gradient(130%_120%_at_100%_0%,#1D3A8A_0%,#0A2463_48%,#061538_100%)]"
+            className="relative overflow-hidden -mx-4 sm:mx-0 px-5 sm:px-7 pt-6 pb-7 text-white sm:rounded-[28px] bg-[radial-gradient(130%_120%_at_100%_0%,#1D3A8A_0%,#0A2463_48%,#061538_100%)]"
           >
             <LogoWatermark className="-right-10 -top-8" size="w-56 h-56" opacity={0.07} />
 
@@ -1137,66 +1137,6 @@ export default function MySpace({
             )}
           </section>
         )}
-
-        {/* Raccourcis */}
-        {isHome && (
-          <nav
-            aria-label="Raccourcis"
-            className="relative -mt-14 hidden md:grid grid-cols-4 gap-1 p-3 sm:p-4 bg-white rounded-[28px] shadow-[0_18px_40px_-20px_rgba(10,36,99,0.35)]"
-          >
-            {[
-              {
-                icon: FileQuestionMark,
-                label: 'Perdu',
-                tone: 'from-[#F2894F] to-[#D2541A] shadow-[0_10px_20px_-8px_rgba(224,92,26,0.55)]',
-                badge: 0,
-                onClick: () => setActiveSection('space-lost'),
-              },
-              {
-                icon: HandHelping,
-                label: 'Trouvé',
-                tone: 'from-[#22C38E] to-[#047857] shadow-[0_10px_20px_-8px_rgba(4,120,87,0.5)]',
-                badge: 0,
-                onClick: () => setActiveSection('space-found'),
-              },
-              {
-                icon: MessagesSquare,
-                label: 'Demandes',
-                tone: 'from-[#F7C04A] to-[#D98A06] shadow-[0_10px_20px_-8px_rgba(217,138,6,0.5)]',
-                badge: accessRequests.length,
-                onClick: () => setActiveSection('space-requests'),
-              },
-              {
-                icon: WalletMinimal,
-                label: 'Argent',
-                tone: 'from-[#2D55B8] to-[#0A2463] shadow-[0_10px_20px_-8px_rgba(10,36,99,0.55)]',
-                onClick: () => setActiveSection('space-wallet'),
-              },
-            ].map(({ icon: Icon, label, tone, badge, onClick }) => (
-              <button
-                key={label}
-                type="button"
-                onClick={onClick}
-                className="group flex flex-col items-center gap-2 py-2 rounded-2xl cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
-              >
-                <span
-                  className={`relative w-14 h-14 rounded-[18px] bg-gradient-to-br text-white flex items-center justify-center transition-transform group-hover:-translate-y-0.5 group-active:scale-95 ${tone}`}
-                >
-                  {/* Reflet discret en haut de la tuile */}
-                  <span className="absolute inset-0 rounded-[18px] bg-gradient-to-b from-white/25 via-white/5 to-transparent ring-1 ring-inset ring-white/20" aria-hidden="true" />
-                  <Icon className="relative w-6 h-6 drop-shadow-sm" strokeWidth={2} aria-hidden="true" />
-                  {!!badge && badge > 0 && (
-                    <span className="absolute -top-1.5 -right-1.5 min-w-5 h-5 px-1 rounded-full bg-rose-600 text-white text-[11px] font-semibold ring-2 ring-white flex items-center justify-center">
-                      {badge}
-                    </span>
-                  )}
-                </span>
-                <span className="text-xs font-semibold text-slate-700">{label}</span>
-              </button>
-            ))}
-          </nav>
-        )}
-
 
         {/* Mes dossiers, des deux côtés */}
         {isHome && mine.length > 0 && (

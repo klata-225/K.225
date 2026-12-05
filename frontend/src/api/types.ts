@@ -18,10 +18,12 @@ export interface ApiTypeDocument {
   libelle?: string;
   /** part_police + commission_klata */
   part_klata_brute?: string;
+  /** Prix de la pièce dans un pack (« 0.00 » : tarif unitaire) */
+  prix_pack?: string;
   active?: boolean;
 }
 
-/** Grille publique du pack (/transaction/packs/tarif/), en FCFA entiers */
+/** Grille publique du pack (/transaction/packs/tarif/), en FCFA entiers : le pack au plafond (prix maximum) */
 export interface ApiTarifPack {
   nombre_minimum: number;
   montant_recompense: number;

@@ -213,7 +213,8 @@ test.describe('hors ligne (service worker)', () => {
     await expect(page.locator('#my-space')).toBeVisible();
     await expect.poll(async () => (await contenuDesCaches(page)).length).toBeGreaterThan(0);
 
-    await page.locator('#logout-btn').click();
+    await page.goto('/espace/compte');
+    await page.locator('#account-logout').click();
     await expect(page.locator('#nav-auth-menu-btn')).toBeVisible();
     await expect.poll(() => page.evaluate(async () => (await caches.keys()).filter(n => n.startsWith('klata-')))).toEqual([]);
   });

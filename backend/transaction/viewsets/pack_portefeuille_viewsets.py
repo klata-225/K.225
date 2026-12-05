@@ -75,7 +75,11 @@ class LotViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Gene
     @action(detail=False, methods=['get'], permission_classes=[permissions.AllowAny],
             throttle_classes=[LecturePubliqueThrottle])
     def tarif(self, request):
-        """Grille publique du pack : prix, parts de l'inventeur, de la police et de KLATA (FCFA)."""
+        """
+        Grille publique du pack : nombre minimum de pièces et pack au plafond (prix
+        maximum), avec les parts de l'inventeur, de la police et de KLATA (FCFA). Le
+        prix de chaque pièce dans un pack est donné par les types de document (prix_pack).
+        """
         from django.conf import settings
 
         return Response(TarifPackSerializer({'nombre_minimum': settings.PACK_MIN_DOCUMENTS,
@@ -100,14 +104,13 @@ class LotViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Gene
         groupes = defaultdict(list)
         dossiers = Transaction.objects.filter(
             perdant=request.user, active=True, statut_acces='accorde', statut__in=('en_attente', 'echoue'),
-        ).select_related('lot')
+        ).select_related('lot', 'declaration_decouverte__type_document')
         for dossier in dossiers:
             if dossier.lot_id and dossier.lot.statut != 'dissous':
                 continue
             if services._paiement_en_cours(dossier):
                 continue
             groupes[dossier.inventeur_id].append(dossier)
-        tarif = pack.tarif_pack()
         propositions = []
         for groupe in groupes.values():
             # Pas de pack s'il ne fait pas baisser le prix (comparé hors pourboire)
@@ -116,6 +119,7 @@ class LotViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Gene
             # Les pourboires restent dus dans les deux cas : ils s'ajoutent aux deux montants
             pourboires = sum(int(d.pourboire) for d in groupe)
             unitaire = sum(pack.tarif_unitaire(d) for d in groupe)
+            tarif = pack.parts_pack(pack.prix_pack(groupe))
             propositions.append({
                 'dossiers': [d.pk for d in groupe],
                 'montant_pack': tarif['montant_recompense'] + pourboires,

@@ -84,6 +84,8 @@ if a_supprimer:
 
 os.environ.update({
     'DJANGO_SETTINGS_MODULE': 'klata.settings',
+    # Base SQLite jetable, même si le .env local choisit PostgreSQL
+    'DB_ENGINE': 'sqlite',
     'DB_NAME': str(base),
     'DEBUG': 'True',
     'EXPOSE_OTP': 'True',

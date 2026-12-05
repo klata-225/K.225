@@ -45,9 +45,13 @@ class DossierTestCase(BaseTestCase):
         self.assertEqual(self.client_inventeur.post(f'{self.url}accorder_acces/').status_code, 200)
         self.transaction = Transaction.objects.get()
 
+<<<<<<< Updated upstream
     def webhook(self, statut='SUCCESS', montant=None, jeton=JETON_WEBHOOK, reference=None):
         """Notification de paiement ; montant par défaut : celui attendu pour la référence (grille en vigueur)."""
         from transaction.models import ReferencePaiement
+=======
+    def webhook(self, statut='SUCCESS', montant='3000.00', jeton=JETON_WEBHOOK, reference=None):
+>>>>>>> Stashed changes
         self.transaction.refresh_from_db()
         reference = reference or self.transaction.reference_genius
         if montant is None:

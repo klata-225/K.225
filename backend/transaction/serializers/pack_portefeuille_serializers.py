@@ -21,7 +21,10 @@ class LotSerializer(serializers.ModelSerializer):
 
 
 class TarifPackSerializer(serializers.Serializer):
-    """Grille du pack (FCFA) : montant_recompense = montant_inventeur + part_police + commission_klata."""
+    """
+    Pack au plafond (FCFA) : montant_recompense est le prix maximum d'un pack,
+    = montant_inventeur + part_police + commission_klata.
+    """
     nombre_minimum = serializers.IntegerField()
     montant_recompense = serializers.IntegerField()
     montant_inventeur = serializers.IntegerField()

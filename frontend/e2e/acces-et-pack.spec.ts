@@ -129,9 +129,9 @@ test.describe('pack', () => {
     const aya = await nouvellePage(browser);
     await connecter(aya, proprietaire.saisie);
     await aya.goto('/espace/pieces-retrouvees');
-    // Dans le pack : 15 000 répartis sur les trois pièces
+    // Dans le pack : 10 500 répartis sur les trois pièces (2 500 + 2 500 + 5 500)
     const enPack = (await dossiersServeur(aya)).filter(d => dossiers.includes(d.id));
-    expect(enPack.reduce((s, d) => s + Number(d.montant_recompense), 0)).toBe(15000);
+    expect(enPack.reduce((s, d) => s + Number(d.montant_recompense), 0)).toBe(10500);
     const defaire = aya.getByRole('button', { name: 'Défaire le pack' });
     await expect(defaire).toHaveCount(3);
     await expect(aya.getByRole('button', { name: /Oui, payer/ })).toHaveCount(0);
@@ -154,7 +154,11 @@ test.describe('pack', () => {
     expect((await dissolution).ok()).toBe(true);
     await expect(aya.getByText('Pack défait : chaque pièce se paie maintenant séparément.')).toBeVisible();
     const unitaires = (await dossiersServeur(aya)).filter(d => dossiers.includes(d.id));
+<<<<<<< Updated upstream
     expect(unitaires.map(d => Number(d.montant_recompense)).sort((a, b) => a - b)).toEqual([3000, 7000, 10000]);
+=======
+    expect(unitaires.map(d => Number(d.montant_recompense)).sort((a, b) => a - b)).toEqual([3000, 3000, 7000]);
+>>>>>>> Stashed changes
     expect(unitaires.every(d => !d.lot)).toBe(true);
 
     await expect(defaire).toHaveCount(0);
@@ -163,7 +167,7 @@ test.describe('pack', () => {
     await expect(aya.getByText('Vos 3 pièces ensemble')).toBeVisible();
   });
 
-  test('pack payé, les trois pièces déposées puis rendues : l\'inventeur reçoit 10 000 F', async ({ browser }) => {
+  test('pack payé, les trois pièces déposées puis rendues : l\'inventeur reçoit 8 400 F', async ({ browser }) => {
     test.setTimeout(300_000);
     const proprietaire = telephone(18);
     const inventeur = telephone(19);
@@ -232,10 +236,10 @@ test.describe('pack', () => {
       await expect(agent.getByText('Restitution Clôturée')).toBeVisible();
     }
 
-    // 6. Toutes rendues : la part de l'inventeur dans le pack (10 000 F) est sur son solde
+    // 6. Toutes rendues : la part de l'inventeur dans le pack (80 % de 10 500, soit 8 400 F) est sur son solde
     await amadou.goto('/espace/argent');
-    expect(Number((await lireApi(amadou, '/api/v1/transaction/portefeuille/')).disponible)).toBe(10000);
-    await expect(amadou.getByText(/10[\s  ]000 F/).first()).toBeVisible();
+    expect(Number((await lireApi(amadou, '/api/v1/transaction/portefeuille/')).disponible)).toBe(8400);
+    await expect(amadou.getByText(/8[\s\u202f\u00a0]400 F/).first()).toBeVisible();
     await verifierAccessibilite(amadou, 'portefeuille');
   });
 });

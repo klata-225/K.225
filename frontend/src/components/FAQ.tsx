@@ -4,6 +4,7 @@ import { Plus } from 'lucide-react';
 import SectionHeader from './ui/SectionHeader';
 import Reveal from './ui/Reveal';
 import { Tarifs, useTarifs } from '../lib/tarifs';
+import { pourcentages } from '../data';
 
 const montant = (n?: number) => (n ?? 0).toLocaleString('fr-FR');
 
@@ -16,12 +17,12 @@ interface FAQItem {
 /** Questions et réponses, avec les montants de la grille en vigueur. */
 function faqItems({ tarifDe, pack }: Tarifs): FAQItem[] {
   const cni = tarifDe('cni');
-  const recompenseCni = montant(cni.inventorShare);
+  const partsCni = pourcentages(cni);
   const prixCni = {
     total: montant(cni.rewardAmount),
-    inventeur: recompenseCni,
-    police: montant(cni.policeShare),
-    klata: montant(cni.klataCommission),
+    inventeur: partsCni.inventeur,
+    police: partsCni.police,
+    klata: partsCni.klata,
   };
   return [
     {
@@ -42,7 +43,7 @@ function faqItems({ tarifDe, pack }: Tarifs): FAQItem[] {
     {
       category: 'récompense',
       question: 'Pourquoi dois-je payer pour récupérer ma pièce ?',
-      answer: `Le paiement garantit une récompense motivante (${recompenseCni} FCFA pour une CNI) à la personne qui a pris le temps de ramasser et de déposer votre pièce, plutôt que de la laisser dans la rue. Le reste finance la sécurisation du service. Vous ne payez qu'après avoir vu votre pièce et confirmé que c'est bien la vôtre.`,
+      answer: `Le paiement garantit une récompense motivante (${partsCni.inventeur} % de la récompense pour une CNI) à la personne qui a pris le temps de ramasser et de déposer votre pièce, plutôt que de la laisser dans la rue. Le reste finance la sécurisation du service. Vous ne payez qu'après avoir vu votre pièce et confirmé que c'est bien la vôtre.`,
     },
     {
       category: 'séquestre',
@@ -62,7 +63,7 @@ function faqItems({ tarifDe, pack }: Tarifs): FAQItem[] {
     {
       category: 'récompense',
       question: 'Comment la récompense est-elle calculée ?',
-      answer: `Elle est fixe et volontairement accessible : par exemple ${prixCni.total} FCFA pour une CNI, dont ${prixCni.inventeur} FCFA pour la personne qui l'a rendue, ${prixCni.police} FCFA de soutien au commissariat et ${prixCni.klata} FCFA de frais KLATA. La récompense est versée par Mobile Money (Wave, Orange Money ou MTN MoMo). Si au moins ${pack.minDocs} de vos pièces ont été trouvées par la même personne et que leurs tarifs additionnés dépassent ${montant(pack.rewardAmount)} FCFA, KLATA vous propose de les payer en une fois à ce prix : c'est vous qui choisissez. Un pourboire éventuel s'y ajoute et revient à l'inventeur.`,
+      answer: `Elle est fixe et volontairement accessible : par exemple ${prixCni.total} FCFA pour une CNI, dont ${prixCni.inventeur} % pour la personne qui l'a rendue, ${prixCni.police} % de soutien au commissariat et ${prixCni.klata} % de frais KLATA. La récompense est versée par Mobile Money (Wave, Orange Money ou MTN MoMo). Si au moins ${pack.minDocs} de vos pièces ont été trouvées par la même personne, KLATA vous propose un pack : chaque pièce y coûte moins cher et le total ne dépasse jamais ${montant(pack.rewardAmount)} FCFA. C'est vous qui choisissez. Un pourboire éventuel s'y ajoute et revient à l'inventeur.`,
     },
     {
       category: 'récompense',

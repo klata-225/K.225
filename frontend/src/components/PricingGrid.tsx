@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pricing, cleDePalier } from '../data';
+import { Pricing, cleDePalier, pourcentages } from '../data';
 import { useTarifs } from '../lib/tarifs';
 import { Info, Layers } from 'lucide-react';
 import SectionHeader from './ui/SectionHeader';
@@ -8,14 +8,15 @@ import { SHORT_DOC_NAMES, docIcon } from './declaration/formKit';
 
 const fcfa = (n: number) => n.toLocaleString('fr-FR');
 
-/** Répartition d'un tarif : la part de l'inventeur d'abord, c'est elle qui motive le geste. */
+/** Répartition d'un tarif en pourcentages : la part de l'inventeur d'abord, c'est elle qui motive le geste. */
 function Breakdown({ pricing, inverse = false }: { pricing: Pricing; inverse?: boolean }) {
   const label = inverse ? 'text-indigo-100/85' : 'text-slate-600';
   const value = inverse ? 'text-white' : 'text-slate-700';
+  const parts = pourcentages(pricing);
   const rows = [
-    { label: "Pour l'inventeur", amount: pricing.inventorShare, strong: true },
-    { label: 'Soutien au commissariat', amount: pricing.policeShare },
-    { label: 'Frais KLATA', amount: pricing.klataCommission },
+    { label: "Pour l'inventeur", amount: parts.inventeur, strong: true },
+    { label: 'Soutien au commissariat', amount: parts.police },
+    { label: 'Frais KLATA', amount: parts.klata },
   ];
   return (
     <dl className="space-y-2 text-sm">
@@ -27,7 +28,7 @@ function Breakdown({ pricing, inverse = false }: { pricing: Pricing; inverse?: b
               row.strong ? `font-semibold ${inverse ? 'text-white' : 'text-emerald-800'}` : value
             }`}
           >
-            {fcfa(row.amount)} FCFA
+            {row.amount} %
           </dd>
         </div>
       ))}
@@ -72,6 +73,9 @@ export default function PricingGrid() {
                   <span className="ml-1.5 font-sans text-sm font-medium text-slate-500">FCFA</span>
                 </p>
                 <p className="text-sm text-slate-500">payés par le propriétaire, par document</p>
+                {tier.packPrice !== undefined && tier.packPrice < tier.rewardAmount && (
+                  <p className="mt-1 text-sm font-medium text-indigo-700">{fcfa(tier.packPrice)} FCFA dans un pack</p>
+                )}
 
                 <div className="mt-auto pt-6">
                   <div className="pt-4 border-t border-slate-100">
@@ -96,13 +100,14 @@ export default function PricingGrid() {
             <div className="min-w-0">
               <h3 className="font-display text-2xl font-semibold tracking-tight">Pack multi-documents</h3>
               <p className="mt-1 text-indigo-100/85">
-                Au moins {pack.minDocs} pièces trouvées par la même personne ? Si ce prix est inférieur à leurs
-                tarifs additionnés, KLATA vous propose de les payer en une fois : c'est vous qui choisissez. Un
-                pourboire éventuel s'y ajoute et revient à la personne qui les a trouvées.
+                Dès {pack.minDocs} pièces trouvées par la même personne, chacune coûte moins cher et vous payez en
+                une fois, jamais plus de {fcfa(pack.rewardAmount)} FCFA. C'est vous qui choisissez. Un pourboire
+                éventuel s'y ajoute et revient à la personne qui les a trouvées.
               </p>
             </div>
 
             <p className="font-display text-4xl font-semibold tracking-tight lg:text-right">
+              <span className="block font-sans text-sm font-medium text-indigo-100/80">au plus</span>
               {fcfa(pack.rewardAmount)}
               <span className="ml-1.5 font-sans text-sm font-medium text-indigo-100/80">FCFA</span>
             </p>

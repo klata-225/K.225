@@ -57,6 +57,8 @@ if not base.exists():
 
 os.environ.update({
     'DJANGO_SETTINGS_MODULE': 'klata.settings',
+    # Même base SQLite que e2e/backend.py, même si le .env local choisit PostgreSQL
+    'DB_ENGINE': 'sqlite',
     'DB_NAME': str(base),
     'DEBUG': 'True',
     'PAIEMENT_MODE': 'simulation',

@@ -8,10 +8,10 @@ class Lot(StandardModel):
     """
     Pack multi-documents : au moins PACK_MIN_DOCUMENTS pièces d'un même
     propriétaire, trouvées par une même personne, payées en une fois au prix
-    du pack (PACK_PRIX, dont les montants fixes PACK_COMMISSION_KLATA pour
-    KLATA et PACK_PART_POLICE pour la police, le reste à l'inventeur). Les
-    montants sont figés à la création du pack. Le prix est
-    réparti entre les dossiers ; chaque pièce suit ensuite son propre circuit
+    du pack (somme des prix en pack des pièces, plafonnée à PACK_PLAFOND, dont
+    PACK_TAUX_POLICE % pour la police et PACK_TAUX_KLATA % pour KLATA, le reste
+    à l'inventeur). Les montants sont figés à la création du pack. Le prix est
+    réparti entre les dossiers au prorata de leurs prix en pack ; chaque pièce suit ensuite son propre circuit
     (dépôt, restitution, libération de sa part).
     """
 

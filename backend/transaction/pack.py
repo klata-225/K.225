@@ -3,10 +3,13 @@ Pack multi-documents.
 
 Règle : au moins PACK_MIN_DOCUMENTS pièces d'un même propriétaire, trouvées par
 une même personne (cas du portefeuille ou du sac perdu), accès accordé et pas
-encore payées. Le propriétaire paie une seule fois PACK_PRIX, dont les montants
-fixes PACK_PART_POLICE pour la police et PACK_COMMISSION_KLATA pour KLATA ;
-l'inventeur reçoit le reste. Des pièces trouvées par des personnes différentes
-restent au tarif unitaire.
+encore payées. Plusieurs pièces du même type comptent chacune (deux cartes
+bancaires, deux permis). Le propriétaire paie une seule fois la somme des prix
+en pack des pièces (TypeDocument.prix_pack), jamais plus de PACK_PLAFOND ; la
+police reçoit PACK_TAUX_POLICE % de ce prix, KLATA PACK_TAUX_KLATA %, et
+l'inventeur le reste. Des pièces trouvées par des personnes différentes forment
+des packs séparés : la récompense d'un inventeur ne dépend jamais des pièces
+trouvées par un autre.
 
 Le pack n'est proposé que s'il coûte moins cher que les tarifs unitaires
 (pourboires exclus de la comparaison). Un pourboire déjà ajouté à un dossier
@@ -26,15 +29,16 @@ class ErreurPack(Exception):
     pass
 
 
-def tarif_pack():
+def parts_pack(prix):
     """
-    Grille du pack en FCFA : prix, part de l'inventeur, de la police, part nette
-    de KLATA et part brute de KLATA (police + net, avant reversement).
+    Répartition d'un prix de pack (FCFA entiers) : parts de la police et de KLATA
+    en pourcentage (arrondies au franc inférieur), le reste à l'inventeur.
     """
-    prix, police = int(settings.PACK_PRIX), int(settings.PACK_PART_POLICE)
-    commission = int(settings.PACK_COMMISSION_KLATA)
-    if min(prix, police, commission) < 0 or police + commission > prix:
-        raise ImproperlyConfigured("PACK_PART_POLICE + PACK_COMMISSION_KLATA ne peuvent pas dépasser PACK_PRIX.")
+    prix = int(prix)
+    taux_police, taux_klata = int(settings.PACK_TAUX_POLICE), int(settings.PACK_TAUX_KLATA)
+    if min(prix, taux_police, taux_klata) < 0 or taux_police + taux_klata > 100:
+        raise ImproperlyConfigured("PACK_TAUX_POLICE + PACK_TAUX_KLATA ne peuvent pas dépasser 100.")
+    police, commission = prix * taux_police // 100, prix * taux_klata // 100
     return {
         'montant_recompense': prix,
         'montant_inventeur': prix - police - commission,
@@ -44,14 +48,32 @@ def tarif_pack():
     }
 
 
+def tarif_pack():
+    """Grille publique : le pack au plafond (le prix le plus élevé possible) et sa répartition."""
+    return parts_pack(settings.PACK_PLAFOND)
+
+
 def tarif_unitaire(dossier):
     """Récompense unitaire du dossier hors pourboire (FCFA entiers)."""
     return int(dossier.montant_recompense - dossier.pourboire)
 
 
+def prix_en_pack(dossier):
+    """Prix de la pièce dans un pack ; à défaut (prix en pack non réglé), son tarif unitaire."""
+    decouverte = dossier.declaration_decouverte
+    prix = int(decouverte.type_document.prix_pack or 0) if decouverte else 0
+    unitaire = tarif_unitaire(dossier)
+    return min(prix, unitaire) if prix > 0 else unitaire
+
+
+def prix_pack(dossiers):
+    """Prix du pack hors pourboires : somme des prix en pack, plafonnée à PACK_PLAFOND."""
+    return min(sum(prix_en_pack(d) for d in dossiers), int(settings.PACK_PLAFOND))
+
+
 def pack_avantageux(dossiers):
     """Le pack ne vaut que s'il fait baisser le prix, pourboires mis à part."""
-    return sum(tarif_unitaire(d) for d in dossiers) > int(settings.PACK_PRIX)
+    return sum(tarif_unitaire(d) for d in dossiers) > prix_pack(dossiers)
 
 
 def _proportionnel(total, poids):
@@ -72,18 +94,21 @@ def _proportionnel(total, poids):
     return parts
 
 
-def repartir(total, commission, nombre, police=0):
+def repartir(total, commission, poids, police=0):
     """
-    Répartit un prix entier (FCFA) entre `nombre` dossiers, avec une commission
-    KLATA et une part de la police fixes : renvoie une liste de (récompense,
-    commission, part de la police, part de l'inventeur) dont les sommes font
-    exactement le total et chacune des parts totales, au franc près.
+    Répartit un prix entier (FCFA) entre les dossiers au prorata des entiers
+    `poids` (leurs prix en pack), avec une commission KLATA et une part de la
+    police données : renvoie une liste de (récompense, commission, part de la
+    police, part de l'inventeur) dont les sommes font exactement le total et
+    chacune des parts totales, au franc près.
     """
     total, commission, police = int(total), int(commission), int(police)
+    poids = [int(p) for p in poids]
     if min(total, commission, police) < 0 or commission + police > total:
         raise ErreurPack("La commission et la part de la police ne peuvent pas dépasser le prix du pack.")
-    base, reste = divmod(total, nombre)
-    recompenses = [base + (1 if i < reste else 0) for i in range(nombre)]
+    if not poids or min(poids) < 0 or not sum(poids):
+        raise ErreurPack("Prix en pack invalides.")
+    recompenses = _proportionnel(total, poids)
     # Part brute de KLATA (police comprise) puis part de la police à l'intérieur :
     # aucune part ne peut dépasser la récompense de sa pièce.
     brutes = _proportionnel(commission + police, recompenses)
@@ -107,7 +132,10 @@ def creer_lot(perdant, dossiers_ids):
         # Les dossiers d'autrui sont « introuvables », comme ceux qui n'existent pas :
         # la réponse ne révèle pas qu'un identifiant existe chez quelqu'un d'autre.
         dossiers = list(
-            Transaction.objects.select_for_update().filter(pk__in=ids, perdant=perdant).order_by('pk')
+            # Verrou sur les seuls dossiers : PostgreSQL refuse de verrouiller le côté
+            # facultatif d'une jointure (la découverte peut manquer)
+            Transaction.objects.select_for_update(of=('self',)).filter(pk__in=ids, perdant=perdant)
+            .select_related('declaration_decouverte__type_document').order_by('pk')
         )
         if len(dossiers) != len(ids):
             raise ErreurPack("Dossier introuvable.")
@@ -125,12 +153,14 @@ def creer_lot(perdant, dossiers_ids):
         if not pack_avantageux(dossiers):
             raise ErreurPack("Le pack ne vous fait rien économiser sur ces pièces : payez-les à l'unité.")
 
-        tarif = tarif_pack()
-        # Le pourboire de chaque dossier s'ajoute à sa récompense et à la part de l'inventeur
+        tarif = parts_pack(prix_pack(dossiers))
+        # Chaque pièce reçoit une part du prix au prorata de son prix en pack ; son
+        # pourboire s'ajoute à sa récompense et à la part de l'inventeur
         repartition = [
             (recompense + dossier.pourboire, commission, police, part + dossier.pourboire)
             for dossier, (recompense, commission, police, part) in zip(dossiers, repartir(
-                tarif['montant_recompense'], tarif['commission_klata'], len(dossiers), tarif['part_police']))
+                tarif['montant_recompense'], tarif['commission_klata'], [prix_en_pack(d) for d in dossiers],
+                tarif['part_police']))
         ]
         lot = Lot.objects.create(
             perdant=perdant,

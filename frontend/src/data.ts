@@ -14,7 +14,8 @@ export const DOCUMENT_CONFIGS: DocumentTypeConfig[] = [
     rewardAmount: 3000,
     inventorShare: 2500,
     policeShare: 300,
-    klataCommission: 200
+    klataCommission: 200,
+    packPrice: 2500
   },
   {
     id: 'passport',
@@ -23,7 +24,8 @@ export const DOCUMENT_CONFIGS: DocumentTypeConfig[] = [
     rewardAmount: 10000,
     inventorShare: 8000,
     policeShare: 1000,
-    klataCommission: 1000
+    klataCommission: 1000,
+    packPrice: 8000
   },
   {
     id: 'license',
@@ -32,7 +34,8 @@ export const DOCUMENT_CONFIGS: DocumentTypeConfig[] = [
     rewardAmount: 7000,
     inventorShare: 5500,
     policeShare: 800,
-    klataCommission: 700
+    klataCommission: 700,
+    packPrice: 5500
   },
   {
     id: 'bank-card',
@@ -41,7 +44,8 @@ export const DOCUMENT_CONFIGS: DocumentTypeConfig[] = [
     rewardAmount: 10000,
     inventorShare: 8000,
     policeShare: 1000,
-    klataCommission: 1000
+    klataCommission: 1000,
+    packPrice: 8000
   },
   {
     id: 'attestation',
@@ -50,7 +54,8 @@ export const DOCUMENT_CONFIGS: DocumentTypeConfig[] = [
     rewardAmount: 3000,
     inventorShare: 2500,
     policeShare: 300,
-    klataCommission: 200
+    klataCommission: 200,
+    packPrice: 2500
   },
   {
     id: 'carte-grise',
@@ -59,7 +64,8 @@ export const DOCUMENT_CONFIGS: DocumentTypeConfig[] = [
     rewardAmount: 7000,
     inventorShare: 5500,
     policeShare: 800,
-    klataCommission: 700
+    klataCommission: 700,
+    packPrice: 5500
   }
 ];
 
@@ -72,17 +78,18 @@ export interface PackPricing extends Pricing {
 }
 
 /**
- * Pack multi-documents : proposé au propriétaire, qui le choisit ou non, quand au
- * moins 3 pièces trouvées par la même personne coûtent plus cher une à une que le
- * pack. Jamais appliqué d'office. Valeurs de repli : la grille affichée vient de
- * l'API (voir lib/tarifs.ts).
+ * Pack multi-documents : proposé au propriétaire, qui le choisit ou non, dès 2
+ * pièces trouvées par la même personne. Il coûte la somme de leurs prix en pack
+ * (packPrice), jamais plus que rewardAmount (le plafond) ; 80 % à l'inventeur,
+ * 10 % à la police, 10 % à KLATA. Jamais appliqué d'office. Valeurs de repli :
+ * la grille affichée vient de l'API (voir lib/tarifs.ts).
  */
 export const MULTI_DOC_PACK: PackPricing = {
-  minDocs: 3,
+  minDocs: 2,
   rewardAmount: 15000,
-  inventorShare: 10000,
+  inventorShare: 12000,
   policeShare: 1500,
-  klataCommission: 3500,
+  klataCommission: 1500,
 };
 
 export interface Pricing {
@@ -143,9 +150,34 @@ export function getDocumentPricing(docId: string, documents: DocumentTypeConfig[
   };
 }
 
+/**
+ * Parts d'un tarif en pourcentages entiers (inventeur, commissariat, KLATA) dont
+ * la somme fait toujours 100 : arrondis au plus fort reste (CNI 2 500 / 300 / 200
+ * sur 3 000 -> 83 / 10 / 7).
+ */
+export function pourcentages(pricing: Pricing): { inventeur: number; police: number; klata: number } {
+  const parts = [pricing.inventorShare, pricing.policeShare, pricing.klataCommission];
+  const total = pricing.rewardAmount > 0 ? pricing.rewardAmount : parts.reduce((s, p) => s + p, 0);
+  if (total <= 0) return { inventeur: 0, police: 0, klata: 0 };
+  const exacts = parts.map(p => (p * 100) / total);
+  const arrondis = exacts.map(Math.floor);
+  let reste = 100 - arrondis.reduce((s, p) => s + p, 0);
+  [0, 1, 2]
+    .sort((a, b) => exacts[b] - arrondis[b] - (exacts[a] - arrondis[a]))
+    .forEach(i => {
+      if (reste > 0) {
+        arrondis[i] += 1;
+        reste -= 1;
+      }
+    });
+  return { inventeur: arrondis[0], police: arrondis[1], klata: arrondis[2] };
+}
+
 /** Un palier de prix et les types de document qui le partagent. */
 export interface PricingTier extends Pricing {
   docs: DocumentTypeConfig[];
+  /** Prix de chacune de ces pièces dans un pack (absent : tarif unitaire) */
+  packPrice?: number;
 }
 
 /** Types regroupés par tarif identique, du moins cher au plus cher. */
@@ -157,7 +189,8 @@ export function regrouperParTarif(documents: DocumentTypeConfig[]): PricingTier[
           p.rewardAmount === doc.rewardAmount &&
           p.inventorShare === doc.inventorShare &&
           p.policeShare === doc.policeShare &&
-          p.klataCommission === doc.klataCommission
+          p.klataCommission === doc.klataCommission &&
+          p.packPrice === doc.packPrice
       );
       if (palier) palier.docs.push(doc);
       else
@@ -166,6 +199,7 @@ export function regrouperParTarif(documents: DocumentTypeConfig[]): PricingTier[
           inventorShare: doc.inventorShare,
           policeShare: doc.policeShare,
           klataCommission: doc.klataCommission,
+          packPrice: doc.packPrice,
           docs: [doc],
         });
       return paliers;
