@@ -87,14 +87,9 @@ class RepartitionTestCase(BaseTestCase):
 @override_settings(GENIUS_PAY_WEBHOOK_TOKEN=JETON_WEBHOOK)
 class PackTestCase(BaseTestCase):
     """
-<<<<<<< Updated upstream
-    3 pièces du même propriétaire trouvées par la même personne (une CNI à 3 000, un
-    permis à 7 000 et un passeport à 10 000, soit 20 000 à l'unité) : un seul paiement de 15 000 FCFA.
-=======
     3 pièces du même propriétaire trouvées par la même personne (2 CNI à 3 000 et un
     permis à 7 000, soit 13 000 à l'unité) : un seul paiement de 10 500 FCFA
     (2 500 + 2 500 + 5 500 en pack), dont 8 400 à l'inventeur, 1 050 à la police, 1 050 à KLATA.
->>>>>>> Stashed changes
     """
 
     def setUp(self):
@@ -156,17 +151,10 @@ class PackTestCase(BaseTestCase):
         self.assertEqual(len(propositions), 1)
         self.assertEqual(sorted(propositions[0]['dossiers']), sorted(self.dossiers))
         self.assertNotIn(autre, propositions[0]['dossiers'])
-<<<<<<< Updated upstream
-        self.assertEqual(propositions[0]['montant_pack'], 15000)
-        self.assertEqual(propositions[0]['montant_unitaire_total'], 20000)
-        self.assertEqual((propositions[0]['pourboires'], propositions[0]['economie']), (0, 5000))
-        self.assertEqual(propositions[0]['tarif']['montant_inventeur'], 10000)
-=======
         self.assertEqual(propositions[0]['montant_pack'], 10500)
         self.assertEqual(propositions[0]['montant_unitaire_total'], 13000)
         self.assertEqual((propositions[0]['pourboires'], propositions[0]['economie']), (0, 2500))
         self.assertEqual(propositions[0]['tarif']['montant_inventeur'], 8400)
->>>>>>> Stashed changes
         # Une fois le pack créé, il n'est plus proposé
         self.creer()
         self.assertEqual(self.client_proprietaire.get(url).json(), [])
@@ -232,11 +220,7 @@ class PackTestCase(BaseTestCase):
         lot_id = self.creer().json()['id']
         self.client_proprietaire.post(f'{URL}{self.dossiers[0]}/annuler/')
         self.assertEqual(Lot.objects.get(pk=lot_id).statut, 'dissous')
-<<<<<<< Updated upstream
-        self.assertEqual(Transaction.objects.get(pk=self.dossiers[1]).montant_recompense, 7000)  # le permis
-=======
         self.assertEqual(Transaction.objects.get(pk=self.dossiers[1]).montant_recompense, 3000)
->>>>>>> Stashed changes
 
     # --- Doublons, plafond, plusieurs inventeurs -----------------------------------
 
@@ -245,10 +229,6 @@ class PackTestCase(BaseTestCase):
         self.client_proprietaire = self.client_pour(self.proprietaire)
         return self.proprietaire, creer_compte()
 
-<<<<<<< Updated upstream
-    def test_trois_cni_sans_economie_refusees(self):
-        # 3 CNI = 9 000 à l'unité, moins que le pack : ni proposé, ni accepté
-=======
     def test_deux_permis_du_meme_proprietaire(self):
         # Différents permis : 2 × 7 000 = 14 000 à l'unité, 2 × 5 500 = 11 000 en pack
         _, inventeur = self.autre_proprietaire()
@@ -287,7 +267,6 @@ class PackTestCase(BaseTestCase):
     def test_sans_economie_refuse(self):
         # Prix en pack non réglé : les CNI comptent à leur tarif unitaire, le pack n'apporte rien
         self.sans_prix_en_pack()
->>>>>>> Stashed changes
         proprietaire, inventeur = self.autre_proprietaire()
         ids = [self.dossier_accorde(f'CN-{i}', inventeur) for i in range(3)]
         self.assertEqual(self.client_proprietaire.get('/api/v1/transaction/packs/propositions/').json(), [])
@@ -296,24 +275,9 @@ class PackTestCase(BaseTestCase):
         self.assertIn("Le pack ne vous fait rien économiser sur ces pièces", reponse.json()['erreur'])
         self.assertFalse(Lot.objects.filter(perdant=proprietaire).exists())
 
-<<<<<<< Updated upstream
-    def test_cinq_cni_toujours_sans_economie(self):
-        # 5 CNI = 15 000 à l'unité, exactement le prix du pack : pas d'économie
-        _, inventeur = self.autre_proprietaire()
-        ids = [self.dossier_accorde(f'CQ-{i}', inventeur) for i in range(5)]
-        self.assertEqual(self.client_proprietaire.get('/api/v1/transaction/packs/propositions/').json(), [])
-        self.assertEqual(self.creer(ids).status_code, 400)
-
-    def test_deux_passeports_et_une_cni_avantageux(self):
-        # 10 000 + 10 000 + 3 000 = 23 000 à l'unité : le pack fait économiser 8 000
-        _, inventeur = self.autre_proprietaire()
-        ids = [self.dossier_accorde(f'PQ-{i}', inventeur, 'PASSEPORT') for i in range(2)]
-        ids.append(self.dossier_accorde('CQ-0', inventeur))
-=======
     def test_deux_cni_avantageuses(self):
         _, inventeur = self.autre_proprietaire()
         ids = [self.dossier_accorde(f'CQ-{i}', inventeur) for i in range(2)]
->>>>>>> Stashed changes
         self.assertEqual(len(self.client_proprietaire.get('/api/v1/transaction/packs/propositions/').json()), 1)
         self.assertEqual(self.creer(ids).status_code, 201)
 
@@ -328,13 +292,8 @@ class PackTestCase(BaseTestCase):
         propositions = self.client_proprietaire.get('/api/v1/transaction/packs/propositions/').json()
         # Les deux montants comprennent le pourboire : la comparaison reste juste
         self.assertEqual((propositions[0]['montant_pack'], propositions[0]['montant_unitaire_total']),
-<<<<<<< Updated upstream
-                         (17000, 22000))
-        self.assertEqual((propositions[0]['pourboires'], propositions[0]['economie']), (2000, 5000))
-=======
                          (12500, 15000))
         self.assertEqual((propositions[0]['pourboires'], propositions[0]['economie']), (2000, 2500))
->>>>>>> Stashed changes
 
         lot = self.creer().json()
         self.assertEqual(Decimal(lot['montant_recompense']), 12500)
@@ -374,22 +333,14 @@ class PackTestCase(BaseTestCase):
         apres = Transaction.objects.get(pk=self.dossiers[0])
         self.assertEqual((apres.montant_recompense, apres.montant_inventeur, apres.pourboire),
                          (avant.montant_recompense, avant.montant_inventeur, 2000))
-<<<<<<< Updated upstream
         self.assertEqual(apres.montant_recompense, 5000)  # CNI à 3 000 + 2 000 de pourboire
-=======
-        self.assertEqual(apres.montant_recompense, 5000)
->>>>>>> Stashed changes
         # De retour à l'unité, le pourboire se modifie de nouveau normalement
         self.ajouter_pourboire(self.dossiers[0], 0)
         self.assertEqual(Transaction.objects.get(pk=self.dossiers[0]).montant_recompense, 3000)
 
     def test_pourboire_ne_rend_pas_le_pack_avantageux(self):
-<<<<<<< Updated upstream
-        # 3 CNI + 3 000 de pourboire = 12 000, et 9 000 hors pourboire : pas de pack
-=======
         # 3 CNI sans prix en pack + 3 000 de pourboire : 9 000 hors pourboire dans les deux cas, pas de pack
         self.sans_prix_en_pack()
->>>>>>> Stashed changes
         _, inventeur = self.autre_proprietaire()
         ids = [self.dossier_accorde(f'CP-{i}', inventeur) for i in range(3)]
         self.ajouter_pourboire(ids[0], 3000)
@@ -414,11 +365,7 @@ class PortefeuilleTestCase(DossierTestCase):
         # Numéro du compte, saisi avec des espaces : normalisé, aucun code demandé
         tel = self.inventeur.telephone
         reponse = self.client_inventeur.post('/api/v1/transaction/retraits/', {
-<<<<<<< Updated upstream
             'montant': '2000', 'operateur': 'wave', 'telephone': f'{tel[:4]} {tel[4:6]} {tel[6:8]} {tel[8:]}',
-=======
-            'montant': '1500', 'operateur': 'wave', 'telephone': f'{tel[:4]} {tel[4:6]} {tel[6:8]} {tel[8:]}',
->>>>>>> Stashed changes
         }, format='json')
         self.assertEqual(reponse.status_code, 201, reponse.content)
         self.assertEqual(Decimal(self.client_inventeur.get('/api/v1/transaction/portefeuille/').json()['disponible']), 500)

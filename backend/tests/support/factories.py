@@ -16,11 +16,7 @@ def creer_compte(**extra):
 
 
 def type_cni():
-<<<<<<< Updated upstream
-    """Le type CNI est créé par les migrations de données (grille en vigueur : 3 000 FCFA)."""
-=======
     """Le type CNI est créé par les migrations de données (3 000 = 2 500 + 300 + 200)."""
->>>>>>> Stashed changes
     return TypeDocument.objects.get(nom='CNI')
 
 

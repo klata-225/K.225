@@ -154,11 +154,7 @@ test.describe('pack', () => {
     expect((await dissolution).ok()).toBe(true);
     await expect(aya.getByText('Pack défait : chaque pièce se paie maintenant séparément.')).toBeVisible();
     const unitaires = (await dossiersServeur(aya)).filter(d => dossiers.includes(d.id));
-<<<<<<< Updated upstream
-    expect(unitaires.map(d => Number(d.montant_recompense)).sort((a, b) => a - b)).toEqual([3000, 7000, 10000]);
-=======
     expect(unitaires.map(d => Number(d.montant_recompense)).sort((a, b) => a - b)).toEqual([3000, 3000, 7000]);
->>>>>>> Stashed changes
     expect(unitaires.every(d => !d.lot)).toBe(true);
 
     await expect(defaire).toHaveCount(0);

@@ -70,23 +70,14 @@ test.describe('grille financière', () => {
       const bancaire = cartes.filter({ hasText: 'Carte bancaire' });
       await expect(bancaire).toContainText(montant(12000));
       await expect(bancaire).not.toContainText('Passeport');
-<<<<<<< Updated upstream
-      for (const n of [10340, 1100, 900]) await expect(bancaire).toContainText(montant(n));
-      // CNI seule à 5 200 ; l'attestation reste à 3 000
-=======
       for (const p of [85, 5, 10]) await expect(bancaire).toContainText(pourcent(p));
       // CNI seule à 5 000 (85 / 10 / 5) ; l'attestation reste à 3 000
->>>>>>> Stashed changes
       const cni = cartes.filter({ hasText: "Carte d'identité" });
       await expect(cni).toContainText(montant(5000));
       for (const p of [85, 10, 5]) await expect(cni).toContainText(pourcent(p));
       await expect(cni).not.toContainText('Attestation');
       await expect(cartes.filter({ hasText: "Attestation d'identité" })).toContainText(montant(3000));
-<<<<<<< Updated upstream
-      // Les autres paliers : permis et carte grise à 7 000, passeport à 10 000
-=======
       // Les autres paliers : permis et carte grise à 7 000 (79 / 11 / 10, 5 500 dans un pack), passeport à 10 000
->>>>>>> Stashed changes
       const permis = cartes.filter({ hasText: 'Permis de conduire' });
       await expect(permis).toContainText('Carte grise');
       await expect(permis).toContainText(montant(7000));
@@ -262,19 +253,11 @@ test.describe('grille financière', () => {
     await expect(page.getByText('Annonce activée')).toBeVisible();
   });
 
-<<<<<<< Updated upstream
-  test('pack : proposé pour une CNI, un permis et un passeport (15 000 au lieu de 20 000), jamais pour 3 CNI', async ({ page, browser }) => {
-    // Une CNI, un permis et un passeport trouvés par la même personne : 20 000 à l'unité, pack avantageux
-    const proprietaire = telephone(2);
-    const eligible = donnees('pack', proprietaire.api, telephone(3).api, 'CNI,PERMIS,PASSEPORT').dossiers as number[];
-    // 3 CNI trouvées par la même personne : 9 000 à l'unité, pas de pack
-=======
   test('pack : proposé pour 2 CNI + 1 permis (10 500 au lieu de 13 000), jamais pour une pièce seule', async ({ page, browser }) => {
     // 2 CNI + 1 permis trouvés par la même personne : 13 000 à l'unité, 2 500 + 2 500 + 5 500 en pack
     const proprietaire = telephone(2);
     const eligible = donnees('pack', proprietaire.api, telephone(3).api, 'CNI,CNI,PERMIS').dossiers as number[];
     // Une seule CNI : en dessous du minimum de 2 pièces, pas de pack
->>>>>>> Stashed changes
     const autre = telephone(7);
     const seule = donnees('pack', autre.api, telephone(8).api, 'CNI').dossiers as number[];
 
@@ -302,21 +285,12 @@ test.describe('grille financière', () => {
     const liste = await (await offres).json();
     expect(liste).toHaveLength(1);
     expect([...liste[0].dossiers].sort()).toEqual([...eligible].sort());
-<<<<<<< Updated upstream
-    expect(liste[0].montant_pack).toBe(15000);
-    expect(liste[0].montant_unitaire_total).toBe(20000);
-    await expect(page.getByText(/Vos \d pièces ensemble/)).toHaveCount(1);
-    const offre = page.locator('div').filter({ has: page.getByText('Vos 3 pièces ensemble') }).last();
-    await expect(offre).toContainText(montant(15000));
-    await expect(offre).toContainText(montant(20000));
-=======
     expect(liste[0].montant_pack).toBe(10500);
     expect(liste[0].montant_unitaire_total).toBe(13000);
     await expect(page.getByText(/Vos \d pièces ensemble/)).toHaveCount(1);
     const offre = page.locator('div').filter({ has: page.getByText('Vos 3 pièces ensemble') }).last();
     await expect(offre).toContainText(montant(10500));
     await expect(offre).toContainText(montant(13000));
->>>>>>> Stashed changes
 
     // Il choisit le pack : créé à 10 500 (8 400 / 1 050 / 1 050), puis payé (paiement simulé)
     const creation = page.waitForResponse(r => /\/api\/v1\/transaction\/packs\/$/.test(r.url()) && r.request().method() === 'POST');
@@ -345,13 +319,8 @@ test.describe('grille financière', () => {
     expect(proposition.pourboires).toBe(2000);
 
     const offre = page.locator('div').filter({ has: page.getByText('Vos 3 pièces ensemble') }).last();
-<<<<<<< Updated upstream
-    await expect(offre).toContainText(montant(17000));
-    await expect(offre).toContainText(montant(22000));
-=======
     await expect(offre).toContainText(montant(12500));
     await expect(offre).toContainText(montant(15000));
->>>>>>> Stashed changes
     await expect(offre).toContainText(/pourboire de 2[\s\u202f\u00a0]000 FCFA compris/);
 
     const creation = page.waitForResponse(r => /\/api\/v1\/transaction\/packs\/$/.test(r.url()) && r.request().method() === 'POST');
