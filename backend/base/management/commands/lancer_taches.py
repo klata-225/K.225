@@ -30,7 +30,8 @@ from transaction.rapprochement import rapprocher
 from notification.services import traiter_file_sms
 from transaction.paiement import verifier_paiements_en_attente
 from transaction.services import (
-    relancer_frais_impayes, traiter_delais_depot, traiter_pieces_oubliees, traiter_reponses_acces,
+    relancer_frais_impayes, traiter_delais_depot, traiter_pertes_sans_suite, traiter_pieces_oubliees,
+    traiter_reponses_acces,
 )
 
 logger = logging.getLogger('klata.taches')
@@ -44,12 +45,14 @@ INTERVALLE_PURGE = 24 * 60 * 60
 def passage_delais():
     relances, liberees = traiter_reponses_acces()
     rappels, remboursements = traiter_delais_depot()
-    closes, transferes = traiter_pieces_oubliees()
+    closes = traiter_pieces_oubliees()
+    pertes_averties, pertes_closes = traiter_pertes_sans_suite()
     relances_frais = relancer_frais_impayes()
     return {
         'relances_frais': relances_frais,
         'relances_acces': relances, 'demandes_liberees': liberees, 'rappels_depot': rappels,
-        'remboursements': remboursements, 'annonces_closes': closes, 'depots_transferes': transferes,
+        'remboursements': remboursements, 'annonces_closes': closes,
+        'pertes_averties': pertes_averties, 'pertes_closes': pertes_closes,
     }
 
 

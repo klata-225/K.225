@@ -77,7 +77,7 @@ class PiecesOublieesTestCase(DossierTestCase):
     def test_annonce_jamais_reclamee_close(self):
         decouverte = creer_decouverte(creer_compte(), numero_document='CI-OUBLI')
         DeclarationDecouverte.objects.filter(pk=decouverte.pk).update(created_at=timezone.now() - timedelta(days=200))
-        closes, _ = services.traiter_pieces_oubliees()
+        closes = services.traiter_pieces_oubliees()
         self.assertEqual(closes, 1)
         decouverte.refresh_from_db()
         self.assertEqual(decouverte.statut, 'cloture')
@@ -86,17 +86,18 @@ class PiecesOublieesTestCase(DossierTestCase):
     def test_annonce_en_cours_de_dossier_gardee(self):
         # La pièce du dossier de test est réservée (accès accordé) : elle n'est pas close
         DeclarationDecouverte.objects.update(created_at=timezone.now() - timedelta(days=200))
-        self.assertEqual(services.traiter_pieces_oubliees(), (0, 0))
+        self.assertEqual(services.traiter_pieces_oubliees(), 0)
 
-    def test_piece_jamais_retiree_transferee_et_recompense_versee(self):
+    def test_piece_jamais_retiree_reste_en_garde_sans_versement(self):
+        # Rien n'est versé sans restitution : la pièce attend son propriétaire
         self.payer()
         deposer(self.client_guichet(creer_agent()), self.transaction.code_depot)
-        Depot.objects.update(date_depot=timezone.now() - timedelta(days=200))
-        self.assertEqual(services.traiter_pieces_oubliees(), (0, 1))
+        Depot.objects.update(date_depot=timezone.now() - timedelta(days=400))
+        self.assertEqual(services.traiter_pieces_oubliees(), 0)
         self.transaction.refresh_from_db()
-        self.assertEqual(self.transaction.statut, 'libere')
-        self.assertEqual(Depot.objects.get().statut, 'transferee')
-        self.assertEqual(portefeuille.solde(self.inventeur)['disponible'], Decimal('2500'))
+        self.assertEqual(self.transaction.statut, 'en_sequestre')
+        self.assertEqual(Depot.objects.get().statut, 'en_garde')
+        self.assertEqual(portefeuille.solde(self.inventeur)['disponible'], Decimal('0'))
 
 
 class PourboireTestCase(DossierTestCase):

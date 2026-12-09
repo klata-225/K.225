@@ -1,9 +1,10 @@
 """
 Durée de conservation limitée des données personnelles (loi n° 2013-450) :
 passé DUREE_CONSERVATION_JOURS après la fin d'un dossier ou d'une déclaration
-close, on efface ce qui n'est plus utile (numéros de pièce, date, lieu et
-pays de naissance, photos de la pièce et de la pièce d'identité). On garde ce
-qui sert aux comptes et aux statistiques : montants, dates, statuts, type de document.
+close, on efface tout ce qui identifie la personne : nom, téléphone de contact,
+numéro de pièce, date, lieu et pays de naissance, description, photos de la pièce
+et de la pièce d'identité. On garde ce qui sert aux comptes et aux statistiques :
+montants, références de paiement, dates, statuts, type de document, commune.
 
 Jamais purgé : une déclaration encore active (non close) ou utilisée par un
 dossier en cours, même si un ancien dossier qui la concernait est terminé.
@@ -43,32 +44,45 @@ def _a_des_donnees(declaration, champs, photos):
 
 def effacer_perte(perte):
     """Efface les données personnelles d'une déclaration de perte. Renvoie False s'il n'y avait rien."""
-    if not _a_des_donnees(perte, ['numero_document', 'date_naissance', 'lieu_naissance', 'pays_naissance_id'],
+    if not _a_des_donnees(perte, ['nom_proprietaire', 'telephone_contact', 'numero_document', 'date_naissance',
+                                  'lieu_naissance', 'pays_naissance_id', 'description_perte', 'info_complementaire'],
                           ['piece_identite_recto', 'piece_identite_verso']):
         return False
     _effacer_photo(perte.piece_identite_recto)
     _effacer_photo(perte.piece_identite_verso)
+    perte.nom_proprietaire = ''
+    perte.telephone_contact = ''
     perte.numero_document = ''
     perte.date_naissance = None
     perte.lieu_naissance = ''
     perte.pays_naissance = None
+    perte.description_perte = ''
+    perte.info_complementaire = ''
     perte.piece_identite_recto = None
     perte.piece_identite_verso = None
-    perte.save(update_fields=['numero_document', 'date_naissance', 'lieu_naissance', 'pays_naissance',
+    perte.save(update_fields=['nom_proprietaire', 'telephone_contact', 'numero_document', 'date_naissance',
+                              'lieu_naissance', 'pays_naissance', 'description_perte', 'info_complementaire',
                               'piece_identite_recto', 'piece_identite_verso'])
     return True
 
 
 def effacer_decouverte(decouverte):
-    """Efface le numéro et les photos d'une pièce trouvée. Renvoie False s'il n'y avait rien."""
-    if not _a_des_donnees(decouverte, ['numero_document'], ['photo_document', 'photo_document_verso']):
+    """Efface ce qui identifie le propriétaire d'une pièce trouvée. Renvoie False s'il n'y avait rien."""
+    if not _a_des_donnees(decouverte, ['nom_sur_document', 'numero_document', 'date_naissance', 'description',
+                                       'info_complementaire'],
+                          ['photo_document', 'photo_document_verso']):
         return False
     _effacer_photo(decouverte.photo_document)
     _effacer_photo(decouverte.photo_document_verso)
+    decouverte.nom_sur_document = ''
     decouverte.numero_document = ''
+    decouverte.date_naissance = None
+    decouverte.description = ''
+    decouverte.info_complementaire = ''
     decouverte.photo_document = None
     decouverte.photo_document_verso = None
-    decouverte.save(update_fields=['numero_document', 'photo_document', 'photo_document_verso'])
+    decouverte.save(update_fields=['nom_sur_document', 'numero_document', 'date_naissance', 'description',
+                                   'info_complementaire', 'photo_document', 'photo_document_verso'])
     return True
 
 

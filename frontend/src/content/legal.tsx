@@ -308,11 +308,22 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
         title: 'Conservation et suppression des données',
         icon: Trash2,
         body: (
-          <p>
-            Les numéros de pièces enregistrés sont chiffrés dans notre base de données. Après la clôture d'un dossier, les
-            données qui le concernent sont conservées pendant la durée de conservation{' '}
-            (<ACompleter>durée retenue et fondement</ACompleter>), puis supprimées.
-          </p>
+          <>
+            <p>
+              Les numéros de pièces enregistrés sont chiffrés dans notre base de données. <strong>Un an après la clôture
+              d'un dossier</strong>, tout ce qui permet de vous identifier est supprimé : nom, téléphone, numéro de la
+              pièce, date et lieu de naissance, description et photos.
+            </p>
+            <p>
+              Une déclaration de perte restée <strong>sans suite pendant un an</strong> est close et ses informations
+              supprimées. Vous êtes prévenu 15 jours avant ; si vous cherchez toujours votre pièce, il suffit de la
+              déclarer à nouveau.
+            </p>
+            <p>
+              Les traces des paiements (montants, dates, références) sont conservées <strong>dix ans</strong>, comme
+              l'exige la réglementation comptable (OHADA).
+            </p>
+          </>
         ),
       },
       {

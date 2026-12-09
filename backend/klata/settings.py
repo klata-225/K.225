@@ -49,6 +49,11 @@ CHIFFREMENT_CLES = os.environ.get('CHIFFREMENT_CLES', '')
 EMPREINTE_CLE = os.environ.get('EMPREINTE_CLE', '')
 # Données personnelles des dossiers terminés effacées après ce délai (commande purger_donnees)
 DUREE_CONSERVATION_JOURS = int(os.environ.get('DUREE_CONSERVATION_JOURS', '365'))
+# Perte restée sans suite : close et purgée après N jours, avec un avertissement avant
+PERTE_DUREE_MAX_JOURS = int(os.environ.get('PERTE_DUREE_MAX_JOURS', '365'))
+PERTE_AVERTISSEMENT_JOURS = int(os.environ.get('PERTE_AVERTISSEMENT_JOURS', '15'))
+if not 0 < PERTE_AVERTISSEMENT_JOURS < PERTE_DUREE_MAX_JOURS:
+    raise ImproperlyConfigured("PERTE_AVERTISSEMENT_JOURS doit être positif et inférieur à PERTE_DUREE_MAX_JOURS.")
 # Version des conditions d'utilisation en vigueur : la changer fait redemander l'accord
 CGU_VERSION = os.environ.get('CGU_VERSION', '2026-10').strip()
 # Chemin de l'administration Django (obligatoire et différent de admin/ en production)
@@ -374,8 +379,6 @@ DELAI_REPONSE_ACCES_HEURES = int(os.environ.get('DELAI_REPONSE_ACCES_HEURES', '4
 DECOUVERTE_DUREE_MAX_JOURS = int(os.environ.get('DECOUVERTE_DUREE_MAX_JOURS', '180'))
 # Pièce déclarée sans que les frais d'annonce soient payés : une relance après N heures
 RELANCE_FRAIS_HEURES = int(os.environ.get('RELANCE_FRAIS_HEURES', '24'))
-# Pièce jamais retirée au poste : transférée à l'administration émettrice, récompense versée
-DEPOT_DUREE_MAX_JOURS = int(os.environ.get('DEPOT_DUREE_MAX_JOURS', '180'))
 # Pourboire facultatif ajouté par le propriétaire, versé en entier à la personne qui a trouvé la pièce
 POURBOIRE_MAX = int(os.environ.get('POURBOIRE_MAX', '5000'))
 # Recherche tolérante : similarité minimale des noms (0 à 1) quand le type est précisé

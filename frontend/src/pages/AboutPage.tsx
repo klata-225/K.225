@@ -357,7 +357,7 @@ export default function AboutPage({ onSearch, onDeclareFound }: AboutPageProps) 
               <p className="mt-3 text-slate-700 leading-relaxed">
                 KLATA opère en Côte d'Ivoire, sous le droit ivoirien et les actes uniformes de l'OHADA. Les données
                 personnelles suivent la loi n° 2013-450 (APDP-CI) : les numéros complets des pièces ne sont jamais
-                affichés publiquement, et les dossiers clôturés sont purgés après la durée légale.
+                affichés publiquement, et les informations personnelles d'un dossier clos sont effacées au bout d'un an.
               </p>
               <p className="mt-3 text-slate-700 leading-relaxed">
                 Réclamer une rançon ou fixer un rendez-vous hors d'un commissariat vaut radiation immédiate et
