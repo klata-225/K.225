@@ -97,8 +97,8 @@ class PackTestCase(BaseTestCase):
         self.inventeur = creer_compte()
         self.client_proprietaire = self.client_pour(self.proprietaire)
         self.client_inventeur = self.client_pour(self.inventeur)
-        self.dossiers = [self.dossier_accorde('CI-0', self.inventeur), self.dossier_accorde('PC-1', self.inventeur, 'PERMIS'),
-                         self.dossier_accorde('PA-2', self.inventeur, 'PASSEPORT')]
+        self.dossiers = [self.dossier_accorde('CI-0', self.inventeur), self.dossier_accorde('CI-1', self.inventeur),
+                         self.dossier_accorde('PC-2', self.inventeur, 'PERMIS')]
         # Tarifs unitaires (récompense, part de la police, commission KLATA) par dossier
         self.unitaires = {i: (r, p, c) for i, r, p, c in Transaction.objects.filter(pk__in=self.dossiers)
                           .values_list('pk', 'montant_recompense', 'part_police', 'commission_klata')}
