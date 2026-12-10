@@ -59,7 +59,10 @@ Ce qui a changé récemment est dans [CHANGEMENTS.md](CHANGEMENTS.md).
 
 ### 6. Commissariats et équipe
 - [ ] **Confirmer sur place** 5 positions de postes (25e, 33e, 40e, 41e, 42e) et vérifier Songon.
-- [ ] **Régler horaires et week-ends** de chaque poste partenaire dans l'admin.
+- [ ] **Week-ends** : les postes sont ouverts 24h/24, mais un dépôt KLATA demande un agent formé.
+  En semaine, 08h00 – 17h00 est déjà réglé partout. Le week-end est fermé par défaut : dans l'admin, cocher
+  « Ouvert le week-end » et saisir les horaires seulement là où un agent formé est présent.
+- [ ] **Vrais numéros de téléphone** des 6 postes de démonstration (1er, 2e, 3e, 4e, 12e, 16e).
 - [ ] **Créer les comptes des agents** (compte, puis profil Agent avec mot de passe provisoire remis en main propre).
 - [ ] **Former les agents** : connexion par matricule, dépôt avec photo, restitution par QR, bouton
   « la pièce ne correspond pas au dossier », inventaire.

@@ -41,6 +41,13 @@ Le détail ligne à ligne reste dans l'historique git.
 - **CGU** : délai de dépôt en heures **ouvrées**, code de dépôt reçu **par SMS**, étapes réelles de la restitution,
   plus de gendarmerie ni de diplômes.
 
+### Horaires des commissariats
+- Les postes sont ouverts 24h/24 (urgences : **100**), mais les démarches suivent les horaires de bureau.
+- Tous les postes : dépôts et retraits **08h00 – 17h00 en semaine** (valeur par défaut des nouveaux postes).
+- **Week-end fermé par défaut**, à ouvrir poste par poste là où un agent formé est présent
+  (migration `commissariat 0012`, qui efface aussi les horaires de démonstration).
+- Tests e2e alignés sur la règle des packs et l'interface actuelle ; trois textes trop pâles rendus lisibles.
+
 ### Réparations
 - **Deux migrations `document 0014`** créées en parallèle (Vincent et Axell) : réunies par `0015_merge`.
   *Leçon :* faire un `git pull` avant de créer une migration, et se prévenir.
