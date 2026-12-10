@@ -31,7 +31,7 @@ test('absent une fois connecté, même sur les pages publiques', async ({ page }
   await expect(page.locator(pied)).toHaveCount(0);
   for (const adresse of ['/', '/tarifs', '/mentions-legales']) {
     await page.goto(adresse);
-    await expect(page.locator('#nav-auth-menu-btn')).toBeVisible();
+    await expect(page.locator('#nav-notifications-btn:visible')).toBeVisible();
     await expect(page.locator(pied)).toHaveCount(0);
   }
 

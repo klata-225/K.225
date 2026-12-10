@@ -1803,7 +1803,7 @@ export default function MySpace({
                           {d.docName} · {d.releasedAt}
                         </span>
                       </span>
-                      <span className="font-chiffre tabular-nums text-[15px] font-semibold text-emerald-600 shrink-0">+{fcfa(rewardFor(d).share)}</span>
+                      <span className="font-chiffre tabular-nums text-[15px] font-semibold text-emerald-700 shrink-0">+{fcfa(rewardFor(d).share)}</span>
                     </li>
                   ))}
 
@@ -2060,7 +2060,7 @@ export default function MySpace({
                 {wSending ? 'Envoi…' : 'Retirer'}
                 <ArrowRight className="w-5 h-5" aria-hidden="true" />
               </Button>
-              <p className="text-center text-xs text-slate-500">
+              <p className="text-center text-xs text-slate-600">
                 Votre demande est traitée par l'équipe KLATA, en général dans la journée.
               </p>
             </section>

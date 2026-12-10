@@ -124,7 +124,7 @@ test.describe('pack', () => {
   test('pack créé puis défait : chaque pièce revient à son tarif, l\'offre est de nouveau proposée', async ({ browser }) => {
     const proprietaire = telephone(16);
     const inventeur = telephone(17);
-    const { lot, dossiers } = donnees('lot', proprietaire.api, inventeur.api, 'CNI,PERMIS,PASSEPORT') as { lot: number; dossiers: number[] };
+    const { lot, dossiers } = donnees('lot', proprietaire.api, inventeur.api, 'CNI,CNI,PERMIS') as { lot: number; dossiers: number[] };
 
     const aya = await nouvellePage(browser);
     await connecter(aya, proprietaire.saisie);
@@ -168,7 +168,7 @@ test.describe('pack', () => {
     const proprietaire = telephone(18);
     const inventeur = telephone(19);
     const agentTel = telephone(20);
-    donnees('pack', proprietaire.api, inventeur.api, 'CNI,PERMIS,PASSEPORT');
+    donnees('pack', proprietaire.api, inventeur.api, 'CNI,CNI,PERMIS');
     const { libelle, matricule } = donnees('agent', agentTel.api, poste(1)) as { libelle: string; matricule: string };
 
     // 1. Aya paie le pack

@@ -308,7 +308,7 @@ test.describe('grille financière', () => {
 
   test('pack avec pourboire : 10 500 + 2 000 = 12 500, le pourboire va à l\'inventeur', async ({ page }) => {
     const proprietaire = telephone(5);
-    const dossiers = donnees('pack', proprietaire.api, telephone(6).api, 'CNI,PERMIS,PASSEPORT', '2000').dossiers as number[];
+    const dossiers = donnees('pack', proprietaire.api, telephone(6).api, 'CNI,CNI,PERMIS', '2000').dossiers as number[];
 
     const offres = propositions(page);
     await connecter(page, proprietaire.saisie);

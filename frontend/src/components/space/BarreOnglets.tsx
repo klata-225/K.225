@@ -34,7 +34,7 @@ export default function BarreOnglets({ activeSection, onNavigate, badgeAccueil =
                 onClick={() => onNavigate(section)}
                 aria-current={actif ? 'page' : undefined}
                 className={`relative w-full flex flex-col items-center gap-1 pt-2 pb-2.5 text-[11px] font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-500 rounded-2xl ${
-                  actif ? 'text-indigo-900' : 'text-slate-500 hover:text-slate-700'
+                  actif ? 'text-indigo-900' : 'text-slate-600 hover:text-slate-800'
                 }`}
               >
                 <span

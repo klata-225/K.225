@@ -45,7 +45,7 @@ test('retrait : vers le numéro du compte sans code, vers un autre numéro avec 
   await page.locator('#withdraw-submit').click();
   expect((await premier).status()).toBe(201);
   expect(envois[0].postDataJSON()).not.toHaveProperty('code');
-  await expect(page.getByText('Demandés sur')).toBeVisible();
+  await expect(page.getByText('Demande envoyée')).toBeVisible();
   await page.getByRole('button', { name: 'Terminer' }).click();
 
   // 2. Vers un autre numéro : encadré du code
@@ -85,7 +85,7 @@ test('retrait : vers le numéro du compte sans code, vers un autre numéro avec 
   await page.locator('#withdraw-submit').click();
   expect((await refus).status()).toBe(400);
   await expect(page.locator('#withdraw-code-error')).toHaveText(MESSAGE_CODE_FAUX);
-  await expect(page.getByText('Demandés sur')).toHaveCount(0);
+  await expect(page.getByText('Demande envoyée')).toHaveCount(0);
 
   // Bon code : demande acceptée, vers l'autre numéro
   await page.locator('#withdraw-code').fill(code);
@@ -94,7 +94,7 @@ test('retrait : vers le numéro du compte sans code, vers un autre numéro avec 
   const reponse = await accepte;
   expect(reponse.status()).toBe(201);
   expect(envois.at(-1)!.postDataJSON()).toMatchObject({ telephone: autreNumero.api, code, montant: '1000' });
-  await expect(page.getByText('Demandés sur')).toBeVisible();
+  await expect(page.getByText('Demande envoyée')).toBeVisible();
   await expect(page.getByText(autreNumero.api)).toBeVisible();
 
   // Solde : 2 500 − 2 × 1 000
