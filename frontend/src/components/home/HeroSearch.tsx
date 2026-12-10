@@ -203,7 +203,7 @@ export default function HeroSearch({ setActiveSection, onDirectClaim, isLoggedIn
                   </div>
                   {!searchType && (
                     <div className="space-y-2">
-                      <p className="text-sm text-slate-600">Précisez le document pour une recherche plus large (petites fautes acceptées) :</p>
+                      <p className="text-sm text-slate-600">Précisez le document pour une recherche plus large :</p>
                       <div className="flex flex-wrap justify-center gap-2">
                         {DOCUMENT_CONFIGS.map(d => (
                           <button

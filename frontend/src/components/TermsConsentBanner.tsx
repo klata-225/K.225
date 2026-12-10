@@ -86,7 +86,7 @@ export default function TermsConsentBanner({ onOpenFullTerms, account = null, hi
                 <>
                   Pour garantir la sécurité des transactions et la protection des documents officiels, l'utilisation de{' '}
                   <strong className="text-white">KLATA</strong> implique le respect du protocole de séquestre, du dépôt sous
-                  48 h en commissariat et des règles de protection des données personnelles (loi n° 2013-450).
+                  48 h ouvrées en commissariat et des règles de protection des données personnelles (loi n° 2013-450).
                 </>
               )}
             </p>

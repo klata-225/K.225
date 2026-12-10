@@ -133,7 +133,7 @@ export default function RestitutionConfirmation({
         <div className="p-3.5 bg-slate-900 border border-slate-800 text-slate-300 rounded-xl text-xs flex items-start gap-3 leading-relaxed">
           <ShieldAlert className="w-4.5 h-4.5 text-indigo-400 shrink-0 mt-0.5" />
           <p className="font-medium text-slate-400">
-            Par cette confirmation cryptographique de retrait, l'usager reconnaît avoir reçu l'intégralité physique du document administratif enregistré et décharge l'administration et le trouveur de toute responsabilité ultérieure.
+            Par cette confirmation de retrait, l'usager reconnaît avoir reçu l'intégralité physique du document administratif enregistré et décharge l'administration et le trouveur de toute responsabilité ultérieure.
           </p>
         </div>
 

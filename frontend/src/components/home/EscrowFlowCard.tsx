@@ -12,7 +12,7 @@ const stepsFor = (cni: Pricing) => [
     icon: Lock,
     who: 'Le propriétaire',
     title: 'Consigne la récompense',
-    detail: `Après avoir vu la photo · ${fcfa(cni.rewardAmount)} bloqués`,
+    detail: `Après avoir vérifié l'aperçu · ${fcfa(cni.rewardAmount)} bloqués`,
   },
   {
     icon: Landmark,
@@ -24,7 +24,7 @@ const stepsFor = (cni: Pricing) => [
     icon: BadgeCheck,
     who: "L'officier",
     title: 'Valide la restitution',
-    detail: `${fcfa(cni.inventorShare)} versés à l'inventeur`,
+    detail: `${fcfa(cni.inventorShare)} crédités à l'inventeur`,
   },
 ];
 

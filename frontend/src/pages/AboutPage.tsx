@@ -60,7 +60,7 @@ const PRINCIPLES = [
   {
     icon: Lock,
     title: "L'argent ne bouge qu'à la remise",
-    text: "La récompense est consignée chez KLATA dès la correspondance. Elle n'est versée qu'après validation par l'officier, et rendue si la remise n'a pas lieu.",
+    text: "La récompense est consignée chez KLATA dès le paiement du propriétaire. Elle n'est versée qu'après validation par l'officier, et rendue si la remise n'a pas lieu.",
   },
   {
     icon: HeartHandshake,

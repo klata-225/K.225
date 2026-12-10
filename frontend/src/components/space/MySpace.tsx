@@ -1780,8 +1780,8 @@ export default function MySpace({
               <p className="flex items-start gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
                 <Hourglass className="w-4 h-4 mt-0.5 shrink-0 text-amber-600" aria-hidden="true" />
                 <span>
-                  <strong className="font-semibold">{fcfa(wallet.upcoming)}</strong> arriveront dès la remise des pièces au
-                  commissariat.
+                  <strong className="font-semibold">{fcfa(wallet.upcoming)}</strong> arriveront quand les propriétaires auront
+                  récupéré leurs pièces au commissariat.
                 </span>
               </p>
             )}

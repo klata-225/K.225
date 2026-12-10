@@ -83,7 +83,7 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
               Les présentes <strong>Conditions générales d'utilisation (CGU)</strong> définissent les règles, droits et obligations encadrant l'utilisation de la plateforme <strong>KLATA</strong> (ci-après « la Plateforme »).
             </p>
             <p>
-              KLATA opère en qualité de <strong>tiers de confiance technologique et financier</strong>, spécialisé dans la mise en relation sécurisée, la vérification d'authenticité et la restitution assistée par les forces de l'ordre des documents d'identification officiels (cartes nationales d'identité, passeports, permis de conduire, cartes grises, diplômes d'État, etc.) égarés sur le territoire de la République de Côte d'Ivoire et de l'espace UEMOA.
+              KLATA opère en qualité de <strong>tiers de confiance technologique et financier</strong>, spécialisé dans la mise en relation sécurisée, la vérification d'authenticité et la restitution assistée par les forces de l'ordre des documents d'identification officiels (cartes nationales d'identité, passeports, permis de conduire, cartes grises, attestations d'identité, cartes bancaires) égarés sur le territoire de la République de Côte d'Ivoire.
             </p>
             <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
               {[
@@ -102,20 +102,20 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
       },
       {
         id: 'art-2',
-        title: "Obligations de l'inventeur et dépôt sous 48 h",
+        title: "Obligations de l'inventeur et dépôt sous 48 h ouvrées",
         icon: Clock,
         body: (
           <>
             <p>Tout utilisateur découvrant un document officiel appartenant à un tiers s'engage à :</p>
             <ul>
               <li>
-                <strong>déposer physiquement le document dans un délai maximal de 48 heures</strong> dans l'un des commissariats de police partenaires ou postes de gendarmerie agréés référencés sur l'application ;
+                <strong>déposer physiquement le document dans un délai maximal de 48 heures ouvrées</strong> (hors week-ends et jours fériés) dans l'un des commissariats partenaires référencés sur l'application ;
               </li>
               <li>
                 <strong>ne réclamer aucune somme d'argent directe</strong>, compensation illicite ou transaction informelle en dehors du système de gratification sous séquestre prévu par KLATA ;
               </li>
               <li>
-                faire enregistrer la pièce par l'agent de service et conserver le <strong>code de dépôt officiel</strong> remis par le commissariat ;
+                présenter à l'agent de service le <strong>code de dépôt</strong> reçu par SMS et dans son espace KLATA, et conserver le reçu de dépôt ;
               </li>
               <li>ne divulguer aucune photo intégrale ni donnée confidentielle sur les réseaux sociaux.</li>
             </ul>
@@ -132,7 +132,7 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
         body: (
           <>
             <p>
-              Afin d'éliminer toute tentative d'extorsion et de garantir la solvabilité des transactions, KLATA applique un mécanisme strict de <strong>consignation sous séquestre électronique</strong> (Mobile Money et cartes bancaires).
+              Afin d'éliminer toute tentative d'extorsion et de garantir la solvabilité des transactions, KLATA applique un mécanisme strict de <strong>consignation sous séquestre électronique</strong> (paiement par Mobile Money).
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="p-5 rounded-2xl border border-emerald-200 bg-emerald-50/50">
@@ -175,10 +175,10 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
           <>
             <p>La remise du document s'effectue exclusivement au guichet du commissariat partenaire où la pièce a été déposée :</p>
             <ol>
-              <li>Le propriétaire se présente au guichet muni de son <strong>code de retrait sécurisé</strong> reçu sur l'application.</li>
-              <li>L'officier consulte le terminal sécurisé du commissariat et compare le document physique avec les informations enregistrées.</li>
-              <li>L'officier remet la pièce en main propre au propriétaire légitime après vérification visuelle.</li>
-              <li>L'officier valide la transaction sur son écran et génère le <strong>QR code officiel de décharge</strong>.</li>
+              <li>Le propriétaire se présente au guichet avec une pièce d'identité et son <strong>code de retrait</strong>, reçu par SMS et dans son espace KLATA.</li>
+              <li>L'officier ouvre le dossier, compare le document avec les informations enregistrées et vérifie l'identité du propriétaire.</li>
+              <li>L'officier affiche le <strong>QR code de décharge</strong> ; le propriétaire le scanne depuis son compte KLATA.</li>
+              <li>L'officier remet la pièce en main propre et confirme la restitution.</li>
             </ol>
           </>
         ),
@@ -190,10 +190,10 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
         body: (
           <>
             <p>
-              Le scan ou la saisie du jeton du <strong>QR code de décharge</strong> émis par le terminal de l'officier constitue la <strong>preuve irrévocable de la remise matérielle</strong>.
+              Le scan du <strong>QR code de décharge</strong> par le compte du propriétaire, valable 10 minutes, constitue la <strong>preuve de la remise matérielle</strong>.
             </p>
             <p>
-              Ce scan clôture définitivement le dossier et libère la récompense sur le solde KLATA de l'inventeur. Le versement vers son compte Mobile Money a lieu sur sa demande de retrait, traitée par l'équipe KLATA : il n'est pas automatique.
+              La confirmation de l'officier qui suit clôture définitivement le dossier et libère la récompense sur le solde KLATA de l'inventeur. Le versement vers son compte Mobile Money a lieu sur sa demande de retrait, traitée par l'équipe KLATA : il n'est pas automatique.
             </p>
           </>
         ),

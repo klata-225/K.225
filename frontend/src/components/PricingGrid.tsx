@@ -101,8 +101,7 @@ export default function PricingGrid() {
               <h3 className="font-display text-2xl font-semibold tracking-tight">Pack multi-documents</h3>
               <p className="mt-1 text-indigo-100/85">
                 Dès {pack.minDocs} pièces trouvées par la même personne, chacune coûte moins cher et vous payez en
-                une fois, jamais plus de {fcfa(pack.rewardAmount)} FCFA. C'est vous qui choisissez. Un pourboire
-                éventuel s'y ajoute et revient à la personne qui les a trouvées.
+                une fois, jamais plus de {fcfa(pack.rewardAmount)} FCFA. C'est vous qui choisissez.
               </p>
             </div>
 

@@ -21,8 +21,8 @@ from transaction.serializers.pack_portefeuille_serializers import (
 
 class LotViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     """
-    Pack multi-documents du propriétaire : au moins 3 pièces trouvées par la
-    même personne, payées en une fois au prix du pack.
+    Pack multi-documents du propriétaire : au moins PACK_MIN_DOCUMENTS pièces (2)
+    trouvées par la même personne, payées en une fois au prix du pack.
     """
     serializer_class = LotSerializer
     permission_classes = [permissions.IsAuthenticated]

@@ -38,17 +38,17 @@ function faqItems({ tarifDe, pack }: Tarifs): FAQItem[] {
     {
       category: 'general',
       question: 'Puis-je déclarer ou chercher une pièce expirée ?',
-      answer: "Non. Seules les pièces officielles en cours de validité peuvent être enregistrées et restituées sur KLATA. Une pièce expirée n'a plus de valeur juridique et doit faire l'objet d'un renouvellement direct auprès des autorités compétentes (ONECI, banque, Direction des Transports).",
+      answer: "Oui. Une pièce expirée peut être déclarée et restituée : elle vous sera utile pour la renouveler auprès des autorités compétentes (ONECI, banque, Direction des Transports).",
     },
     {
       category: 'récompense',
       question: 'Pourquoi dois-je payer pour récupérer ma pièce ?',
-      answer: `Le paiement garantit une récompense motivante (${partsCni.inventeur} % de la récompense pour une CNI) à la personne qui a pris le temps de ramasser et de déposer votre pièce, plutôt que de la laisser dans la rue. Le reste finance la sécurisation du service. Vous ne payez qu'après avoir vu votre pièce et confirmé que c'est bien la vôtre.`,
+      answer: `Le paiement garantit une récompense motivante (${partsCni.inventeur} % de la récompense pour une CNI) à la personne qui a pris le temps de ramasser et de déposer votre pièce, plutôt que de la laisser dans la rue. Le reste finance la sécurisation du service. Vous ne payez qu'après avoir vérifié, sur un aperçu flouté et la fin du numéro, que c'est bien la vôtre.`,
     },
     {
       category: 'séquestre',
       question: 'Comment se passe la restitution au commissariat ?',
-      answer: "L'inventeur dépose la pièce auprès de l'officier de garde d'un commissariat partenaire. Vous recevez alors l'adresse et votre code de retrait, et vous avez 48 h pour vous y rendre. L'officier vérifie la pièce et votre code, puis valide la restitution : la récompense est libérée. Vous n'avez jamais besoin de rencontrer l'inventeur.",
+      answer: "L'inventeur dépose la pièce auprès de l'officier de garde d'un commissariat partenaire. Vous recevez alors par SMS l'adresse et votre code de retrait. Votre pièce vous y attend : présentez-vous avec une pièce d'identité et ce code. L'officier vérifie la pièce et votre code, puis valide la restitution : la récompense est libérée. Vous n'avez jamais besoin de rencontrer l'inventeur.",
     },
     {
       category: 'séquestre',
@@ -63,7 +63,7 @@ function faqItems({ tarifDe, pack }: Tarifs): FAQItem[] {
     {
       category: 'récompense',
       question: 'Comment la récompense est-elle calculée ?',
-      answer: `Elle est fixe et volontairement accessible : par exemple ${prixCni.total} FCFA pour une CNI, dont ${prixCni.inventeur} % pour la personne qui l'a rendue, ${prixCni.police} % de soutien au commissariat et ${prixCni.klata} % de frais KLATA. La récompense est versée par Mobile Money (Wave, Orange Money ou MTN MoMo). Si au moins ${pack.minDocs} de vos pièces ont été trouvées par la même personne, KLATA vous propose un pack : chaque pièce y coûte moins cher et le total ne dépasse jamais ${montant(pack.rewardAmount)} FCFA. C'est vous qui choisissez. Un pourboire éventuel s'y ajoute et revient à l'inventeur.`,
+      answer: `Elle est fixe et volontairement accessible : par exemple ${prixCni.total} FCFA pour une CNI, dont ${prixCni.inventeur} % pour la personne qui l'a rendue, ${prixCni.police} % de soutien au commissariat et ${prixCni.klata} % de frais KLATA. La récompense est versée par Mobile Money (Wave, Orange Money, MTN MoMo, Moov Money ou Djamo). Si au moins ${pack.minDocs} de vos pièces ont été trouvées par la même personne, KLATA vous propose un pack : chaque pièce y coûte moins cher et le total ne dépasse jamais ${montant(pack.rewardAmount)} FCFA. C'est vous qui choisissez.`,
     },
     {
       category: 'récompense',
