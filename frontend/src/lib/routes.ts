@@ -3,7 +3,7 @@
  * fonctionne et un lien partagé ouvre le bon écran.
  *
  * En production, le serveur web doit renvoyer index.html pour toutes ces
- * adresses (voir docs/A_FAIRE_AVANT_PRODUCTION.md).
+ * adresses (voir docs/DEPLOIEMENT.md).
  */
 const SECTION_PATHS: Record<string, string> = {
   home: '/',

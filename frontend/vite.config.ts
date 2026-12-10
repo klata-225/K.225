@@ -50,7 +50,7 @@ const origineDe = (url?: string) => {
 /**
  * Content-Security-Policy de l'application, posée en balise meta dans le build.
  * L'en-tête HTTP équivalent (avec frame-ancestors, ignoré en meta) est à poser
- * sur le serveur web : voir docs/A_FAIRE_AVANT_PRODUCTION.md.
+ * sur le serveur web : voir docs/DEPLOIEMENT.md.
  */
 export function politiqueSecurite(origineApi: string | null) {
   const api = origineApi ? ` ${origineApi}` : '';

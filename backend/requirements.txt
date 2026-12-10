@@ -20,7 +20,8 @@ uritemplate==4.2.0
 
 # Uniquement si DB_ENGINE=mysql dans .env :
 # mysqlclient==2.2.7
-# Production recommandée (DB_ENGINE=postgresql) :
-# psycopg[binary]==3.2.10
+# Production : PostgreSQL (DB_ENGINE=postgresql) et serveur d'application
+psycopg[binary]==3.3.6
+gunicorn==27.0.1
 # Suivi des erreurs (SENTRY_DSN) :
 # sentry-sdk==2.38.0

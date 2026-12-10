@@ -1,3 +1,5 @@
+<!-- Script de la vidéo TikTok pour les personnes qui trouvent des documents (montants à jour : grille de décembre 2026). -->
+```text
    KLATA — SCRIPT VIDÉO TIKTOK : POUR CEUX QUI TROUVENT DES DOCUMENTS
    Durée : environ 36 secondes · Format vertical 9:16 · Sous-titres toujours affichés
 
@@ -36,9 +38,9 @@
 
    SCÈNE 5 — LA RÉCOMPENSE (27 à 32 s)
    Image : notification Mobile Money sur le téléphone.
-   Texte à l'écran : « De 4 000 à 8 000 F selon le document »
-   Voix : « Quand il repart avec son document, ta récompense arrive sur ton Mobile Money.
-   4 000 francs pour une CNI, 5 500 pour un permis ou une carte grise, 8 000 pour un passeport. »
+   Texte à l'écran : « De 2 500 à 8 000 F selon le document »
+   Voix : « Quand il repart avec son document, ta récompense arrive sur ton compte KLATA, et tu la retires sur ton Mobile Money.
+   2 500 francs pour une CNI, 5 500 pour un permis ou une carte grise, 8 000 pour un passeport. »
 
 
    SCÈNE 6 — LE LOGO (32 à 36 s)
@@ -49,7 +51,7 @@
 
    LÉGENDE DE LA PUBLICATION
    Tu as trouvé un document par terre ? Ne le poste ni en statut, ni sur les réseaux sociaux.
-   Déclare-le sur KLATA, dépose-le au commissariat, et reçois ta récompense sur Mobile Money.
+   Déclare-le sur KLATA, dépose-le au commissariat, et retire ta récompense sur Mobile Money.
 
    #KLATA #CoteDIvoire #Abidjan #CNI #Permis #CarteGrise #DocumentTrouve #225
 
@@ -59,3 +61,4 @@
    - La scène 2 montre ce qu'il ne faut PAS faire : chaque logo doit être nettement barré de rouge,
    pour qu'on ne prenne pas la scène pour un conseil.
    - Le prix de 100 francs doit être dit : le cacher ferait des déçus au moment de payer.
+```
