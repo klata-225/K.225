@@ -29,12 +29,12 @@ automatique vérifié (`certbot renew --dry-run`).
 |---|---|---|
 | nginx | Ubuntu | Sert le site React et les fichiers statiques, relaie l'API |
 | Python | 3.13 (comme la CI), 3.12 minimum | Backend |
-| gunicorn | dernière | Fait tourner Django (**jamais** `runserver` en production) |
-| PostgreSQL | 16 ou plus | Base de données |
+| gunicorn | 27.0.1 (dans `requirements.txt`) | Fait tourner Django (**jamais** `runserver` en production) |
+| PostgreSQL | 16 ou plus | Base de données (pilote `psycopg` 3.3.6, dans `requirements.txt`) |
 | Redis | 7 ou plus | Limites de débit partagées |
 | Node.js | 22 | Seulement pour construire le site (`npm run build`), sur le PC ou en CI |
 
-`gunicorn` et `psycopg` sont dans `backend/requirements.txt` ; Sentry est facultatif :
+Tout le backend s'installe avec `requirements.txt`, gunicorn et psycopg compris ; Sentry est facultatif :
 
 ```bash
 pip install -r requirements.txt sentry-sdk==2.38.0
@@ -176,13 +176,53 @@ curl -sI "<lien renvoyé par l'API>"                               # 200, puis 4
 **Migrer des photos existantes** : les déplacer de `backend/media/` vers `MEDIA_ROOT` en gardant l'arborescence,
 puis `chown -R klata:www-data` et `chmod -R u=rwX,g=rX,o=`. Les chemins en base sont relatifs : rien à changer.
 
-## 7. Sauvegardes
+## 7. Première installation
+
+Une seule fois, sur le serveur, sous le compte `klata` :
+
+```bash
+git clone <dépôt> /srv/klata/backend-src && ln -s /srv/klata/backend-src/backend /srv/klata/backend
+cd /srv/klata/backend
+python3.13 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env            # puis le remplir (section 5), chmod 600 .env
+python manage.py migrate        # crée les types de pièces et leurs tarifs, les villes et
+                                # les 44 commissariats d'Abidjan (08h00 – 17h00 en semaine)
+python manage.py createsuperuser  # identifiant = téléphone au format +225XXXXXXXXXX
+python manage.py collectstatic --noinput
+python manage.py check --deploy   # doit finir sans erreur
+```
+
+Puis :
+
+1. **Services systemd** (section 3). Exemple pour la tâche de fond, `/etc/systemd/system/klata-taches.service` :
+
+   ```ini
+   [Service]
+   User=klata
+   UMask=0027
+   WorkingDirectory=/srv/klata/backend
+   ExecStart=/srv/klata/backend/.venv/bin/python manage.py lancer_taches
+   Restart=always
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+
+   Même modèle pour `klata-gunicorn` (commande de la section 3), puis
+   `sudo systemctl enable --now klata-gunicorn klata-taches`.
+2. **Site** : `npm ci && npm run build` dans `frontend/`, puis copier `dist/` dans `/srv/klata/site/`.
+3. **Back-office** (`https://klata.ci/<ADMIN_URL>/`) : décocher « Accepte les dépôts » pour les postes
+   **non partenaires** — à l'installation, les 44 postes acceptent les dépôts.
+4. **Vérifications** de la section 6 (`curl`), puis `GET /api/v1/sante/` doit répondre 200.
+
+## 8. Sauvegardes
 
 - Chaque nuit : `pg_dump` + copie de `MEDIA_ROOT`, **chiffrées**, envoyées **hors du serveur**. Garder 14 jours.
 - La clé `CHIFFREMENT_CLES` et le `.env` sont gardés à part, en lieu sûr.
 - Tester une restauration avant l'ouverture, puis chaque mois.
 
-## 8. Mettre à jour le site
+## 9. Mettre à jour le site
 
 ```bash
 # Backend (sauvegarder la base juste avant)
@@ -191,6 +231,7 @@ source .venv/bin/activate && pip install -r requirements.txt
 python manage.py migrate
 python manage.py collectstatic --noinput
 python manage.py check --deploy
+python manage.py verifier_journal       # le journal du guichet doit être intègre
 sudo systemctl restart klata-gunicorn klata-taches
 
 # Frontend (construit sur le PC ou en CI, puis copié)
@@ -212,3 +253,5 @@ Aux heures creuses.
 | `index.html` ou `sw.js` en cache | gardent l'ancienne version après une mise à jour |
 | certificat HTTPS expiré | ne peuvent plus ouvrir le site |
 | disque plein | ne peuvent plus rien enregistrer |
+| un poste sans agent formé « Accepte les dépôts » | se déplacent pour rien, la pièce n'est pas enregistrée |
+| `verifier_journal` signale « Journal altéré » | (rien de visible) : quelqu'un a modifié le journal du guichet en base, enquêter |

@@ -9,7 +9,6 @@ def horaires_bureau(apps, schema_editor):
     Le poste est ouvert 24h/24 pour les urgences (100), mais un dépôt KLATA
     demande un agent formé : le week-end reste fermé tant qu'aucun agent
     n'y est confirmé (à ouvrir poste par poste dans l'admin).
-    Remplace aussi les horaires de démonstration de la migration 0002.
     """
     Commissariat = apps.get_model('commissariat', 'Commissariat')
     Commissariat.objects.update(

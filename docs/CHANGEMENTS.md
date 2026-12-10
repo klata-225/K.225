@@ -7,7 +7,8 @@ Le détail ligne à ligne reste dans l'historique git.
 
 ## 10 décembre 2026
 
-**Après le pull : `python manage.py migrate`** (migrations `document 0015`, `0016` et `commissariat 0011`).
+**Après le pull :** `pip install -r requirements.txt` (gunicorn et psycopg ajoutés) puis `python manage.py migrate`
+(migrations `document 0015`, `0016`, `commissariat 0011` et `0012`).
 
 ### Rien n'est versé sans restitution
 - **Avant :** une pièce jamais retirée partait « à l'administration » au bout de 180 jours, et la récompense était
@@ -45,8 +46,18 @@ Le détail ligne à ligne reste dans l'historique git.
 - Les postes sont ouverts 24h/24 (urgences : **100**), mais les démarches suivent les horaires de bureau.
 - Tous les postes : dépôts et retraits **08h00 – 17h00 en semaine** (valeur par défaut des nouveaux postes).
 - **Week-end fermé par défaut**, à ouvrir poste par poste là où un agent formé est présent
-  (migration `commissariat 0012`, qui efface aussi les horaires de démonstration).
-- Tests e2e alignés sur la règle des packs et l'interface actuelle ; trois textes trop pâles rendus lisibles.
+  (migration `commissariat 0012`).
+- Attention : les 44 postes acceptent encore tous les dépôts. Décocher les postes non partenaires (PRODUCTION.md, A.6).
+
+### Photos avant paiement
+- Le **texte** est masqué (quelques lettres du nom, le numéro) ; la **photo** reste floutée en entier.
+- Le masquage ciblé de la photo par OCR attend les photos d'exemple des pièces (PRODUCTION.md, C).
+
+### Production et tests
+- **gunicorn 27.0.1** et **psycopg 3.3.6** ajoutés à `requirements.txt`.
+- DEPLOIEMENT.md : nouvelle section **Première installation** (commandes, service systemd, postes à décocher).
+- Tests e2e alignés sur la règle des packs et l'interface actuelle ; trois textes trop pâles rendus lisibles
+  (barre d'onglets, montants reçus, texte sous « Retirer mon argent »).
 
 ### Réparations
 - **Deux migrations `document 0014`** créées en parallèle (Vincent et Axell) : réunies par `0015_merge`.
@@ -109,3 +120,5 @@ Le détail ligne à ligne reste dans l'historique git.
 5. **Le paiement vient en dernier**, puis dépôt au commissariat et retrait par le propriétaire avec son code.
 6. **Rien n'est versé sans restitution.** Pièce non conforme : tout est annulé.
 7. **Remboursement réel** : Axell.
+8. **Le commissariat est ouvert 24h/24, KLATA suit l'agent formé** : 08h00 – 17h00 en semaine, week-end seulement
+   là où un agent formé est présent.

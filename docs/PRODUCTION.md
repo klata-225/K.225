@@ -11,7 +11,8 @@ Ce qui a changé récemment est dans [CHANGEMENTS.md](CHANGEMENTS.md).
 ### 1. Le serveur
 - [ ] **Louer un VPS Linux** (2 vCPU, 4 Go, 80 Go SSD minimum) et un nom de domaine.
   *Pourquoi :* un seul serveur porte le site, l'API, la base et Redis au lancement.
-- [ ] **Installer nginx, PostgreSQL, Redis, gunicorn**, avec HTTPS (Let's Encrypt).
+- [ ] **Installer nginx, PostgreSQL et Redis**, avec HTTPS (Let's Encrypt), puis suivre la première installation
+  (DEPLOIEMENT.md, section 7). gunicorn et psycopg s'installent avec `requirements.txt`.
   *Pourquoi :* Django refuse de démarrer en production sans Redis, et Jèko exige HTTPS.
 - [ ] **Lancer `lancer_taches` en service permanent.**
   *Pourquoi :* c'est lui qui envoie les SMS et applique les délais. Arrêté, plus rien ne part.
@@ -58,11 +59,15 @@ Ce qui a changé récemment est dans [CHANGEMENTS.md](CHANGEMENTS.md).
 - [ ] **Mention « © contributeurs OpenStreetMap »** partout où des positions de postes sont montrées.
 
 ### 6. Commissariats et équipe
+- [ ] **Choisir les postes partenaires** et décocher « Accepte les dépôts » pour tous les autres.
+  *Pourquoi :* à l'installation, les 44 postes d'Abidjan acceptent les dépôts. Un inventeur pourrait choisir un
+  poste où personne ne connaît KLATA.
 - [ ] **Confirmer sur place** 5 positions de postes (25e, 33e, 40e, 41e, 42e) et vérifier Songon.
+  *Pourquoi :* une seule source en ligne pour ces postes ; un point faux envoie l'inventeur au mauvais endroit.
 - [ ] **Week-ends** : les postes sont ouverts 24h/24, mais un dépôt KLATA demande un agent formé.
   En semaine, 08h00 – 17h00 est déjà réglé partout. Le week-end est fermé par défaut : dans l'admin, cocher
   « Ouvert le week-end » et saisir les horaires seulement là où un agent formé est présent.
-- [ ] **Vrais numéros de téléphone** des 6 postes de démonstration (1er, 2e, 3e, 4e, 12e, 16e).
+- [ ] **Vérifier le numéro de téléphone** de chaque poste partenaire (trouvé en ligne ; 3 postes n'en ont pas).
 - [ ] **Créer les comptes des agents** (compte, puis profil Agent avec mot de passe provisoire remis en main propre).
 - [ ] **Former les agents** : connexion par matricule, dépôt avec photo, restitution par QR, bouton
   « la pièce ne correspond pas au dossier », inventaire.
@@ -94,11 +99,15 @@ Avec de vraies personnes, sur un seul commissariat :
 - **Supervision** : pièces en garde depuis plus de 7 jours, dépôts en litige (pièce non conforme ou volée).
   *Pourquoi :* rien n'est versé sans restitution ; une pièce oubliée bloque l'argent de l'inventeur.
 - **Rapprochement des paiements** : lire le rapport de `rapprocher_paiements` (lancé chaque nuit).
+- **Journal du guichet** : `python manage.py verifier_journal` doit répondre « Journal intègre ».
+  *Pourquoi :* chaque acte des agents (dépôt, remise, non-conformité) est chaîné ; une modification se voit.
 
 ### Chaque mois
 - **Reverser la part de la police** à chaque poste (pièces restituées du mois).
 - **Tester une restauration** de sauvegarde.
 - **Inventaire du coffre** dans chaque poste (fait par les agents dans l'application).
+- **Postes et agents** : un agent parti ou muté → désactiver son compte ; un poste sans agent formé →
+  décocher « Accepte les dépôts » (et « Ouvert le week-end » si plus personne le week-end).
 - **Espace disque** et **mémoire** du serveur.
 
 ### Chaque année
@@ -107,7 +116,7 @@ Avec de vraies personnes, sur un seul commissariat :
 - **Conditions d'utilisation** : si elles changent, augmenter `CGU_VERSION` (l'accord est redemandé).
 
 ### À chaque mise à jour du site
-Sauvegarder la base, puis suivre DEPLOIEMENT.md, section 8 (`migrate` compris). Aux heures creuses.
+Sauvegarder la base, puis suivre DEPLOIEMENT.md, section 9 (`migrate` compris). Aux heures creuses.
 
 ---
 
@@ -117,7 +126,11 @@ Sauvegarder la base, puis suivre DEPLOIEMENT.md, section 8 (`migrate` compris). 
 - **Pourboire dans un pack** : le serveur le refuse aujourd'hui ; l'écran de paiement du pack ne le propose pas.
 - **Rappels répétés** au propriétaire dont la pièce attend au poste (aujourd'hui : un seul, au 7ᵉ jour).
 - **Code unique par pack** au guichet (aujourd'hui, un code DEP et RET par pièce).
-- **OCR** (lecture automatique de la pièce) : Google Cloud Vision ou Tesseract, avec consentement.
+- **Masquage ciblé de l'aperçu** : lire la photo (OCR, RapidOCR en tâche de fond) pour ne cacher que le numéro et
+  quelques lettres du nom, au lieu de flouter toute la photo. Si la lecture échoue : flou complet.
+  *Attend :* des photos d'exemple de chaque pièce (recto, verso, anciens et nouveaux modèles), gardées hors du
+  dépôt, et les règles pour la carte bancaire, la carte grise et l'attestation.
+- **Contrôle de péremption** : date d'expiration saisie puis comparée à la photo. Attend les mêmes modèles.
 - **Notifications Push** (Firebase) et **e-mails** d'alerte à l'équipe.
 - **Langues** : anglais, puis audio ou pictogrammes (dioula, baoulé).
 - **Stockage objet** (S3 ou équivalent) pour les photos.
