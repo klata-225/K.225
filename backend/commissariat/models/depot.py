@@ -21,7 +21,7 @@ class Depot(StandardModel):
     STATUT_CHOICES = [
         ('en_garde', 'En garde au poste'),
         ('restituee', 'Restituée au propriétaire'),
-        ('litige', "En litige (remboursement forcé par l'administration)"),
+        ('litige', "En litige (pièce non conforme ou remboursement forcé)"),
         ('transferee', "Transférée à l'administration (jamais retirée)"),
     ]
     ETAT_CHOICES = [

@@ -395,6 +395,8 @@ export const commissariat = {
     ),
   statutRestitution: (id: number) =>
     api.get<{ statut: string; decharge_signee: boolean }>(`/commissariat/reclamations/${id}/statut/`, AGENT),
+  declarerNonConforme: (id: number, remarque: string) =>
+    api.post<{ statut: string }>(`/commissariat/reclamations/${id}/non-conforme/`, { remarque }, AGENT),
   confirmerRestitution: (id: number) =>
     api.post<{ date_restitution: string }>(`/commissariat/reclamations/${id}/confirmer-scan/`, undefined, AGENT),
   alertes: () => toutesLesPages<ApiAlerte>('/commissariat/alertes/', AGENT),

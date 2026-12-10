@@ -8,6 +8,7 @@ from commissariat.serializers.commissariat_serializers import (
     DepotSerializer,
     DossierGuichetSerializer,
     InventaireSerializer,
+    NonConformiteSerializer,
     ReclamationGuichetSerializer,
     SignatureDechargeSerializer,
     ValidationRestitutionSerializer,

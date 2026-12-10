@@ -128,6 +128,9 @@ export default function AgentValidationPanel({ prefillCode = '', onRestituted }:
   const [signed, setSigned] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [scanning, setScanning] = useState(false);
+  // Pièce non conforme : confirmation, puis dossier annulé
+  const [nonConforme, setNonConforme] = useState<'non' | 'confirmer' | 'fait'>('non');
+  const [remarque, setRemarque] = useState('');
 
   useEffect(() => {
     if (prefillCode) setCodeToValidate(prefillCode);
@@ -221,7 +224,23 @@ export default function AgentValidationPanel({ prefillCode = '', onRestituted }:
     }
   };
 
+  const handleNonConforme = async () => {
+    if (!reclamation) return;
+    setIsLoading(true);
+    setError(null);
+    try {
+      await commissariat.declarerNonConforme(reclamation.id, remarque.trim());
+      setNonConforme('fait');
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const handleReset = () => {
+    setNonConforme('non');
+    setRemarque('');
     setCodeToValidate('');
     setError(null);
     setReclamation(null);
@@ -285,6 +304,53 @@ export default function AgentValidationPanel({ prefillCode = '', onRestituted }:
               )}
             </Button>
           </motion.form>
+        ) : nonConforme === 'fait' ? (
+          <motion.div key="annule" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <div className="p-5 bg-amber-50 border border-amber-200 rounded-2xl">
+              <p className="text-lg font-semibold text-slate-900">Dossier annulé</p>
+              <p className="mt-2 text-slate-700">
+                Gardez la pièce au poste : l'équipe KLATA vous contactera. Le propriétaire et la personne qui l'a déposée
+                sont prévenus.
+              </p>
+            </div>
+            <Button size="lg" className="mt-6 w-full" onClick={handleReset}>
+              Terminé
+            </Button>
+          </motion.div>
+        ) : nonConforme === 'confirmer' ? (
+          <motion.div key="confirmer" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <p className="text-lg font-semibold text-slate-900">La pièce ne correspond pas au dossier ?</p>
+            <p className="mt-2 text-slate-700">
+              Le dossier sera annulé et le propriétaire remboursé. La pièce reste au poste.
+            </p>
+            <div className="mt-5">
+              <Field id="guichet-remarque" label="Ce qui ne correspond pas (facultatif)">
+                <input
+                  id="guichet-remarque"
+                  value={remarque}
+                  onChange={e => setRemarque(e.target.value)}
+                  maxLength={200}
+                  autoComplete="off"
+                  placeholder="Ex. : autre nom sur la pièce"
+                  className={inputClass(false)}
+                />
+              </Field>
+            </div>
+            {errorBox}
+            <Button size="lg" className="mt-6 w-full" onClick={handleNonConforme} disabled={isLoading}>
+              {isLoading ? 'Annulation…' : 'Annuler le dossier'}
+            </Button>
+            <button
+              type="button"
+              onClick={() => {
+                setNonConforme('non');
+                setError(null);
+              }}
+              className="mt-4 w-full min-h-11 text-sm font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+            >
+              Retour
+            </button>
+          </motion.div>
         ) : (
           <motion.div key="dossier" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
             <div className="p-4 sm:p-5 bg-emerald-50 border border-emerald-200 rounded-2xl">
@@ -355,6 +421,17 @@ export default function AgentValidationPanel({ prefillCode = '', onRestituted }:
                   {isLoading ? 'Validation…' : 'Afficher le code de décharge'}
                   {!isLoading && <ArrowRight className="w-4 h-4" aria-hidden="true" />}
                 </Button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNonConforme('confirmer');
+                    setError(null);
+                  }}
+                  className="w-full min-h-11 text-sm font-medium text-rose-700 hover:text-rose-900 cursor-pointer"
+                >
+                  La pièce ne correspond pas au dossier
+                </button>
               </div>
             ) : (
               <div className="mt-6">

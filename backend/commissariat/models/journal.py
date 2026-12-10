@@ -21,6 +21,7 @@ class JournalGuichet(models.Model):
         ('identite_verifiee', 'Identité du propriétaire vérifiée'),
         ('decharge_signee', 'Décharge signée par le propriétaire'),
         ('restitution', 'Pièce restituée'),
+        ('non_conforme', 'Pièce non conforme au dossier (dossier annulé)'),
         ('transfert', "Pièce transférée à l'administration"),
         ('inventaire', 'Inventaire du coffre'),
     ]

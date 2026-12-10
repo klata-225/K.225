@@ -193,6 +193,11 @@ class ReclamationGuichetSerializer(serializers.Serializer):
         return {'code_retrait': code}
 
 
+class NonConformiteSerializer(serializers.Serializer):
+    """L'agent constate que la pièce gardée ne correspond pas au dossier."""
+    remarque = serializers.CharField(max_length=200, required=False, allow_blank=True)
+
+
 class ValidationRestitutionSerializer(serializers.Serializer):
     numero_piece_proprietaire = serializers.CharField(max_length=50)
     identite_verifiee = serializers.BooleanField()

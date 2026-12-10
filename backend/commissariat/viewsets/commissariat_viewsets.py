@@ -25,6 +25,7 @@ from commissariat.serializers import (
     DepotSerializer,
     DossierGuichetSerializer,
     InventaireSerializer,
+    NonConformiteSerializer,
     ReclamationGuichetSerializer,
     SignatureDechargeSerializer,
     ValidationRestitutionSerializer,
@@ -235,6 +236,22 @@ class ReclamationViewSet(viewsets.ViewSet):
             'decharge_signee': depot.decharge_signee_le is not None,
             'decharge_signee_le': depot.decharge_signee_le,
         })
+
+    @swagger_auto_schema(request_body=NonConformiteSerializer)
+    @action(detail=True, methods=['post'], url_path='non-conforme')
+    def non_conforme(self, request, pk=None):
+        """La pièce ne correspond pas au dossier : dossier annulé, propriétaire remboursé, pièce gardée."""
+        serializer = NonConformiteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            depot = services.declarer_non_conforme(
+                agent_de(request.user), pk, serializer.validated_data.get('remarque', ''),
+            )
+        except services.GuichetBloque as exc:
+            return erreur(str(exc), status.HTTP_429_TOO_MANY_REQUESTS)
+        except services.ErreurMetier as exc:
+            return erreur(str(exc))
+        return Response({'statut': depot.statut}, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'], url_path='confirmer-scan')
     def confirmer_scan(self, request, pk=None):
