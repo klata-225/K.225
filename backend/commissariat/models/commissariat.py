@@ -33,7 +33,10 @@ class Commissariat(StandardModel):
     )
     # Faux si la position vient d'une seule source ou reste à confirmer sur place
     position_verifiee = models.BooleanField(default=False, verbose_name="Position vérifiée")
-    horaires_semaine = models.CharField(max_length=100, blank=True, verbose_name="Horaires en semaine")
+    # Horaires des démarches (dépôt, retrait) : le poste reste ouvert 24h/24 pour les urgences (100)
+    horaires_semaine = models.CharField(
+        max_length=100, blank=True, default="08h00 – 17h00", verbose_name="Horaires en semaine"
+    )
     horaires_weekend = models.CharField(max_length=100, blank=True, verbose_name="Horaires le week-end")
     # Un poste qui n'accepte pas de dépôt n'est pas proposé pour les rendez-vous
     ouvert = models.BooleanField(default=True, verbose_name="Accepte les dépôts")
