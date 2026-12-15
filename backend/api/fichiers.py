@@ -18,6 +18,7 @@ import os
 from urllib.parse import quote
 
 from django.conf import settings
+from django.core.files.storage import FileSystemStorage, default_storage
 from django.http import FileResponse, Http404, HttpResponse
 from rest_framework import permissions
 from rest_framework.throttling import SimpleRateThrottle
@@ -52,13 +53,23 @@ class FichierPriveView(APIView):
         if lu is None:
             raise Http404
         nom, restant = lu
+        if not isinstance(default_storage, FileSystemStorage):
+            # Stockage sans disque (STOCKAGE_FICHIERS=base) : le fichier est lu dans la base
+            if not fichiers.nom_valide(nom):
+                raise Http404
+            try:
+                with default_storage.open(nom) as source:
+                    contenu = source.read()
+            except FileNotFoundError:
+                raise Http404 from None
+            reponse = HttpResponse(contenu, content_type=self._type_contenu(nom))
+            return self._entetes(reponse, restant)
+
         chemin = fichiers.chemin_dans_media(nom)
         if chemin is None or not os.path.isfile(chemin):
             raise Http404
 
-        type_contenu = mimetypes.guess_type(chemin)[0]
-        if type_contenu not in TYPES_IMAGES:
-            type_contenu = 'application/octet-stream'
+        type_contenu = self._type_contenu(chemin)
 
         prefixe = settings.FICHIERS_X_ACCEL_PREFIX
         if prefixe:
@@ -67,7 +78,15 @@ class FichierPriveView(APIView):
             reponse['X-Accel-Redirect'] = prefixe.rstrip('/') + '/' + quote(relatif)
         else:
             reponse = FileResponse(open(chemin, 'rb'), content_type=type_contenu)
+        return self._entetes(reponse, restant)
 
+    @staticmethod
+    def _type_contenu(nom):
+        type_contenu = mimetypes.guess_type(nom)[0]
+        return type_contenu if type_contenu in TYPES_IMAGES else 'application/octet-stream'
+
+    @staticmethod
+    def _entetes(reponse, restant):
         reponse['Content-Disposition'] = 'inline'
         reponse['Cache-Control'] = f'private, max-age={restant}'
         reponse['X-Content-Type-Options'] = 'nosniff'

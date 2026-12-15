@@ -1,0 +1,45 @@
+# Tâches de fond de KLATA quand le backend est sur Vercel (offre gratuite, sans
+# processus permanent) : toutes les 10 minutes, appelle POST /api/v1/taches/
+# (paiements Jèko en attente, délais des dossiers, purge quotidienne).
+#
+# Réglages du dépôt GitHub (Settings > Secrets and variables > Actions) :
+#   - secret   KLATA_TACHES_SECRET : la même valeur que TACHES_SECRET dans Vercel ;
+#   - variable KLATA_API_URL       : ex. https://api.klata.ci (sans / final).
+# Sans ces deux réglages, le travail ne fait rien.
+#
+# GitHub ne lance les tâches planifiées que depuis la branche par défaut du dépôt,
+# et peut les retarder de quelques minutes.
+name: Tâches de fond
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: taches-de-fond
+  cancel-in-progress: false
+
+jobs:
+  passage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Déclencher un passage
+        env:
+          SECRET: ${{ secrets.KLATA_TACHES_SECRET }}
+          API: ${{ vars.KLATA_API_URL }}
+        run: |
+          if [ -z "$SECRET" ] || [ -z "$API" ]; then
+            echo "KLATA_TACHES_SECRET ou KLATA_API_URL absent : rien à faire."
+            exit 0
+          fi
+          code=$(curl -sS -o reponse.json -w '%{http_code}' --max-time 300 -X POST \
+            -H "Authorization: Bearer $SECRET" "$API/api/v1/taches/")
+          cat reponse.json; echo
+          # 409 : un passage est déjà en cours, ce n'est pas une erreur
+          if [ "$code" != "200" ] && [ "$code" != "409" ]; then
+            echo "Échec : HTTP $code"; exit 1
+          fi

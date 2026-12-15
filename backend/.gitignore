@@ -138,3 +138,6 @@ media/
 
 # Local note file
 arevoir.txt
+# Valeurs de production (jamais dans git)
+.env.*
+!.env.example

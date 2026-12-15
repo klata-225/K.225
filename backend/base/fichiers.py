@@ -81,6 +81,16 @@ def lire(jeton):
     return nom, restant
 
 
+def nom_valide(nom):
+    """
+    Nom relatif sûr dans le stockage : non vide, sans chemin absolu, sans « .. »
+    ni caractère nul. Vaut pour tout stockage (disque ou base de données).
+    """
+    if not isinstance(nom, str) or not nom or '\x00' in nom or os.path.isabs(nom) or nom.startswith(('/', '\\')):
+        return False
+    return '..' not in nom.replace('\\', '/').split('/')
+
+
 def chemin_dans_media(nom):
     """
     Chemin absolu du fichier `nom` s'il est bien sous MEDIA_ROOT, sinon None :

@@ -60,6 +60,10 @@ CGU_VERSION = os.environ.get('CGU_VERSION', '2026-10').strip()
 ADMIN_URL = (os.environ.get('ADMIN_URL', '').strip().strip('/') or 'admin') + '/'
 # Santé (GET /api/v1/sante/) : tâches de fond en retard sans battement depuis N minutes
 SANTE_TACHES_RETARD_MINUTES = int(os.environ.get('SANTE_TACHES_RETARD_MINUTES', '10'))
+# Secret du déclencheur des tâches de fond (POST /api/v1/taches/), pour un hébergement sans
+# processus permanent (Vercel) : un planificateur externe appelle l'adresse avec
+# « Authorization: Bearer <secret> ». Vide : l'adresse n'existe pas (404).
+TACHES_SECRET = os.environ.get('TACHES_SECRET', '').strip()
 # Plus grande image acceptée, en millions de pixels (protection mémoire au réencodage)
 MAX_UPLOAD_IMAGE_MPX = int(os.environ.get('MAX_UPLOAD_IMAGE_MPX', '40'))
 
@@ -129,9 +133,40 @@ WSGI_APPLICATION = 'klata.wsgi.application'
 # Database
 # SQLite par défaut ; PostgreSQL (recommandé en production) si DB_ENGINE=postgresql ; MySQL si DB_ENGINE=mysql.
 
-DB_ENGINE = os.environ.get('DB_ENGINE', 'sqlite').strip().lower()
+# DATABASE_URL (postgresql://utilisateur:motdepasse@hôte/base?sslmode=require), fournie par
+# les hébergeurs (Neon, Vercel), remplace DB_NAME, DB_USER, DB_PASSWORD, DB_HOST et DB_PORT.
+DATABASE_URL = os.environ.get('DATABASE_URL', '').strip()
+DB_ENGINE = os.environ.get('DB_ENGINE', 'postgresql' if DATABASE_URL else 'sqlite').strip().lower()
 
-if DB_ENGINE in ('postgres', 'postgresql'):
+
+def base_depuis_url(url, conn_max_age=60):
+    """Réglage Django d'une base PostgreSQL décrite par une adresse postgresql://."""
+    from urllib.parse import parse_qsl, unquote, urlsplit
+    morceaux = urlsplit(url)
+    if morceaux.scheme not in ('postgres', 'postgresql'):
+        raise ImproperlyConfigured("DATABASE_URL doit commencer par postgresql:// (ou postgres://).")
+    hote = morceaux.hostname or ''
+    reglage = {
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': unquote(morceaux.path.lstrip('/')),
+        'USER': unquote(morceaux.username or ''),
+        'PASSWORD': unquote(morceaux.password or ''),
+        'HOST': hote,
+        'PORT': str(morceaux.port or 5432),
+        'CONN_MAX_AGE': conn_max_age,
+        'CONN_HEALTH_CHECKS': True,
+        # Paramètres de l'adresse (sslmode=require, channel_binding...) transmis tels quels
+        'OPTIONS': dict(parse_qsl(morceaux.query)),
+    }
+    # Connexion par un répartiteur en mode transaction (Neon « -pooler ») : pas de curseur côté serveur
+    if '-pooler' in hote or env_bool('DB_DISABLE_SERVER_SIDE_CURSORS', False):
+        reglage['DISABLE_SERVER_SIDE_CURSORS'] = True
+    return reglage
+
+
+if DB_ENGINE in ('postgres', 'postgresql') and DATABASE_URL:
+    DATABASES = {'default': base_depuis_url(DATABASE_URL, int(os.environ.get('DB_CONN_MAX_AGE', '60')))}
+elif DB_ENGINE in ('postgres', 'postgresql'):
     # Recommandé en production : verrous fiables pour les paiements (pip install "psycopg[binary]")
     DATABASES = {
         'default': {
@@ -225,8 +260,14 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 # (base/fichiers.py). MEDIA_URL n'est utilisé par aucune adresse.
 MEDIA_URL = '/media/'
 MEDIA_ROOT = Path(os.environ.get('MEDIA_ROOT', '').strip() or BASE_DIR / "media")
+# STOCKAGE_FICHIERS=disque (par défaut) : dans MEDIA_ROOT. STOCKAGE_FICHIERS=base : dans la base
+# de données (base/stockage_base.py), pour un hébergement sans disque durable (Vercel).
+STOCKAGE_FICHIERS = os.environ.get('STOCKAGE_FICHIERS', 'disque').strip().lower()
+if STOCKAGE_FICHIERS not in ('disque', 'base'):
+    raise ImproperlyConfigured("STOCKAGE_FICHIERS doit valoir « disque » ou « base ».")
 STORAGES = {
-    'default': {'BACKEND': 'base.fichiers.StockagePrive'},
+    'default': {'BACKEND': 'base.stockage_base.StockageBase' if STOCKAGE_FICHIERS == 'base'
+                else 'base.fichiers.StockagePrive'},
     'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
 }
 # Fichiers lisibles par le propriétaire (gunicorn) et son groupe (nginx), jamais par les
@@ -468,6 +509,11 @@ def verifier_config_production(environ):
             "ADMIN_URL doit être défini en production avec un chemin propre (ex. gestion-k7q2/), "
             "différent de admin/."
         )
+    if valeur('TACHES_SECRET') and len(valeur('TACHES_SECRET')) < 32:
+        raise ImproperlyConfigured("TACHES_SECRET doit faire au moins 32 caractères (secret aléatoire).")
+    if valeur('STOCKAGE_FICHIERS', 'disque').lower() == 'base':
+        # Fichiers dans la base de données : ni MEDIA_ROOT ni nginx
+        return
     media_root = valeur('MEDIA_ROOT')
     # Chemin absolu (le serveur est sous Linux ; os.path.isabs refuse « /srv/... » sous Windows)
     if not media_root or not (media_root.startswith('/') or os.path.isabs(media_root)):

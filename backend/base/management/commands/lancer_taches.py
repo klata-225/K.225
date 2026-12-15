@@ -56,6 +56,36 @@ def passage_delais():
     }
 
 
+PROCESSUS_PURGE = 'purge_quotidienne'
+
+
+def purge_due(maintenant=None):
+    """La purge quotidienne n'a pas tourné depuis 24 heures (ou jamais)."""
+    from base.models import Battement
+    maintenant = maintenant or timezone.now()
+    derniere = Battement.objects.filter(nom=PROCESSUS_PURGE).values_list('derniere_execution', flat=True).first()
+    return derniere is None or maintenant - derniere >= timedelta(seconds=INTERVALLE_PURGE)
+
+
+def passage_planifie():
+    """
+    Un passage complet, pour un hébergement sans processus permanent (Vercel) :
+    déclenché toutes les 10 à 15 minutes par POST /api/v1/taches/. SMS de la file,
+    paiements en attente, délais, et la purge si elle n'a pas tourné depuis 24 heures.
+    """
+    battre()
+    envoyes = traiter_file_sms()
+    relus, conclus = verifier_paiements_en_attente()
+    resultat = {'sms_envoyes': envoyes, 'paiements_relus': relus, 'paiements_conclus': conclus,
+                'delais': passage_delais(), 'purge': None}
+    if purge_due():
+        resultat['purge'] = purger(timezone.now() - timedelta(days=settings.DUREE_CONSERVATION_JOURS))
+        rapprocher()
+        battre(PROCESSUS_PURGE)
+    logger.info("Passage planifié : %s", resultat)
+    return resultat
+
+
 class Command(BaseCommand):
     help = "Tâches de fond : file des SMS (chaque minute) et délais des dossiers (toutes les 15 minutes)."
 
