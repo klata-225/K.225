@@ -63,6 +63,8 @@ export default defineConfig({
     timezoneId: 'Africa/Abidjan',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
+    // E2E_RALENTI : pause en millisecondes entre deux actions, pour suivre le test à l'écran (--headed)
+    launchOptions: { slowMo: Number(process.env.E2E_RALENTI ?? 0) },
   },
   projects: [
     {
@@ -94,7 +96,7 @@ export default defineConfig({
     {
       // API sur la même origine (relais de vite preview, comme le proxy du serveur web en production)
       command: `npx vite build --outDir "${SITE}" --emptyOutDir && npx vite preview --outDir "${SITE}" --port=${BUILD_PORT} --strictPort --host=127.0.0.1`,
-      // Seul écart avec la production : le paiement Genius Pay est simulé (comme GENIUS_PAY_MODE côté backend)
+      // Seul écart avec la production : le paiement Jèko est simulé (comme PAIEMENT_MODE côté backend)
       env: { VITE_BACKEND_URL: BACKEND_URL, VITE_PAIEMENT_SIMULE: 'true' },
       url: `http://127.0.0.1:${BUILD_PORT}`,
       timeout: 180_000,

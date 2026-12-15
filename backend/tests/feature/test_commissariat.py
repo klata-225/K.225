@@ -69,13 +69,13 @@ class PostesEtAgentsTestCase(DossierTestCase):
 
     def test_profil_agent(self):
         agent = creer_agent(matricule='552.109')
-        reponse = self.client_pour(agent.compte).get(f'{BASE}moi/').json()
+        reponse = self.client_guichet(agent).get(f'{BASE}moi/').json()
         self.assertEqual(reponse['matricule'], '552.109')
         self.assertEqual(reponse['commissariat']['code'], 'ABJ-01')
 
     def test_agent_desactive_refuse(self):
         agent = creer_agent(active=False)
-        self.assertEqual(self.client_pour(agent.compte).get(f'{BASE}moi/').status_code, 403)
+        self.assertEqual(self.client_guichet(agent).get(f'{BASE}moi/').status_code, 403)
 
 
 class RendezVousTestCase(DossierTestCase):
@@ -138,7 +138,7 @@ class GuichetTestCase(DossierTestCase):
         super().setUp()
         self.payer()
         self.agent = creer_agent('ABJ-01')
-        self.client_agent = self.client_pour(self.agent.compte)
+        self.client_agent = self.client_guichet(self.agent)
 
     def deposer(self, code=None, client=None, **champs):
         donnees = {
@@ -214,7 +214,7 @@ class GuichetTestCase(DossierTestCase):
 
     def test_registre_limite_au_poste(self):
         self.deposer()
-        autre_poste = self.client_pour(creer_agent('ABJ-02').compte)
+        autre_poste = self.client_guichet(creer_agent('ABJ-02'))
         self.assertEqual(self.client_agent.get(f'{BASE}depots/').json()['count'], 1)
         self.assertEqual(autre_poste.get(f'{BASE}depots/').json()['count'], 0)
 
@@ -254,7 +254,7 @@ class GuichetTestCase(DossierTestCase):
 
     def test_restitution_dans_le_poste_de_garde_uniquement(self):
         self.deposer()
-        autre_poste = self.client_pour(creer_agent('ABJ-02').compte)
+        autre_poste = self.client_guichet(creer_agent('ABJ-02'))
         reponse = autre_poste.post(f'{BASE}reclamations/', {'code_retrait': self.transaction.code_retrait},
                                    format='json')
         self.assertEqual(reponse.status_code, 400)
@@ -307,7 +307,7 @@ class DelaiDepotTestCase(DossierTestCase):
 
     def test_pas_de_remboursement_si_depose(self):
         agent = creer_agent()
-        self.client_pour(agent.compte).post(f'{BASE}depots/', {
+        self.client_guichet(agent).post(f'{BASE}depots/', {
             'code_dossier': self.transaction.code_depot, 'etat': 'bon',
             'numero_piece_deposant': 'CI-1', 'identite_verifiee': True, 'piece_conforme': True,
         }, format='json')
@@ -318,7 +318,7 @@ class DelaiDepotTestCase(DossierTestCase):
 class AlertesTestCase(DossierTestCase):
 
     def test_creation_et_localisation(self):
-        client = self.client_pour(creer_agent().compte)
+        client = self.client_guichet(creer_agent())
         reponse = client.post(f'{BASE}alertes/', {
             'type_document': 'Passeport', 'nom_proprietaire': 'Dr. Alassane Diop',
             'motif': 'Voyage médical demain', 'gravite': 'CRITIQUE',

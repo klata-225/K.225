@@ -1,0 +1,99 @@
+{% extends 'admin/klata/base.html' %}
+
+{% block surtitre %}Documents{% endblock %}
+{% block titre %}{{ titre_onglet }}{% endblock %}
+
+{% block actions %}
+  <a class="kl-bouton kl-bouton-clair" href="{{ lien_export }}">
+    <span class="material-symbols-outlined" aria-hidden="true">table_view</span>
+    Ouvrir la liste complète
+  </a>
+{% endblock %}
+
+{% block kl %}
+<nav class="kl-onglets" aria-label="Type de déclaration">
+  {% for o in onglets %}
+    <a class="kl-onglet" href="?onglet={{ o.cle }}" {% if o.cle == onglet %}aria-current="page"{% endif %}>{{ o.nom }} <span>{{ o.nombre }}</span></a>
+  {% endfor %}
+</nav>
+
+<section class="kl-carte kl-carte-table">
+  <form class="kl-filtres" method="get" role="search">
+    <input type="hidden" name="onglet" value="{{ onglet }}">
+    <label class="kl-champ">
+      <span class="material-symbols-outlined" aria-hidden="true">search</span>
+      <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Rechercher</span>
+      <input type="search" name="q" value="{{ q }}" placeholder="Nom, téléphone, référence ou code…">
+    </label>
+    <label class="kl-select">Statut
+      <select name="statut" onchange="this.form.submit()">
+        <option value="">Tous</option>
+        {% for valeur, libelle in statuts %}
+          <option value="{{ valeur }}" {% if valeur == statut %}selected{% endif %}>{{ libelle }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="kl-select">Document
+      <select name="type" onchange="this.form.submit()">
+        <option value="">Tous</option>
+        {% for t in types %}
+          <option value="{{ t.nom }}" {% if t.nom == type_doc %}selected{% endif %}>{{ t }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit" class="kl-bouton kl-bouton-plein kl-bouton-petit">Filtrer</button>
+  </form>
+
+  {% if lignes %}
+    <div style="overflow-x: auto">
+      <table class="kl-table">
+        <thead>
+          <tr>
+            <th scope="col">Référence</th>
+            <th scope="col">Document</th>
+            <th scope="col">Nom sur le document</th>
+            <th scope="col">Téléphone</th>
+            <th scope="col">{% if onglet == 'correspondances' %}Créé le · Commissariat{% else %}Date · Lieu{% endif %}</th>
+            <th scope="col">Statut</th>
+            <th scope="col"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Action</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for l in lignes %}
+            <tr>
+              <td class="kl-mono">{{ l.ref }}</td>
+              <td>
+                <span class="kl-doc">
+                  <span class="kl-tuile {% if onglet == 'trouves' %}kl-vert{% elif onglet == 'perdus' %}kl-orange{% else %}kl-bleu{% endif %}">
+                    <span class="material-symbols-outlined" aria-hidden="true">{% if onglet == 'trouves' %}task_alt{% elif onglet == 'perdus' %}search{% else %}link{% endif %}</span>
+                  </span>
+                  {{ l.doc }}
+                </span>
+              </td>
+              <td style="font-weight: 600">{{ l.nom }}</td>
+              <td class="kl-mono" style="color: #475569">{{ l.tel }}</td>
+              <td style="color: #475569">{{ l.date|date:"j M Y" }} · {{ l.lieu|default:"—" }}</td>
+              <td><span class="kl-puce kl-{{ l.ton }}">{{ l.statut }}</span></td>
+              <td><a class="kl-lien" href="{{ l.lien }}">Ouvrir</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="kl-vide">Aucune déclaration ne correspond.</p>
+  {% endif %}
+
+  <div class="kl-pied">
+    <span>{{ pagination.start_index }} à {{ pagination.end_index }} sur {{ pagination.paginator.count }}</span>
+    <div style="display: flex; gap: 8px">
+      {% if pagination.has_previous %}
+        <a class="kl-bouton kl-bouton-clair kl-bouton-petit" href="?{{ filtres }}&amp;page={{ pagination.previous_page_number }}">Précédent</a>
+      {% endif %}
+      {% if pagination.has_next %}
+        <a class="kl-bouton kl-bouton-plein kl-bouton-petit" href="?{{ filtres }}&amp;page={{ pagination.next_page_number }}">Suivant</a>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endblock %}

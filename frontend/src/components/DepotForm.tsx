@@ -241,7 +241,7 @@ export default function DepotForm({ onDepositSuccess, onGoToRegister }: DepotFor
           </Button>
 
           <p className="text-sm text-slate-600">
-            Le propriétaire est prévenu. Il se présentera avec son code de retrait, visible seulement dans son espace KLATA.
+            Le propriétaire est prévenu. Il se présentera avec son code de retrait, reçu par SMS et dans son espace KLATA.
           </p>
 
           <div className="flex flex-col sm:flex-row gap-3">

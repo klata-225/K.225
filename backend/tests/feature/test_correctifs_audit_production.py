@@ -102,14 +102,14 @@ class RetraitAutreNumeroTestCase(DossierTestCase):
 
     def setUp(self):
         super().setUp()
-        Transaction.objects.update(statut='libere')  # 4 000 FCFA disponibles
+        Transaction.objects.update(statut='libere')  # 2 500 FCFA disponibles
         Compte.objects.filter(pk=self.inventeur.pk).update(
             piece_identite_recto='pieces_identite/r.png', piece_identite_verso='pieces_identite/v.png')
         self.inventeur.refresh_from_db()
 
     def demander(self, **extra):
         return self.client_inventeur.post(RETRAITS, {
-            'montant': '3000', 'operateur': 'wave', 'telephone': self.AUTRE, **extra}, format='json')
+            'montant': '2000', 'operateur': 'wave', 'telephone': self.AUTRE, **extra}, format='json')
 
     def recevoir_code(self):
         with mock.patch('base.sms.envoyer_sms') as sms:
@@ -146,7 +146,7 @@ class RetraitAutreNumeroTestCase(DossierTestCase):
 
     def test_meme_numero_sans_code(self):
         reponse = self.client_inventeur.post(RETRAITS, {
-            'montant': '3000', 'operateur': 'wave', 'telephone': self.inventeur.telephone}, format='json')
+            'montant': '2000', 'operateur': 'wave', 'telephone': self.inventeur.telephone}, format='json')
         self.assertEqual(reponse.status_code, 201, reponse.content)
 
     def test_limites_d_envoi(self):
@@ -246,7 +246,7 @@ class SuppressionCompteTestCase(MediaTemporaireMixin, DossierTestCase):
 
     def test_refus_si_retrait_demande(self):
         Transaction.objects.update(statut='libere')
-        Retrait.objects.create(inventeur=self.inventeur, montant=4000, operateur='wave',
+        Retrait.objects.create(inventeur=self.inventeur, montant=2500, operateur='wave',
                                telephone=self.inventeur.telephone)
         reponse = self.client_inventeur.delete(PROFIL)
         self.assertEqual(reponse.status_code, 400)
@@ -257,7 +257,7 @@ class SuppressionCompteTestCase(MediaTemporaireMixin, DossierTestCase):
         Transaction.objects.update(statut='libere')
         DeclarationPerte.objects.update(statut='cloture')
         DeclarationDecouverte.objects.update(statut='cloture')
-        retrait = Retrait.objects.create(inventeur=self.inventeur, montant=4000, operateur='wave',
+        retrait = Retrait.objects.create(inventeur=self.inventeur, montant=2500, operateur='wave',
                                          telephone=self.inventeur.telephone, statut='paye')
         compte = donner_photos(Compte.objects.get(pk=self.inventeur.pk), verifiee=True)
         Compte.objects.filter(pk=compte.pk).update(first_name='Aya', last_name='Kouassi', adresse='Cocody')
@@ -280,7 +280,7 @@ class SuppressionCompteTestCase(MediaTemporaireMixin, DossierTestCase):
                                           format='json').status_code, 401)
         # Historique financier intact, rattaché au compte anonymisé
         retrait.refresh_from_db()
-        self.assertEqual((retrait.inventeur_id, retrait.montant, retrait.statut), (compte.pk, 4000, 'paye'))
+        self.assertEqual((retrait.inventeur_id, retrait.montant, retrait.statut), (compte.pk, 2500, 'paye'))
         self.assertEqual(Transaction.objects.get().inventeur_id, compte.pk)
         # Le numéro libéré peut créer un nouveau compte
         self.assertFalse(Compte.objects.filter(telephone=ancien).exists())
@@ -289,7 +289,7 @@ class SuppressionCompteTestCase(MediaTemporaireMixin, DossierTestCase):
         from notification.services import notifier
         Transaction.objects.update(statut='libere')
         DeclarationDecouverte.objects.update(statut='cloture')
-        Retrait.objects.create(inventeur=self.inventeur, montant=4000, operateur='wave',
+        Retrait.objects.create(inventeur=self.inventeur, montant=2500, operateur='wave',
                                telephone=self.inventeur.telephone, statut='paye')
         self.assertEqual(self.client_inventeur.delete(PROFIL).status_code, 204)
         EnvoiSMS.objects.all().delete()
@@ -366,8 +366,9 @@ class JournauxSansSecretsTestCase(BaseTestCase):
     @override_settings(SMS_BACKEND='console')
     def test_otp_absent_des_journaux(self):
         with self.assertLogs('klata.sms', 'INFO') as journaux:
-            self.assertEqual(APIClient().post('/api/v1/compte/otp/envoyer/', {'telephone': '+2250700000044'},
-                                              format='json').status_code, 200)
+            self.assertEqual(APIClient().post('/api/v1/compte/otp/envoyer/', {
+                'telephone': '+2250700000044', 'parcours': 'inscription',
+            }, format='json').status_code, 200)
         texte = '\n'.join(journaux.output)
         self.assertNotIn('0700000044', texte)
         self.assertNotRegex(texte, r'\d{6}')
@@ -376,7 +377,7 @@ class JournauxSansSecretsTestCase(BaseTestCase):
     def test_code_inconnu_au_guichet_journalise_par_empreinte(self):
         agent = creer_agent()
         with self.assertLogs('klata.guichet', 'WARNING') as journaux:
-            self.assertEqual(deposer(self.client_pour(agent.compte), 'DEP-482913').status_code, 400)
+            self.assertEqual(deposer(self.client_guichet(agent), 'DEP-482913').status_code, 400)
         self.assertNotIn('482913', '\n'.join(journaux.output))
 
     def test_console_interdit_en_production(self):
@@ -393,7 +394,7 @@ class CodeRetraitAutrePosteTestCase(DossierTestCase):
 
     def test_meme_reponse_qu_un_code_inconnu(self):
         self.payer()
-        self.assertEqual(deposer(self.client_pour(creer_agent('ABJ-01').compte),
+        self.assertEqual(deposer(self.client_guichet(creer_agent('ABJ-01')),
                                  self.transaction.code_depot).status_code, 201)
         autre = creer_agent('ABJ-02')
         cache.delete(guichet._cle_echecs(autre))
@@ -448,8 +449,10 @@ class PhotosTestCase(MediaTemporaireMixin, BaseTestCase):
 # --- 10 et 11. Proxys et chemin de l'administration en production --------------------------
 
 ENV_PRODUCTION = {
-    'GENIUS_PAY_MODE': 'live', 'GENIUS_PAY_WEBHOOK_TOKEN': 'x', 'REDIS_URL': 'redis://localhost:6379/0',
+    'PAIEMENT_MODE': 'jeko', 'JEKO_API_KEY': 'x', 'JEKO_API_KEY_ID': 'x', 'JEKO_STORE_ID': 'x',
+    'JEKO_WEBHOOK_SECRET': 'x', 'SITE_URL': 'https://klata.ci', 'REDIS_URL': 'redis://localhost:6379/0',
     'CHIFFREMENT_CLES': 'x', 'SMS_BACKEND': 'africastalking', 'NUM_PROXIES': '1', 'ADMIN_URL': 'gestion-k7q2/',
+    'MEDIA_ROOT': '/srv/klata/fichiers',
 }
 
 

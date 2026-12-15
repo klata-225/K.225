@@ -17,7 +17,7 @@ const STEPS: Record<Situation, { icon: React.ElementType; title: string; desc: s
     {
       icon: Eye,
       title: 'On vous ouvre la pièce',
-      desc: "La personne qui l'a trouvée compare ce que vous déclarez avec ce qui est écrit dessus, puis vous donne accès à la photo. Le numéro reste masqué.",
+      desc: "La personne qui l'a trouvée compare ce que vous déclarez avec ce qui est écrit dessus, puis vous montre un aperçu flouté et la fin du numéro, pour vérifier que c'est la vôtre.",
     },
     {
       icon: CreditCard,
@@ -49,7 +49,7 @@ const STEPS: Record<Situation, { icon: React.ElementType; title: string; desc: s
     {
       icon: Wallet,
       title: 'Encaissez la récompense',
-      desc: 'Quand le propriétaire repart avec sa pièce, votre récompense arrive sur votre Mobile Money.',
+      desc: 'Quand le propriétaire repart avec sa pièce, votre récompense est créditée sur votre solde KLATA. Vous la retirez ensuite vers votre Mobile Money.',
     },
   ],
 };

@@ -2,12 +2,15 @@ import React, { useEffect } from 'react';
 import { motion } from 'motion/react';
 import { X, PackageCheck, Phone } from 'lucide-react';
 import Button from '../ui/Button';
+import PhotoSignee, { useRechargementPartage } from '../ui/PhotoSignee';
 import { DepositRecord, formatDateTime, DEPOSIT_STATUS_LABELS } from './register';
 
 interface DepositDetailProps {
   deposit: DepositRecord;
   onClose: () => void;
   onHandOver: (deposit: DepositRecord) => void;
+  /** Recharge le registre quand le lien de la photo a expiré */
+  onRenouvelerPhoto?: () => Promise<unknown>;
 }
 
 const MISSING = 'Non renseigné';
@@ -31,7 +34,8 @@ const dayFr = (iso: string) => {
   return y && m && d ? `${d.slice(0, 2)}/${m}/${y}` : '';
 };
 
-export default function DepositDetail({ deposit, onClose, onHandOver }: DepositDetailProps) {
+export default function DepositDetail({ deposit, onClose, onHandOver, onRenouvelerPhoto }: DepositDetailProps) {
+  const renouveler = useRechargementPartage(onRenouvelerPhoto ?? (() => Promise.resolve()));
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
@@ -76,11 +80,15 @@ export default function DepositDetail({ deposit, onClose, onHandOver }: DepositD
         </span>
 
         {deposit.photoUrl && (
-          <img
-            src={deposit.photoUrl}
-            alt="Photo de la pièce prise au dépôt"
-            className="mt-4 w-full max-h-64 object-contain rounded-2xl border border-slate-200 bg-slate-50"
-          />
+          <div className="mt-4">
+            <PhotoSignee
+              src={deposit.photoUrl}
+              alt="Photo de la pièce prise au dépôt"
+              className="w-full max-h-64 object-contain rounded-2xl border border-slate-200 bg-slate-50"
+              fallbackClassName="w-full h-48 rounded-2xl border border-slate-200"
+              onRenouveler={onRenouvelerPhoto ? renouveler : undefined}
+            />
+          </div>
         )}
 
         <section className="mt-6">

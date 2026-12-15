@@ -1,5 +1,7 @@
 from django.conf import settings
 from rest_framework import serializers
+
+from base.fichiers import FichiersPrivesMixin
 from compte.models.compte import Compte
 
 # Changer l'un de ces champs annule la vérification d'identité faite par KLATA :
@@ -7,9 +9,10 @@ from compte.models.compte import Compte
 CHAMPS_IDENTITE = ('first_name', 'last_name', 'piece_identite_recto', 'piece_identite_verso')
 
 
-class CompteSerializer(serializers.ModelSerializer):
+class CompteSerializer(FichiersPrivesMixin, serializers.ModelSerializer):
     """
     Profil de l'utilisateur connecté (lecture et mise à jour partielle).
+    Photos de la pièce d'identité : liens signés de courte durée (base/fichiers.py).
     """
     nom_complet = serializers.SerializerMethodField()
     # Dernier accord aux conditions d'utilisation, et version en vigueur : le

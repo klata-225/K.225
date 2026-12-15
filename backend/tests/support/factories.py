@@ -16,7 +16,7 @@ def creer_compte(**extra):
 
 
 def type_cni():
-    """Le type CNI est créé par la migration de données (5000 / 500)."""
+    """Le type CNI est créé par les migrations de données (3 000 = 2 500 + 300 + 200)."""
     return TypeDocument.objects.get(nom='CNI')
 
 

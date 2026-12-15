@@ -77,7 +77,7 @@ class PiecesOublieesTestCase(DossierTestCase):
     def test_annonce_jamais_reclamee_close(self):
         decouverte = creer_decouverte(creer_compte(), numero_document='CI-OUBLI')
         DeclarationDecouverte.objects.filter(pk=decouverte.pk).update(created_at=timezone.now() - timedelta(days=200))
-        closes, _ = services.traiter_pieces_oubliees()
+        closes = services.traiter_pieces_oubliees()
         self.assertEqual(closes, 1)
         decouverte.refresh_from_db()
         self.assertEqual(decouverte.statut, 'cloture')
@@ -86,17 +86,18 @@ class PiecesOublieesTestCase(DossierTestCase):
     def test_annonce_en_cours_de_dossier_gardee(self):
         # La pièce du dossier de test est réservée (accès accordé) : elle n'est pas close
         DeclarationDecouverte.objects.update(created_at=timezone.now() - timedelta(days=200))
-        self.assertEqual(services.traiter_pieces_oubliees(), (0, 0))
+        self.assertEqual(services.traiter_pieces_oubliees(), 0)
 
-    def test_piece_jamais_retiree_transferee_et_recompense_versee(self):
+    def test_piece_jamais_retiree_reste_en_garde_sans_versement(self):
+        # Rien n'est versé sans restitution : la pièce attend son propriétaire
         self.payer()
-        deposer(self.client_pour(creer_agent().compte), self.transaction.code_depot)
-        Depot.objects.update(date_depot=timezone.now() - timedelta(days=200))
-        self.assertEqual(services.traiter_pieces_oubliees(), (0, 1))
+        deposer(self.client_guichet(creer_agent()), self.transaction.code_depot)
+        Depot.objects.update(date_depot=timezone.now() - timedelta(days=400))
+        self.assertEqual(services.traiter_pieces_oubliees(), 0)
         self.transaction.refresh_from_db()
-        self.assertEqual(self.transaction.statut, 'libere')
-        self.assertEqual(Depot.objects.get().statut, 'transferee')
-        self.assertEqual(portefeuille.solde(self.inventeur)['disponible'], Decimal('4000'))
+        self.assertEqual(self.transaction.statut, 'en_sequestre')
+        self.assertEqual(Depot.objects.get().statut, 'en_garde')
+        self.assertEqual(portefeuille.solde(self.inventeur)['disponible'], Decimal('0'))
 
 
 class PourboireTestCase(DossierTestCase):
@@ -104,27 +105,27 @@ class PourboireTestCase(DossierTestCase):
     def test_pourboire_verse_en_entier_a_l_inventeur(self):
         reponse = self.client_perdant.post(f'{self.url}initier_sequestre/', {'pourboire': 1000}, format='json')
         self.assertEqual(reponse.status_code, 200, reponse.content)
-        self.assertEqual(Decimal(reponse.json()['montant']), 6000)
-        self.assertEqual(self.webhook(montant='6000.00').status_code, 200)
+        self.assertEqual(Decimal(reponse.json()['montant']), 4000)
+        self.assertEqual(self.webhook(montant='4000.00').status_code, 200)
         self.transaction.refresh_from_db()
         self.assertEqual(self.transaction.statut, 'en_sequestre')
         # Le pourboire ne change ni la commission ni la part de la police
-        self.assertEqual(self.transaction.montant_inventeur, 5000)
-        self.assertEqual(self.transaction.commission_klata, 450)
-        self.assertEqual(self.transaction.part_police, 550)
+        self.assertEqual(self.transaction.montant_inventeur, 3500)
+        self.assertEqual(self.transaction.commission_klata, 200)
+        self.assertEqual(self.transaction.part_police, 300)
 
     def test_pourboire_modifiable_avant_paiement(self):
         services.appliquer_pourboire(self.transaction, 2000)
         services.appliquer_pourboire(self.transaction, 500)
         self.transaction.refresh_from_db()
-        self.assertEqual((self.transaction.montant_recompense, self.transaction.pourboire), (5500, 500))
+        self.assertEqual((self.transaction.montant_recompense, self.transaction.pourboire), (3500, 500))
 
     @override_settings(POURBOIRE_MAX=5000)
     def test_pourboire_plafonne(self):
         reponse = self.client_perdant.post(f'{self.url}initier_sequestre/', {'pourboire': 9000}, format='json')
         self.assertEqual(reponse.status_code, 400)
         self.transaction.refresh_from_db()
-        self.assertEqual(self.transaction.montant_recompense, 5000)
+        self.assertEqual(self.transaction.montant_recompense, 3000)
 
 
 class RechercheToleranteTestCase(DossierTestCase):
@@ -165,7 +166,7 @@ class IdentiteAvantVersementTestCase(DossierTestCase):
 
     def test_versement_apres_verification_seulement(self):
         donner_piece_identite(self.inventeur)
-        retrait = portefeuille.demander_retrait(self.inventeur, 3000, 'wave', self.inventeur.telephone)
+        retrait = portefeuille.demander_retrait(self.inventeur, 2000, 'wave', self.inventeur.telephone)
         admin = creer_compte(is_staff=True)
         with self.assertRaises(portefeuille.ErreurRetrait):
             portefeuille.marquer_paye(retrait, admin)
@@ -181,7 +182,7 @@ class PhotoAuDepotTestCase(DossierTestCase):
 
     def test_photo_enregistree(self):
         self.payer()
-        client_agent = self.client_pour(creer_agent().compte)
+        client_agent = self.client_guichet(creer_agent())
         with self.settings(MEDIA_ROOT=self.dossier_media()):
             reponse = client_agent.post(f'{BASE}depots/', {
                 'code_dossier': self.transaction.code_depot, 'etat': 'bon', 'numero_piece_deposant': 'CI-1',

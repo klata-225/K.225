@@ -8,10 +8,10 @@ class Lot(StandardModel):
     """
     Pack multi-documents : au moins PACK_MIN_DOCUMENTS pièces d'un même
     propriétaire, trouvées par une même personne, payées en une fois au prix
-    du pack (PACK_PRIX, dont les montants fixes PACK_COMMISSION_KLATA pour
-    KLATA et PACK_PART_POLICE pour la police, le reste à l'inventeur). Les
-    montants sont figés à la création du pack. Le prix est
-    réparti entre les dossiers ; chaque pièce suit ensuite son propre circuit
+    du pack (somme des prix en pack des pièces, plafonnée à PACK_PLAFOND, dont
+    PACK_TAUX_POLICE % pour la police et PACK_TAUX_KLATA % pour KLATA, le reste
+    à l'inventeur). Les montants sont figés à la création du pack. Le prix est
+    réparti entre les dossiers au prorata de leurs prix en pack ; chaque pièce suit ensuite son propre circuit
     (dépôt, restitution, libération de sa part).
     """
 
@@ -41,7 +41,7 @@ class Lot(StandardModel):
     montants_unitaires = models.JSONField(default=dict, verbose_name="Tarifs unitaires d'origine")
     statut = models.CharField(max_length=12, choices=STATUT_CHOICES, default='en_attente', verbose_name="Statut")
     reference_genius = models.CharField(max_length=100, blank=True, null=True, verbose_name="Référence courante")
-    lien_paiement = models.URLField(blank=True, null=True, verbose_name="Lien de paiement")
+    lien_paiement = models.URLField(max_length=500, blank=True, null=True, verbose_name="Lien de paiement")
     date_paiement = models.DateTimeField(blank=True, null=True, verbose_name="Date du paiement")
 
     @property

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { CheckCircle, Info, X } from 'lucide-react';
 import Navbar from './components/Navbar';
@@ -18,12 +18,14 @@ import { Withdrawal } from './components/inventor/withdrawals';
 import { CGU_ACCEPTED_EVENT, LegalTab, legalTabFromHash, OSM_ATTRIBUTION, OSM_COPYRIGHT_URL, setLegalHash } from './content/legal';
 import { enregistrerAcceptationLocale, etatConsentement, versionAccepteeLocalement } from './lib/consentement';
 import TermsConsentBanner from './components/TermsConsentBanner';
+import BarreOnglets from './components/space/BarreOnglets';
+import SqueletteEspace from './components/space/SqueletteEspace';
 import ErrorBoundary, { ErrorFallbackProps } from './components/ui/ErrorBoundary';
 import { User, DeclarationPerte, DeclarationDecouverte, Demande, Testimonial } from './types';
 import { myFinderDossiers } from './lib/dossiers';
 import { pathOf, sectionFromPath } from './lib/routes';
 import { viderCachesApplication } from './lib/pwa';
-import { argent, commissariat, compte, documents, dossiers, notifications as notificationsApi, temoignages } from './api/klata';
+import { argent, commissariat, compte, documents, dossiers, notifications as notificationsApi, paiements, temoignages } from './api/klata';
 import { ApiError, enregistrerJetons, estConnecte, quandSessionChangeAilleurs, quandSessionExpiree } from './api/client';
 import { ApiAgent, ApiNotification, ApiPerte } from './api/types';
 import {
@@ -45,6 +47,7 @@ import {
 const HowItWorks = lazy(() => import('./components/HowItWorks'));
 const PricingGrid = lazy(() => import('./components/PricingGrid'));
 const DeclarationForm = lazy(() => import('./components/DeclarationForm'));
+const SECTIONS_AVEC_PIED_DE_PAGE: string[] = ['home', 'how-it-works', 'about', 'pricing', 'legal'];
 const OTPAuthModal = lazy(() => import('./components/OTPAuthModal'));
 const TrackingView = lazy(() => import('./components/TrackingView'));
 const DepotForm = lazy(() => import('./components/DepotForm'));
@@ -72,6 +75,10 @@ const SPACE_SECTIONS = [
   'space-payments',
   'space-pay',
   'space-notifications',
+  'space-lost',
+  'space-found',
+  'space-account',
+  'space-settings',
 ];
 
 /** Jeton de décharge présent dans l'adresse (QR scanné au guichet), retiré aussitôt de la barre d'adresse. */
@@ -85,6 +92,26 @@ const lireJetonDecharge = () => {
   }
   return jeton;
 };
+
+/**
+ * Retour de la page de l'opérateur (/espace?paiement=ok|echec&reference=…) :
+ * la référence est lue puis retirée de la barre d'adresse. Le « ok » ou « echec »
+ * de l'adresse ne prouve rien : seul le statut relu par le serveur compte.
+ */
+const lireRetourPaiement = () => {
+  const params = new URLSearchParams(window.location.search);
+  if (!params.has('paiement')) return null;
+  const reference = params.get('reference');
+  params.delete('paiement');
+  params.delete('reference');
+  const reste = params.toString();
+  window.history.replaceState(null, '', `${window.location.pathname}${reste ? `?${reste}` : ''}${window.location.hash}`);
+  return reference;
+};
+
+/** Paiement encore en attente au retour : nouvelle question au serveur toutes les 5 s, pendant une minute */
+const RETOUR_PAIEMENT_ESSAIS = 12;
+const RETOUR_PAIEMENT_INTERVALLE = 5_000;
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : 'Une erreur est survenue.');
 
@@ -142,10 +169,15 @@ export default function App() {
   /** Type présélectionné quand on doit d'abord déclarer sa perte pour réclamer une pièce */
   const [declareDocType, setDeclareDocType] = useState<string | undefined>(undefined);
   const [dechargeToken, setDechargeToken] = useState<string | null>(lireJetonDecharge);
+  const [paymentReference, setPaymentReference] = useState<string | null>(lireRetourPaiement);
+  const paymentTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(paymentTimer.current), []);
   const [legalTab, setLegalTab] = useState<LegalTab>(initialLegalTab ?? 'cgu');
   const [legalReturnSection, setLegalReturnSection] = useState('home');
   /** Écran à rouvrir après la connexion (lien direct vers l'espace) */
   const [returnSection, setReturnSection] = useState<string | null>(null);
+  /** Données de l'espace en cours de chargement juste après la connexion */
+  const [espaceEnChargement, setEspaceEnChargement] = useState(false);
 
   const changeLegalTab = (tab: LegalTab) => {
     setLegalTab(tab);
@@ -280,7 +312,10 @@ export default function App() {
   const [urgentAlerts, setUrgentAlerts] = useState<UrgentRequest[]>([]);
   const [deposits, setDeposits] = useState<DepositRecord[]>([]);
   const [registerQuery, setRegisterQuery] = useState('');
-  const [openedDeposit, setOpenedDeposit] = useState<DepositRecord | null>(null);
+  /** Dépôt ouvert, relu dans le registre : un rechargement lui apporte un lien de photo neuf */
+  const [openedDepositId, setOpenedDepositId] = useState<string | null>(null);
+  const openedDeposit = openedDepositId ? deposits.find(d => d.id === openedDepositId) ?? null : null;
+  const setOpenedDeposit = useCallback((deposit: DepositRecord | null) => setOpenedDepositId(deposit?.id ?? null), []);
   const [lastDepositId, setLastDepositId] = useState<string | null>(null);
 
   const chargerPoste = useCallback(async () => {
@@ -368,7 +403,13 @@ export default function App() {
   const reprendreSessionAgent = useCallback(async () => {
     if (!estConnecte('agent')) return;
     try {
-      setAgent(await commissariat.moi());
+      const profil = await commissariat.moi();
+      // Mot de passe provisoire pas encore changé : l'agent repasse par l'écran de connexion
+      if (profil.mot_de_passe_provisoire) {
+        enregistrerJetons(null, 'agent');
+        return;
+      }
+      setAgent(profil);
     } catch (error) {
       // Compte sans accès au guichet ; un 401 a déjà fermé la session
       if (error instanceof ApiError && error.status === 403) enregistrerJetons(null, 'agent');
@@ -523,11 +564,22 @@ export default function App() {
   const handleLoginSuccess = async (user: User, rattachees: number) => {
     setCurrentUser(user);
 
+    // L'espace s'ouvre tout de suite (squelette), sans laisser l'accueil affiché pendant le chargement
+    const versEspace = !pendingClaim && activeSection !== 'declare-found' && activeSection !== 'declare-lost';
+    if (versEspace) {
+      setEspaceEnChargement(true);
+      setActiveSection(returnSection ?? 'space');
+      setReturnSection(null);
+      window.scrollTo({ top: 0 });
+    }
+
     let pertes: ApiPerte[] = [];
     try {
       pertes = await chargerEspace(user);
     } catch (error) {
       setAppNotice({ tone: 'error', text: errorText(error) });
+    } finally {
+      setEspaceEnChargement(false);
     }
 
     if (rattachees > 0) {
@@ -544,11 +596,7 @@ export default function App() {
       return;
     }
 
-    // Après connexion depuis une page de déclaration, on y reste
-    if (activeSection === 'declare-found' || activeSection === 'declare-lost') return;
-
-    setActiveSection(returnSection ?? 'space');
-    setReturnSection(null);
+    // Après connexion depuis une page de déclaration, on y reste ; sinon l'espace est déjà ouvert
   };
 
   /** Profil modifié : un nom ou une pièce changés font revérifier l'identité */
@@ -636,6 +684,52 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dechargeToken, currentUser]);
 
+  // Retour du payeur après le paiement chez son opérateur
+  useEffect(() => {
+    if (!paymentReference) return;
+    if (!currentUser) {
+      if (sessionChecked && !estConnecte() && !isOtpOpen) {
+        setAppNotice({ tone: 'info', text: 'Connectez-vous pour voir le résultat de votre paiement.' });
+        handleTriggerAuth('login');
+      }
+      return;
+    }
+    const reference = paymentReference;
+    const user = currentUser;
+    setPaymentReference(null);
+    setAppNotice({ tone: 'info', text: 'Vérification de votre paiement…' });
+
+    const verifier = async (essai: number) => {
+      try {
+        const { statut } = await paiements.verifier(reference);
+        if (statut === 'en_attente' && essai < RETOUR_PAIEMENT_ESSAIS) {
+          paymentTimer.current = window.setTimeout(() => void verifier(essai + 1), RETOUR_PAIEMENT_INTERVALLE);
+          return;
+        }
+        if (statut === 'reussi') {
+          setAppNotice({ tone: 'success', text: 'Paiement confirmé. Merci !' });
+        } else if (statut === 'echoue') {
+          setAppNotice({ tone: 'error', text: "Le paiement n'a pas abouti. Vous pouvez réessayer depuis votre espace." });
+        } else if (statut === 'doublon') {
+          setAppNotice({
+            tone: 'info',
+            text: "Ce paiement avait déjà été réglé. L'équipe KLATA va vous contacter pour rembourser le montant payé en double.",
+          });
+        } else {
+          setAppNotice({
+            tone: 'info',
+            text: "Votre paiement est en cours de confirmation par l'opérateur. Vous serez prévenu dès qu'il sera validé.",
+          });
+        }
+        await chargerEspace(user);
+      } catch (error) {
+        setAppNotice({ tone: 'error', text: errorText(error) });
+      }
+    };
+    void verifier(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paymentReference, currentUser, sessionChecked]);
+
   // Nouvelles notifications : vérifiées chaque minute tant que la personne est connectée
   useEffect(() => {
     if (!currentUser) return;
@@ -671,6 +765,10 @@ export default function App() {
     'space-payments',
     'space-pay',
     'space-notifications',
+    'space-lost',
+    'space-found',
+    'space-account',
+    'space-settings',
   ].includes(activeSection);
 
   const agentInfo = agent
@@ -725,9 +823,13 @@ export default function App() {
         <ErrorBoundary resetKey={activeSection} onHome={isStandalonePage ? () => goTo(currentUser ? 'space' : 'home') : undefined}>
         <Suspense
           fallback={
-            <div className="flex justify-center py-24" role="status" aria-label="Chargement">
-              <span className="w-8 h-8 border-[3px] border-indigo-200 border-t-indigo-600 rounded-full animate-spin" />
-            </div>
+            SPACE_SECTIONS.includes(activeSection) ? (
+              <SqueletteEspace />
+            ) : (
+              <div className="flex justify-center py-24" role="status" aria-label="Chargement">
+                <span className="w-8 h-8 border-[3px] border-indigo-200 border-t-indigo-600 rounded-full animate-spin" />
+              </div>
+            )
           }
         >
         {activeSection === 'home' && (
@@ -813,7 +915,9 @@ export default function App() {
           </div>
         )}
 
-        {SPACE_SECTIONS.includes(activeSection) && currentUser && (
+        {SPACE_SECTIONS.includes(activeSection) && currentUser && espaceEnChargement && <SqueletteEspace />}
+
+        {SPACE_SECTIONS.includes(activeSection) && currentUser && !espaceEnChargement && (
           <div className="animate-fade-in" id="view-space">
             <MySpace
               view={
@@ -831,12 +935,22 @@ export default function App() {
                             ? 'pay'
                             : activeSection === 'space-notifications'
                               ? 'notifications'
-                              : 'home'
+                              : activeSection === 'space-lost'
+                                ? 'lost'
+                                : activeSection === 'space-found'
+                                  ? 'found'
+                                  : activeSection === 'space-account'
+                                    ? 'account'
+                                    : activeSection === 'space-settings'
+                                      ? 'settings'
+                                      : 'home'
               }
               onBack={() => {
                 setActiveSection(activeSection === 'space-withdraw' ? 'space-wallet' : 'space');
                 window.scrollTo({ top: 0 });
               }}
+              onOpenLegal={() => openLegalPage('cgu')}
+              onLogout={handleLogout}
               currentUser={currentUser}
               demandes={demandes}
               setDemandes={setDemandes}
@@ -866,6 +980,9 @@ export default function App() {
             />
           </div>
         )}
+
+        {/* Session en cours de reprise : la forme de l'espace plutôt qu'une page blanche */}
+        {SPACE_SECTIONS.includes(activeSection) && !currentUser && !sessionLoadFailed && estConnecte() && <SqueletteEspace />}
 
         {(SPACE_SECTIONS.includes(activeSection) || activeSection === 'supervision') && !currentUser && sessionLoadFailed && (
           <div className="max-w-md mx-auto my-12 sm:my-16 px-4" role="alert" id="space-offline">
@@ -982,7 +1099,12 @@ export default function App() {
 
             <AnimatePresence>
               {openedDeposit && (
-                <DepositDetail deposit={openedDeposit} onClose={() => setOpenedDeposit(null)} onHandOver={handOverDeposit} />
+                <DepositDetail
+                  deposit={openedDeposit}
+                  onClose={() => setOpenedDeposit(null)}
+                  onHandOver={handOverDeposit}
+                  onRenouvelerPhoto={chargerPoste}
+                />
               )}
             </AnimatePresence>
           </div>
@@ -992,8 +1114,8 @@ export default function App() {
         </ErrorBoundary>
       </main>
 
-      {/* Footer bar (masqué dans l'espace commissariat) */}
-      {!isStandalonePage && (
+      {/* Pied de page : pages publiques des visiteurs (connexion et inscription s'ouvrent par-dessus l'accueil) */}
+      {SECTIONS_AVEC_PIED_DE_PAGE.includes(activeSection) && !currentUser && !estConnecte() && (
       <footer className="bg-indigo-900 text-indigo-100/70" id="main-footer">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-10">
@@ -1062,6 +1184,14 @@ export default function App() {
           </div>
         </div>
       </footer>
+      )}
+
+      {/* Espace : onglets en bas de l'écran, partout (sauf pendant un paiement ou un retrait) */}
+      {currentUser && SPACE_SECTIONS.includes(activeSection) && !['space-pay', 'space-withdraw'].includes(activeSection) && (
+        <>
+          <div className="h-20" aria-hidden="true" />
+          <BarreOnglets activeSection={activeSection} onNavigate={goTo} badgeAccueil={pendingDemandesCount} />
+        </>
       )}
 
       {/* OTP Authentication Modal popup */}

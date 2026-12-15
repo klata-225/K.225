@@ -1,0 +1,30 @@
+{% load i18n unfold %}
+
+{% comment %}KLATA : menu fermé = barre d'icônes sur ordinateur, caché sur téléphone.{% endcomment %}
+<div class="relative z-60" x-bind:class="{'select-none': resizing, 'kl-rail': !ouvert}" x-on:mousemove.window="if (resizing) { sidebarWidth = Math.min(max, Math.max(min, getComputedStyle($el).direction === 'rtl' ? document.getElementById('nav-sidebar').getBoundingClientRect().right - $event.clientX : $event.clientX)); localStorage.setItem('sidebarWidth', sidebarWidth); }" x-on:mouseup.window="resizing = false" x-data="{ min: 220, max: 360, resizing: false,
+        ouvert: window.innerWidth > 1280 &amp;&amp; localStorage.getItem('klMenu') !== '0',
+        init() { this.sidebarOpen = this.ouvert; },
+        basculer() {
+            this.ouvert = !this.ouvert;
+            this.sidebarOpen = this.ouvert;
+            if (window.innerWidth > 1280) { localStorage.setItem('klMenu', this.ouvert ? '1' : '0'); }
+        } }"
+     x-on:kl-menu.window="basculer()"
+     x-on:resize.window.debounce.150ms="ouvert = window.innerWidth > 1280 &amp;&amp; localStorage.getItem('klMenu') !== '0'; sidebarOpen = ouvert">
+    <div class="fixed xl:relative {% element_classes 'navigation_wrapper' %}" x-show="ouvert || window.innerWidth > 1280" x-bind:style="`width: ${ouvert ? sidebarWidth : 76}px`">
+        <div class="bg-base-50 relative z-30 dark:bg-base-900">
+            <div id="nav-sidebar" class="bg-base-50 border-e border-base-200 bottom-0 fixed max-h-screen top-0  dark:border-base-800 dark:bg-base-900 {% element_classes 'navigation' %}" x-bind:style="`width: ${ouvert ? sidebarWidth : 76}px`">
+                {% if templates.navigation %}
+                    {% include templates.navigation %}
+                {% else %}
+                    {% include "unfold/helpers/navigation.html" %}
+                {% endif %}
+
+                <div class="absolute bottom-0 cursor-col-resize flex group items-center justify-center end-[-3px] top-0 resize w-[7px]" x-show="ouvert" x-on:mousedown="resizing = true">
+                    <div class="h-full w-[3px] transition-colors group-hover:bg-base-300 group-hover:dark:bg-base-700">
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

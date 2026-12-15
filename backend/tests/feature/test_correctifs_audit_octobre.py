@@ -19,6 +19,7 @@ from document.models import DeclarationDecouverte
 from localisation.models import JourFerie
 from tests.base_testcase import BaseTestCase
 from tests.support.factories import creer_compte, creer_decouverte, creer_perte
+from tests.support.fichiers import fichier_du_lien
 from tests.support.scenarios import DossierTestCase, creer_agent
 from transaction.models.transaction import Transaction
 
@@ -67,20 +68,21 @@ class MasquageAvantPaiementTestCase(MediaTemporaireMixin, DossierTestCase):
     def detail(self, client):
         return client.get(self.url).json()['declaration_decouverte_detail']
 
-    def test_numero_masque_et_nom_visible(self):
+    def test_numero_et_nom_masques(self):
         detail = self.detail(self.client_perdant)
         self.assertEqual(detail['numero_document'], '••••••877')
-        self.assertEqual(detail['nom_sur_document'], 'KOUASSI AYA MARIE')
+        self.assertEqual(detail['nom_sur_document'], 'KO••••I A•• M•••E')
 
     def test_photos_floutees_jamais_l_original(self):
         detail = self.detail(self.client_perdant)
         for champ, original in (('photo_document', self.decouverte.photo_document),
                                 ('photo_document_verso', self.decouverte.photo_document_verso)):
             url = detail[champ]
-            self.assertIn('/media/apercus/', url)
+            # Lien signé vers l'aperçu (jamais /media/), qui ne laisse pas deviner l'original
+            self.assertNotIn('/media/', url)
             self.assertNotIn(original.name.split('/')[-1].split('.')[0], url)
             nom = nom_apercu(original.name)
-            self.assertTrue(url.endswith(nom))
+            self.assertEqual(fichier_du_lien(url), nom)
             with default_storage.open(nom) as fichier:
                 image = Image.open(fichier)
                 image.load()
@@ -105,17 +107,20 @@ class MasquageAvantPaiementTestCase(MediaTemporaireMixin, DossierTestCase):
         self.payer()
         detail = self.detail(self.client_perdant)
         self.assertEqual(detail['numero_document'], 'CI-998877')
-        self.assertTrue(detail['photo_document'].endswith(self.decouverte.photo_document.url))
+        self.assertEqual(detail['nom_sur_document'], 'KOUASSI AYA MARIE')
+        self.assertEqual(fichier_du_lien(detail['photo_document']), self.decouverte.photo_document.name)
 
     def test_rembourse_reste_masque(self):
         Transaction.objects.update(statut='rembourse')
         self.assertEqual(self.detail(self.client_perdant)['numero_document'], '••••••877')
+        self.assertEqual(self.detail(self.client_perdant)['nom_sur_document'], 'KO••••I A•• M•••E')
 
     def test_inventeur_et_admin_voient_l_original(self):
         for client in (self.client_inventeur, self.client_pour(creer_compte(is_staff=True))):
             detail = self.detail(client)
             self.assertEqual(detail['numero_document'], 'CI-998877')
-            self.assertTrue(detail['photo_document'].endswith(self.decouverte.photo_document.url))
+            self.assertEqual(detail['nom_sur_document'], 'KOUASSI AYA MARIE')
+            self.assertEqual(fichier_du_lien(detail['photo_document']), self.decouverte.photo_document.name)
 
     def test_apercu_purge_avec_la_photo(self):
         self.detail(self.client_perdant)
@@ -136,13 +141,21 @@ class NumeroMasqueTestCase(BaseTestCase):
         self.assertEqual(masquer_numero(None), '')
         self.assertEqual(masquer_numero('AB'), '••')
 
+    def test_masquage_du_nom(self):
+        from transaction.serializers.transaction_serializer import masquer_nom
+        self.assertEqual(masquer_nom('KOUASSI AMANI JEAN'), 'KO••••I A•••I J••N')
+        self.assertEqual(masquer_nom("N'GUESSAN Kouakou-Yao"), "N'GU••••N Ko••••u-Y••")
+        self.assertEqual(masquer_nom('DJABIA AKA EMMANUEL'), 'DJ•••A A•• EM•••••L')
+        self.assertEqual(masquer_nom(''), '')
+        self.assertEqual(masquer_nom(None), '')
+
 
 class RegistreDepotTestCase(DossierTestCase):
     """Le registre du poste montre ce qu'a déclaré la personne qui a trouvé la pièce."""
 
     def test_champs_de_la_decouverte(self):
         self.payer()
-        agent = self.client_pour(creer_agent().compte)
+        agent = self.client_guichet(creer_agent())
         reponse = agent.post('/api/v1/commissariat/depots/', {
             'code_dossier': self.transaction.code_depot, 'etat': 'bon', 'numero_piece_deposant': 'CI-1',
             'identite_verifiee': True, 'piece_conforme': True,
@@ -158,7 +171,7 @@ class RegistreDepotTestCase(DossierTestCase):
     def test_sans_decouverte(self):
         from commissariat.serializers.commissariat_serializers import DepotSerializer
         self.payer()
-        reponse = self.client_pour(creer_agent().compte).post('/api/v1/commissariat/depots/', {
+        reponse = self.client_guichet(creer_agent()).post('/api/v1/commissariat/depots/', {
             'code_dossier': self.transaction.code_depot, 'etat': 'bon', 'numero_piece_deposant': 'CI-1',
             'identite_verifiee': True, 'piece_conforme': True,
         }, format='json')
@@ -188,7 +201,7 @@ class ValidationDeclarationsTestCase(BaseTestCase):
     def decouverte(self, **champs):
         valeurs = {
             'type_document': 'cni', 'nom_sur_document': 'Kouassi Aya Marie', 'numero_document': 'CI-1',
-            'date_decouverte': '2026-09-02', 'lieu_decouverte': 'Cocody',
+            'date_naissance': '1990-05-14', 'date_decouverte': '2026-09-02', 'lieu_decouverte': 'Cocody',
         }
         valeurs.update(champs)
         return self.client.post(URL_DECOUVERTES, valeurs, format='json')
@@ -233,7 +246,11 @@ class ValidationDeclarationsTestCase(BaseTestCase):
         reponse = self.client.post(f'{URL}reclamer/', {**infos, 'nom_proprietaire': 'Kouassi Aya', 'lieu_perte': '7'},
                                    format='json')
         self.assertRefuse(reponse, 'lieu_perte')
+        # Nom valide mais différent de celui de la pièce (KOUASSI AYA MARIE) : refusé
         reponse = self.client.post(f'{URL}reclamer/', {**infos, 'nom_proprietaire': 'Kouassi Aya'}, format='json')
+        self.assertEqual(reponse.status_code, 400)
+        self.assertIn('ne correspondent pas', reponse.json()['erreur'])
+        reponse = self.client.post(f'{URL}reclamer/', {**infos, 'nom_proprietaire': 'Kouassi Aya Marie'}, format='json')
         self.assertEqual(reponse.status_code, 201, reponse.content)
 
     def test_recherche_meme_regle(self):

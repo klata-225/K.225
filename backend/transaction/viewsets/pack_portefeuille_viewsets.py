@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 from base.exceptions import erreur
 from base.throttles import LecturePubliqueThrottle
 from transaction import pack, portefeuille, services
-from transaction.genius_pay import ErreurPaiement, initier_paiement, nouvelle_reference
+from transaction.paiement import ErreurPaiement, initier_paiement, moyen_choisi, nouvelle_reference
 from transaction.models import Lot, Retrait
 from transaction.serializers.pack_portefeuille_serializers import (
     CreationLotSerializer,
@@ -21,8 +21,8 @@ from transaction.serializers.pack_portefeuille_serializers import (
 
 class LotViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     """
-    Pack multi-documents du propriétaire : au moins 3 pièces trouvées par la
-    même personne, payées en une fois au prix du pack.
+    Pack multi-documents du propriétaire : au moins PACK_MIN_DOCUMENTS pièces (2)
+    trouvées par la même personne, payées en une fois au prix du pack.
     """
     serializer_class = LotSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -44,17 +44,23 @@ class LotViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Gene
 
     @action(detail=True, methods=['post'])
     def payer(self, request, pk=None):
-        """Lien de paiement du pack (un lien récent est réutilisé en cas de double clic)."""
+        """
+        Lien de paiement du pack (un lien récent est réutilisé en cas de double clic).
+        Corps : {"moyen": "wave"} (obligatoire avec Jèko).
+        """
         lot = self.get_object()
         if lot.statut != 'en_attente':
             return erreur("Ce pack n'est plus payable.")
-        existant = services.lien_paiement_existant(lot)
+        try:
+            moyen = moyen_choisi(request.data)
+        except ErreurPaiement as exc:
+            return erreur(str(exc))
+        existant = services.lien_paiement_existant(lot, moyen)
         if existant is None:
             reference = nouvelle_reference('PCK')
             try:
-                lien = initier_paiement(reference, lot.montant_recompense, request.user.telephone,
-                                        f"Pack KLATA - {lot.dossiers.count()} pièces")
-                lot = services.preparer_paiement_lot(lot, reference, lien)
+                demande = initier_paiement(reference, lot.montant_recompense, moyen)
+                lot = services.preparer_paiement_lot(lot, reference, demande, moyen)
             except ErreurPaiement as exc:
                 return erreur(str(exc), status.HTTP_503_SERVICE_UNAVAILABLE)
             except services.ErreurMetier as exc:
@@ -69,7 +75,11 @@ class LotViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Gene
     @action(detail=False, methods=['get'], permission_classes=[permissions.AllowAny],
             throttle_classes=[LecturePubliqueThrottle])
     def tarif(self, request):
-        """Grille publique du pack : prix, parts de l'inventeur, de la police et de KLATA (FCFA)."""
+        """
+        Grille publique du pack : nombre minimum de pièces et pack au plafond (prix
+        maximum), avec les parts de l'inventeur, de la police et de KLATA (FCFA). Le
+        prix de chaque pièce dans un pack est donné par les types de document (prix_pack).
+        """
         from django.conf import settings
 
         return Response(TarifPackSerializer({'nombre_minimum': settings.PACK_MIN_DOCUMENTS,
@@ -94,14 +104,13 @@ class LotViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Gene
         groupes = defaultdict(list)
         dossiers = Transaction.objects.filter(
             perdant=request.user, active=True, statut_acces='accorde', statut__in=('en_attente', 'echoue'),
-        ).select_related('lot')
+        ).select_related('lot', 'declaration_decouverte__type_document')
         for dossier in dossiers:
             if dossier.lot_id and dossier.lot.statut != 'dissous':
                 continue
             if services._paiement_en_cours(dossier):
                 continue
             groupes[dossier.inventeur_id].append(dossier)
-        tarif = pack.tarif_pack()
         propositions = []
         for groupe in groupes.values():
             # Pas de pack s'il ne fait pas baisser le prix (comparé hors pourboire)
@@ -110,6 +119,7 @@ class LotViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Gene
             # Les pourboires restent dus dans les deux cas : ils s'ajoutent aux deux montants
             pourboires = sum(int(d.pourboire) for d in groupe)
             unitaire = sum(pack.tarif_unitaire(d) for d in groupe)
+            tarif = pack.parts_pack(pack.prix_pack(groupe))
             propositions.append({
                 'dossiers': [d.pk for d in groupe],
                 'montant_pack': tarif['montant_recompense'] + pourboires,

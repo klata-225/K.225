@@ -1,5 +1,6 @@
 from django.urls import path, include
 
+from api.fichiers import FichierPriveView
 from api.sante import SanteView
 from api.supervision import SupervisionView
 
@@ -13,4 +14,5 @@ urlpatterns = [
     path('temoignages/', include('temoignage.urls')),
     path('supervision/', SupervisionView.as_view(), name='supervision'),
     path('sante/', SanteView.as_view(), name='sante'),
+    path('fichiers/<str:jeton>/', FichierPriveView.as_view(), name='fichier-prive'),
 ]

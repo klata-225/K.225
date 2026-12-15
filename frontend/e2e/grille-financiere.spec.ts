@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { expect, Page, Request, test } from '@playwright/test';
-import { accepterConditions, inscrire, photo, saisirCode } from './outils';
+import { accepterConditions, choisirOperateur, inscrire, photo, saisirCode } from './outils';
 
 /**
  * Grille financière : prix lus dans l'API (et non la valeur de repli de data.ts),
@@ -23,6 +23,9 @@ function donnees(...args: string[]) {
 
 /** Montant tel que l'affiche fr-FR (« 12 340 », espace insécable fine) */
 const montant = (n: number) => new RegExp(`(^|[^0-9])${n.toLocaleString('fr-FR').replace(/\s/g, '[\\s\\u202f\\u00a0]')}([^0-9]|$)`);
+
+/** Pourcentage tel que l'affichent les cartes tarifaires (« 85 % »), sans confondre 5 % et 85 % */
+const pourcent = (n: number) => new RegExp(`(^|[^0-9])${n}[\\s\\u00a0]%`);
 
 /** Numéros uniques par passage : +225 01 kpppppp0, affichés « 01 kp pp pp p0 » */
 const passage = String(Date.now() % 1_000_000).padStart(6, '0');
@@ -51,10 +54,10 @@ const propositions = (page: Page) =>
 test.describe('grille financière', () => {
   test('les prix affichés viennent de l\'API : 6 types, le pack, sans défilement horizontal à 390 px', async ({ page }) => {
     // Tarifs changés en base : le site doit montrer ceux-là, pas la grille de repli
-    const avantCni = donnees('tarif', 'CNI', '5200', '550', '450');
-    const avantCarte = donnees('tarif', 'CARTE_BANCAIRE', '12340', '1100', '900');
+    const avantCni = donnees('tarif', 'CNI', '5000', '500', '250');
+    const avantCarte = donnees('tarif', 'CARTE_BANCAIRE', '12000', '600', '1200');
     try {
-      expect(avantCni).toEqual({ recompense: 5000, police: 550, commission: 450 });
+      expect(avantCni).toEqual({ recompense: 3000, police: 300, commission: 200 });
       expect(avantCarte).toEqual({ recompense: 10000, police: 1000, commission: 1000 });
       await page.setViewportSize({ width: 390, height: 844 });
       const types = page.waitForResponse(r => r.url().includes('/api/v1/document/types/') && r.ok());
@@ -63,21 +66,23 @@ test.describe('grille financière', () => {
       await types;
 
       const cartes = page.locator('#pricing-cards-container > li');
-      // Carte bancaire seule à 12 340 (inventeur 10 340, police 1 100, KLATA 900)
+      // Carte bancaire seule à 12 000 : 85 % inventeur, 5 % commissariat, 10 % KLATA
       const bancaire = cartes.filter({ hasText: 'Carte bancaire' });
-      await expect(bancaire).toContainText(montant(12340));
+      await expect(bancaire).toContainText(montant(12000));
       await expect(bancaire).not.toContainText('Passeport');
-      for (const n of [10340, 1100, 900]) await expect(bancaire).toContainText(montant(n));
-      // CNI seule à 5 200 ; l'attestation reste à 5 000
+      for (const p of [85, 5, 10]) await expect(bancaire).toContainText(pourcent(p));
+      // CNI seule à 5 000 (85 / 10 / 5) ; l'attestation reste à 3 000
       const cni = cartes.filter({ hasText: "Carte d'identité" });
-      await expect(cni).toContainText(montant(5200));
-      await expect(cni).toContainText(montant(4200));
+      await expect(cni).toContainText(montant(5000));
+      for (const p of [85, 10, 5]) await expect(cni).toContainText(pourcent(p));
       await expect(cni).not.toContainText('Attestation');
-      await expect(cartes.filter({ hasText: "Attestation d'identité" })).toContainText(montant(5000));
-      // Les autres paliers : permis et carte grise à 7 000, passeport à 10 000
+      await expect(cartes.filter({ hasText: "Attestation d'identité" })).toContainText(montant(3000));
+      // Les autres paliers : permis et carte grise à 7 000 (79 / 11 / 10, 5 500 dans un pack), passeport à 10 000
       const permis = cartes.filter({ hasText: 'Permis de conduire' });
       await expect(permis).toContainText('Carte grise');
-      for (const n of [7000, 5500, 800, 700]) await expect(permis).toContainText(montant(n));
+      await expect(permis).toContainText(montant(7000));
+      for (const p of [79, 11, 10]) await expect(permis).toContainText(pourcent(p));
+      await expect(permis).toContainText(/5[\s\u202f\u00a0]500 FCFA dans un pack/);
       await expect(cartes.filter({ hasText: 'Passeport' })).toContainText(montant(10000));
 
       // Les 6 types, chacun une seule fois
@@ -86,23 +91,25 @@ test.describe('grille financière', () => {
         ["Attestation d'identité", 'Carte bancaire', "Carte d'identité", 'Carte grise', 'Passeport', 'Permis de conduire'].sort()
       );
 
-      // Le pack : 15 000, dont 10 000 / 1 500 / 3 500
+      // Le pack : au plus 15 000, 80 % inventeur, 10 % commissariat, 10 % KLATA
       const pack = page.locator('#pricing-pack-card');
-      for (const n of [15000, 10000, 1500, 3500]) await expect(pack).toContainText(montant(n));
+      await expect(pack).toContainText(montant(15000));
+      await expect(pack).toContainText('au plus');
+      for (const p of [80, 10]) await expect(pack).toContainText(pourcent(p));
 
       // Pas de défilement horizontal sur un téléphone
       const deborde = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(await deborde()).toBeLessThanOrEqual(0);
 
-      // Accueil : la FAQ et la carte du séquestre suivent le tarif CNI de l'API
+      // Accueil : la FAQ suit le tarif CNI de l'API
       await page.goto('/');
       await page.getByRole('button', { name: 'Comment la récompense est-elle calculée ?' }).click();
-      await expect(page.getByText(/5[\s\u202f\u00a0]200 FCFA pour une CNI, dont 4[\s\u202f\u00a0]200 FCFA/)).toBeVisible();
+      await expect(page.getByText(/5[\s\u202f\u00a0]000 FCFA pour une CNI, dont 85 %/)).toBeVisible();
       expect(await deborde()).toBeLessThanOrEqual(0);
 
       // À propos : la liste des tarifs aussi
       await page.goto('/a-propos');
-      await expect(page.locator('dd').filter({ hasText: montant(12340) }).first()).toBeVisible();
+      await expect(page.locator('dd').filter({ hasText: montant(12000) }).first()).toBeVisible();
       expect(await deborde()).toBeLessThanOrEqual(0);
     } finally {
       donnees('tarif', 'CNI', String(avantCni.recompense), String(avantCni.police), String(avantCni.commission));
@@ -226,6 +233,7 @@ test.describe('grille financière', () => {
       await route.continue({ postData: Buffer.from(vide(corps), 'latin1') });
     });
     const refus = page.waitForResponse(r => r.url().endsWith('/api/v1/document/decouvertes/') && r.request().method() === 'POST');
+    await choisirOperateur(page);
     await page.locator('#confirm-fee-payment-btn').click();
     expect((await refus).status()).toBe(400);
     await expect(page.locator('#found-plate-error')).toContainText(/immatriculation/);
@@ -236,6 +244,7 @@ test.describe('grille financière', () => {
     await page.locator('#submit-declaration-btn').click();
     await page.locator('#submit-declaration-btn').click();
     const accepte = page.waitForResponse(r => r.url().endsWith('/api/v1/document/decouvertes/') && r.request().method() === 'POST');
+    await choisirOperateur(page);
     await page.locator('#confirm-fee-payment-btn').click();
     const reponse = await accepte;
     expect(reponse.status()).toBe(201);
@@ -244,30 +253,30 @@ test.describe('grille financière', () => {
     await expect(page.getByText('Annonce activée')).toBeVisible();
   });
 
-  test('pack : proposé pour 2 CNI + 1 permis (15 000 au lieu de 17 000), jamais pour 3 CNI', async ({ page, browser }) => {
-    // 2 CNI + 1 permis trouvés par la même personne : 17 000 à l'unité, pack avantageux
+  test('pack : proposé pour 2 CNI + 1 permis (10 500 au lieu de 13 000), jamais pour une pièce seule', async ({ page, browser }) => {
+    // 2 CNI + 1 permis trouvés par la même personne : 13 000 à l'unité, 2 500 + 2 500 + 5 500 en pack
     const proprietaire = telephone(2);
     const eligible = donnees('pack', proprietaire.api, telephone(3).api, 'CNI,CNI,PERMIS').dossiers as number[];
-    // 3 CNI trouvées par la même personne : 15 000 à l'unité, pas de pack
+    // Une seule CNI : en dessous du minimum de 2 pièces, pas de pack
     const autre = telephone(7);
-    const nonEligible = donnees('pack', autre.api, telephone(8).api, 'CNI,CNI,CNI').dossiers as number[];
+    const seule = donnees('pack', autre.api, telephone(8).api, 'CNI').dossiers as number[];
 
-    // Le propriétaire des 3 CNI ne voit aucune offre, et le serveur refuse le pack
-    const page3cni = await (await browser.newContext()).newPage();
-    const aucune = propositions(page3cni);
-    await connecter(page3cni, autre.saisie);
-    await page3cni.goto('/espace/pieces-retrouvees');
+    // Le propriétaire de la CNI seule ne voit aucune offre, et le serveur refuse le pack
+    const pageSeule = await (await browser.newContext()).newPage();
+    const aucune = propositions(pageSeule);
+    await connecter(pageSeule, autre.saisie);
+    await pageSeule.goto('/espace/pieces-retrouvees');
     expect(await (await aucune).json()).toEqual([]);
-    await expect(page3cni.getByRole('button', { name: /Oui, payer/ }).first()).toBeVisible();
-    await expect(page3cni.getByText(/pièces ensemble/)).toHaveCount(0);
-    await expect(page3cni.getByRole('button', { name: /Payer le pack/ })).toHaveCount(0);
-    const jeton = await page3cni.evaluate(() => JSON.parse(localStorage.getItem('klata.jetons')!).access);
-    const refus = await page3cni.request.post('/api/v1/transaction/packs/', {
-      data: { dossiers: nonEligible },
+    await expect(pageSeule.getByRole('button', { name: /Oui, payer/ }).first()).toBeVisible();
+    await expect(pageSeule.getByText(/pièces ensemble/)).toHaveCount(0);
+    await expect(pageSeule.getByRole('button', { name: /Payer le pack/ })).toHaveCount(0);
+    const jeton = await pageSeule.evaluate(() => JSON.parse(localStorage.getItem('klata.jetons')!).access);
+    const refus = await pageSeule.request.post('/api/v1/transaction/packs/', {
+      data: { dossiers: seule },
       headers: { Authorization: `Bearer ${jeton}` },
     });
     expect(refus.status()).toBe(400);
-    expect(await refus.text()).toContain('Le pack ne vous fait rien économiser');
+    expect(await refus.text()).toContain("Le pack s'applique à partir de 2 pièces");
 
     // Le propriétaire des 2 CNI + 1 permis voit une offre, au bon montant
     const offres = propositions(page);
@@ -276,26 +285,28 @@ test.describe('grille financière', () => {
     const liste = await (await offres).json();
     expect(liste).toHaveLength(1);
     expect([...liste[0].dossiers].sort()).toEqual([...eligible].sort());
-    expect(liste[0].montant_pack).toBe(15000);
-    expect(liste[0].montant_unitaire_total).toBe(17000);
+    expect(liste[0].montant_pack).toBe(10500);
+    expect(liste[0].montant_unitaire_total).toBe(13000);
     await expect(page.getByText(/Vos \d pièces ensemble/)).toHaveCount(1);
     const offre = page.locator('div').filter({ has: page.getByText('Vos 3 pièces ensemble') }).last();
-    await expect(offre).toContainText(montant(15000));
-    await expect(offre).toContainText(montant(17000));
+    await expect(offre).toContainText(montant(10500));
+    await expect(offre).toContainText(montant(13000));
 
-    // Il choisit le pack : créé à 15 000, puis payé (paiement simulé)
+    // Il choisit le pack : créé à 10 500 (8 400 / 1 050 / 1 050), puis payé (paiement simulé)
     const creation = page.waitForResponse(r => /\/api\/v1\/transaction\/packs\/$/.test(r.url()) && r.request().method() === 'POST');
     await offre.getByRole('button', { name: /Payer le pack/ }).click();
+    await choisirOperateur(page, 'Orange Money');
+    await page.locator('#confirm-pack-payment-btn').click();
     const lot = await (await creation).json();
-    expect(Number(lot.montant_recompense)).toBe(15000);
-    expect(Number(lot.montant_inventeur)).toBe(10000);
-    expect(Number(lot.part_police)).toBe(1500);
-    expect(Number(lot.commission_klata)).toBe(3500);
+    expect(Number(lot.montant_recompense)).toBe(10500);
+    expect(Number(lot.montant_inventeur)).toBe(8400);
+    expect(Number(lot.part_police)).toBe(1050);
+    expect(Number(lot.commission_klata)).toBe(1050);
     await expect(page.getByText(/Pack payé/)).toBeVisible();
     await expect(page.getByText('Vos 3 pièces ensemble')).toHaveCount(0);
   });
 
-  test('pack avec pourboire : 15 000 + 2 000 = 17 000, le pourboire va à l\'inventeur', async ({ page }) => {
+  test('pack avec pourboire : 10 500 + 2 000 = 12 500, le pourboire va à l\'inventeur', async ({ page }) => {
     const proprietaire = telephone(5);
     const dossiers = donnees('pack', proprietaire.api, telephone(6).api, 'CNI,CNI,PERMIS', '2000').dossiers as number[];
 
@@ -304,21 +315,23 @@ test.describe('grille financière', () => {
     await page.goto('/espace/pieces-retrouvees');
     const [proposition] = await (await offres).json();
     expect([...proposition.dossiers].sort()).toEqual([...dossiers].sort());
-    expect(proposition.montant_pack).toBe(17000);
+    expect(proposition.montant_pack).toBe(12500);
     expect(proposition.pourboires).toBe(2000);
 
     const offre = page.locator('div').filter({ has: page.getByText('Vos 3 pièces ensemble') }).last();
-    await expect(offre).toContainText(montant(17000));
-    await expect(offre).toContainText(montant(19000));
-    await expect(offre).toContainText(/pourboire de 2[\s\u202f\u00a0]000 F compris/);
+    await expect(offre).toContainText(montant(12500));
+    await expect(offre).toContainText(montant(15000));
+    await expect(offre).toContainText(/pourboire de 2[\s\u202f\u00a0]000 FCFA compris/);
 
     const creation = page.waitForResponse(r => /\/api\/v1\/transaction\/packs\/$/.test(r.url()) && r.request().method() === 'POST');
     await offre.getByRole('button', { name: /Payer le pack/ }).click();
+    await choisirOperateur(page, 'Orange Money');
+    await page.locator('#confirm-pack-payment-btn').click();
     const lot = await (await creation).json();
-    expect(Number(lot.montant_recompense)).toBe(17000);
-    expect(Number(lot.montant_inventeur)).toBe(12000);
-    expect(Number(lot.part_police)).toBe(1500);
-    expect(Number(lot.commission_klata)).toBe(3500);
+    expect(Number(lot.montant_recompense)).toBe(12500);
+    expect(Number(lot.montant_inventeur)).toBe(10400);
+    expect(Number(lot.part_police)).toBe(1050);
+    expect(Number(lot.commission_klata)).toBe(1050);
     await expect(page.getByText(/Pack payé/)).toBeVisible();
   });
 });

@@ -1,5 +1,5 @@
 import { expect, Page, Response, test } from '@playwright/test';
-import { accepterConditions, inscrire, photo, saisirCode, verifierAccessibilite } from './outils';
+import { accepterConditions, choisirOperateur, donnees, inscrire, photo, saisirCode, verifierAccessibilite } from './outils';
 
 /**
  * Parcours complet d'une pièce, à l'écran, avec trois personnes dans trois
@@ -39,7 +39,13 @@ async function pieceTrouvee(reponse: Promise<Response>) {
   return { piece: dossier.declaration_decouverte_detail, brut: JSON.stringify(corps) };
 }
 
-const nomDuFichier = (url: string) => new URL(url).pathname.split('/').pop()!;
+/** Les photos ne sont servies que par lien signé et temporaire : /api/v1/fichiers/<jeton>/ */
+const LIEN_SIGNE = /\/api\/v1\/fichiers\/[^/]+\/$/;
+const jetonDu = (url: string) => new URL(url).pathname.split('/').filter(Boolean).pop()!;
+
+/** Chemin du fichier dans un lien signé (/api/v1/fichiers/<jeton>/) */
+const fichierDuLien = (lien: string) =>
+  JSON.parse(Buffer.from(lien.split('/fichiers/')[1].split(':')[0], 'base64url').toString()).f as string;
 
 test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ browser }) => {
   // Identités propres à chaque passage : le backend de test est partagé entre les
@@ -64,25 +70,17 @@ test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ 
   await expect(amadou).toHaveURL(/\/espace$/);
   await verifierAccessibilite(amadou, 'espace personnel');
 
-  // Le formulaire web ne demande pas le numéro de la pièce trouvée ; l'API l'accepte
-  // (autres clients). On l'ajoute à l'envoi pour vérifier plus loin qu'il reste masqué
-  // à la propriétaire jusqu'au paiement.
-  await amadou.route('**/api/v1/document/decouvertes/', async route => {
-    const requete = route.request();
-    if (requete.method() !== 'POST') return route.continue();
-    const vide = 'name="numero_document"\r\n\r\n\r\n';
-    const corps = requete.postDataBuffer()!.toString('latin1');
-    if (!corps.includes(vide)) throw new Error("Champ numero_document introuvable dans l'envoi de la déclaration");
-    await route.continue({
-      postData: Buffer.from(corps.replace(vide, `name="numero_document"\r\n\r\n${NUMERO}\r\n`), 'latin1'),
-    });
-  });
-
   await amadou.goto('/declarer/trouvaille');
   await amadou.locator('#submit-declaration-btn').click();
   await amadou.locator('#document-recto-uploader').setInputFiles(photo('carte-recto.png'));
   await amadou.locator('#document-verso-uploader').setInputFiles(photo('carte-verso.png'));
   await amadou.locator('#found-owner-name').fill(nomSurPiece);
+  // Numéro et date de naissance recopiés de la pièce : le numéro reste masqué à la propriétaire jusqu'au paiement
+  await amadou.locator('#submit-declaration-btn').click();
+  await expect(amadou.locator('#found-number-cni-error')).toContainText('numéro');
+  await expect(amadou.locator('#found-birth-date-error')).toContainText('date de naissance');
+  await amadou.locator('#found-number-cni').fill(NUMERO);
+  await amadou.locator('#found-birth-date').fill('1994-03-02');
   await amadou.locator('#submit-declaration-btn').click();
   await amadou.locator('#decl-date').fill(DATE_DECOUVERTE);
   await amadou.locator('#decl-place').fill('Plateau, gare Sotra');
@@ -92,9 +90,9 @@ test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ 
   const declaration = amadou.waitForResponse(
     r => r.url().endsWith('/api/v1/document/decouvertes/') && r.request().method() === 'POST'
   );
+  await choisirOperateur(amadou);
   await amadou.locator('#confirm-fee-payment-btn').click();
   expect((await (await declaration).json()).numero_document).toBe(NUMERO);
-  await amadou.unroute('**/api/v1/document/decouvertes/');
   await expect(amadou.getByText('Annonce activée')).toBeVisible();
 
   // 2. Aya, sans compte, déclare sa perte : la carte est retrouvée aussitôt
@@ -134,8 +132,7 @@ test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ 
   const { piece: original } = await pieceTrouvee(dossiersAmadou);
   expect(original.numero_document).toBe(NUMERO);
   for (const url of [original.photo_document, original.photo_document_verso]) {
-    expect(url).toMatch(/\/media\//);
-    expect(url).not.toContain('/apercus/');
+    expect(url).toMatch(LIEN_SIGNE);
   }
   await amadou.getByRole('button', { name: 'Accorder' }).click();
   await expect(amadou.getByText('Personne ne réclame vos pièces pour le moment.')).toBeVisible();
@@ -145,15 +142,15 @@ test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ 
   await aya.goto('/espace/pieces-retrouvees');
 
   // Avant paiement, l'API ne lui donne ni le numéro complet ni l'adresse des photos
-  // d'origine : seulement la fin du numéro et un aperçu flouté (media/apercus/)
+  // d'origine : seulement la fin du numéro et un aperçu flouté (autre lien signé)
   const { piece: vueAvant, brut: brutAvant } = await pieceTrouvee(avantPaiement);
   expect(vueAvant.numero_document).toBe(NUMERO_MASQUE);
   expect(brutAvant).not.toContain(NUMERO);
   for (const url of [vueAvant.photo_document, vueAvant.photo_document_verso]) {
-    expect(url).toMatch(/\/media\/apercus\/[0-9a-f]{32}[^/]*\.jpg$/);
+    expect(url).toMatch(LIEN_SIGNE);
   }
   for (const url of [original.photo_document, original.photo_document_verso]) {
-    expect(brutAvant).not.toContain(nomDuFichier(url));
+    expect(brutAvant).not.toContain(jetonDu(url));
   }
   // L'aperçu existe vraiment : la personne ne voit pas une image cassée
   const imageApercu = await aya.request.get(vueAvant.photo_document);
@@ -164,7 +161,8 @@ test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ 
   await verifierAccessibilite(aya, 'pièces retrouvées');
   await aya.getByRole('button', { name: /Oui, payer/ }).click();
   await verifierAccessibilite(aya, 'paiement');
-  await aya.getByRole('radio', { name: /^1[\s ]000 F$/ }).click();
+  await aya.getByRole('radio', { name: /^\+1[\s ]000$/ }).click();
+  await choisirOperateur(aya, 'Moov Money');
   await aya.locator('#pay-submit').click();
   await expect(aya.getByText('Récompense consignée')).toBeVisible();
 
@@ -193,15 +191,22 @@ test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ 
   const codeDepot = (await amadou.locator('p:text("Code à donner à l\'agent") + p').textContent())!.trim();
   expect(codeDepot).toMatch(/^DEP-\d{6}$/);
 
-  // 7. L'agent se connecte par SMS et enregistre le dépôt, photo à l'appui
+  // 7. L'agent se connecte avec son matricule et son mot de passe provisoire, le
+  //    remplace (première connexion), puis enregistre le dépôt, photo à l'appui.
+  //    Les projets dev et build partagent le backend : le mot de passe provisoire est redonné à chaque passage.
+  donnees('agent_provisoire', 'E2E-001', 'Provisoire-E2E-01');
   await agent.goto('/commissariat');
   await accepterConditions(agent);
-  await agent.locator('#agent-phone').fill('07 00 00 00 99');
-  await agent.locator('#commissariat-send-code-btn').click();
-  const notice = agent.getByText(/votre code est \d{6}/);
-  await expect(notice).toBeVisible();
-  await agent.locator('#agent-code').fill((await notice.textContent())!.match(/(\d{6})/)![1]);
+  await agent.locator('#agent-matricule').fill('e2e-001');
+  await agent.locator('#agent-password').fill('pas-le-bon');
   await agent.locator('#commissariat-login-btn').click();
+  await expect(agent.getByRole('alert').filter({ hasText: 'Matricule ou mot de passe incorrect' })).toBeVisible();
+  await agent.locator('#agent-password').fill('Provisoire-E2E-01');
+  await agent.locator('#commissariat-login-btn').click();
+  await expect(agent.getByRole('heading', { name: 'Choisissez votre mot de passe' })).toBeVisible();
+  await agent.locator('#agent-new-password').fill('Garde-Abobo-2026');
+  await agent.locator('#agent-new-password-confirm').fill('Garde-Abobo-2026');
+  await agent.locator('#commissariat-change-password-btn').click();
   await expect(agent.getByRole('button', { name: /Enregistrer un dépôt/ }).first()).toBeVisible();
   await verifierAccessibilite(agent, 'tableau de bord agent');
   await agent.getByRole('button', { name: /Enregistrer un dépôt/ }).first().click();
@@ -241,8 +246,9 @@ test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ 
   // Récompense payée : le numéro complet et les photos d'origine
   const { piece: vueApres } = await pieceTrouvee(apresPaiement);
   expect(vueApres.numero_document).toBe(NUMERO);
-  expect(vueApres.photo_document).toBe(original.photo_document);
-  expect(vueApres.photo_document_verso).toBe(original.photo_document_verso);
+  // L'adresse d'une photo change avec son expiration : on compare le fichier désigné
+  expect(fichierDuLien(vueApres.photo_document)).toBe(fichierDuLien(original.photo_document));
+  expect(fichierDuLien(vueApres.photo_document_verso)).toBe(fichierDuLien(original.photo_document_verso));
   const codeRetrait = (await aya.locator('p:text("Allez la chercher avec ce code :") + p').textContent())!.trim();
   expect(codeRetrait).toMatch(/^RET-\d{6}$/);
 
@@ -278,7 +284,7 @@ test('une pièce trouvée, réclamée, payée, déposée puis rendue', async ({ 
   await expect(equipe.getByText('Restitutions', { exact: true })).toBeVisible();
   await verifierAccessibilite(equipe, 'supervision');
 
-  // 11. Amadou reçoit sa récompense, pourboire compris : 4 000 + 1 000 F (550 F vont à la police)
+  // 11. Amadou reçoit sa récompense, pourboire compris : 2 500 + 1 000 F (300 F vont à la police)
   await amadou.goto('/espace/argent');
-  await expect(amadou.getByText(/5[\s ]000 F/).first()).toBeVisible();
+  await expect(amadou.getByText(/3[\s\u202f\u00a0]500 F/).first()).toBeVisible();
 });

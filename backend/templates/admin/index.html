@@ -1,0 +1,140 @@
+{% extends 'admin/base.html' %}
+{% load i18n %}
+
+{% comment %}
+  Tableau de bord du back-office KLATA (thème django-unfold).
+  Les chiffres viennent de klata/tableau_de_bord.py (variables kl_*).
+  Styles regroupés ci-dessous, préfixés .kl- : ils ne touchent pas au reste de l'admin.
+{% endcomment %}
+
+{% block title %}Tableau de bord | {{ site_title|default:_('Django site admin') }}{% endblock %}
+
+{% block branding %}
+    {% include "unfold/helpers/site_branding.html" %}
+{% endblock %}
+
+{% block content %}
+
+<div class="kl">
+  <div class="kl-entete">
+    <div>
+      <p class="kl-date">{{ kl_date|date:"l j F Y"|capfirst }}</p>
+      <h1 class="kl-h1">Tableau de bord</h1>
+    </div>
+  </div>
+
+  {# ------------------------------------------------ Indicateurs #}
+  <section class="kl-grille" aria-label="Indicateurs">
+    <div class="kl-carte kl-sequestre">
+      <p class="kl-etiquette" style="color: rgba(224,231,255,0.8)">Argent en séquestre</p>
+      <p class="kl-montant">{{ kl_sequestre }}</p>
+      <p style="margin: 12px 0 0; font-size: 13px; color: rgba(224,231,255,0.8)">{{ kl_sequestre_dossiers }} dossier{{ kl_sequestre_dossiers|pluralize }} en attente de remise</p>
+    </div>
+    {% for k in kl_indicateurs %}
+      <a class="kl-carte kl-indicateur" href="{{ k.lien }}">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px">
+          <p class="kl-sous">{{ k.label }}</p>
+          <span class="kl-puce kl-{{ k.sens }}" title="Évolution sur 30 jours">{{ k.tendance }}</span>
+        </div>
+        <p class="kl-valeur">{{ k.valeur }}</p>
+        <p class="kl-sous">{{ k.mois }} ces 30 derniers jours</p>
+      </a>
+    {% endfor %}
+  </section>
+
+  {# ------------------------------------------------ Graphique + à traiter #}
+  <section class="kl-rangee">
+    <div class="kl-carte kl-large">
+      <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+        <h2 class="kl-h2">Déclarations, 14 derniers jours</h2>
+        <div class="kl-legende">
+          <span><i class="kl-carre" style="background: #E86A2E"></i>Perdus</span>
+          <span><i class="kl-carre" style="background: #0A2463"></i>Trouvés</span>
+        </div>
+      </div>
+      <div class="kl-graphe" role="img" aria-label="Déclarations de documents perdus et trouvés sur les 14 derniers jours">
+        {% for j in kl_jours %}
+          <div class="kl-jour" title="{{ j.titre }}">
+            <span class="kl-barre" style="background: #E86A2E; height: {{ j.perdus }}%"></span>
+            <span class="kl-barre" style="background: #0A2463; height: {{ j.trouves }}%"></span>
+          </div>
+        {% endfor %}
+      </div>
+      <div class="kl-axes" aria-hidden="true">
+        {% for j in kl_jours %}<span>{{ j.label }}</span>{% endfor %}
+      </div>
+    </div>
+
+    <div class="kl-carte kl-etroit" style="display: flex; flex-direction: column; gap: 4px">
+      <h2 class="kl-h2" style="margin-bottom: 8px">À traiter</h2>
+      {% for t in kl_taches %}
+        <a class="kl-tache" href="{{ t.lien }}">
+          <span class="kl-tuile kl-{{ t.ton }}"><span class="material-symbols-outlined" aria-hidden="true">{{ t.icone }}</span></span>
+          <span style="flex: 1; min-width: 0">
+            <span style="display: block; font-size: 14px; font-weight: 600">{{ t.titre }}</span>
+            <span style="display: block; font-size: 12px; color: #475569">{{ t.detail }}</span>
+          </span>
+          <span class="kl-compte{% if not t.nombre %} kl-zero{% endif %}">{{ t.nombre }}</span>
+        </a>
+      {% endfor %}
+    </div>
+  </section>
+
+  {# ------------------------------------------------ Derniers dossiers + commissariats #}
+  <section class="kl-rangee">
+    <div class="kl-carte kl-large">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+        <h2 class="kl-h2">Derniers dossiers</h2>
+        <a href="{{ kl_dossiers_lien }}" style="font-size: 13px; font-weight: 600; color: #0A2463">Tout voir</a>
+      </div>
+      {% if kl_dossiers %}
+        <div style="margin-top: 16px; overflow-x: auto">
+          <table class="kl-table">
+            <thead>
+              <tr>
+                <th scope="col">Dossier</th>
+                <th scope="col">Document</th>
+                <th scope="col">Commissariat</th>
+                <th scope="col">Statut</th>
+                <th scope="col">Montant</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for d in kl_dossiers %}
+                <tr>
+                  <td><a class="kl-mono" href="{{ d.lien }}">{{ d.code }}</a></td>
+                  <td style="font-weight: 600">{{ d.document }}</td>
+                  <td style="color: #475569">{{ d.poste }}</td>
+                  <td><span class="kl-puce kl-{% if d.ton == 'sequestre' %}sequestre-puce{% else %}{{ d.ton }}{% endif %}">{{ d.statut }}</span></td>
+                  <td style="font-weight: 700; font-variant-numeric: tabular-nums">{{ d.montant }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="kl-vide">Aucun dossier pour le moment.</p>
+      {% endif %}
+    </div>
+
+    <div class="kl-carte kl-etroit" style="display: flex; flex-direction: column; gap: 16px">
+      <h2 class="kl-h2">Commissariats les plus actifs</h2>
+      {% for p in kl_commissariats %}
+        <div>
+          <div style="display: flex; justify-content: space-between; gap: 12px; font-size: 14px">
+            <span style="font-weight: 600">{{ p.nom }}</span>
+            <span style="color: #475569; font-variant-numeric: tabular-nums">{{ p.depots }} dépôt{{ p.depots|pluralize }}</span>
+          </div>
+          <div class="kl-jauge"><span style="width: {{ p.largeur }}%"></span></div>
+        </div>
+      {% empty %}
+        <p class="kl-vide">Aucun dépôt enregistré pour le moment.</p>
+      {% endfor %}
+      <div style="margin-top: auto; padding: 14px; border-radius: 16px; background: #F8FAFC; display: flex; align-items: center; justify-content: space-between; gap: 12px">
+        <span style="font-size: 13px; color: #475569">Part police à reverser</span>
+        <span style="font-size: 16px; font-weight: 800">{{ kl_part_police }}</span>
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}

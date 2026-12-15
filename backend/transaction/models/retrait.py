@@ -8,7 +8,7 @@ from base.utils import valider_telephone_ci
 class Retrait(StandardModel):
     """
     Demande de retrait des récompenses vers Mobile Money. En attendant l'API de
-    versement Genius Pay, l'administration effectue le transfert à la main puis
+    transfert Jèko, l'administration effectue le transfert à la main puis
     marque la demande payée (ou la rejette : le montant revient au solde).
     """
 

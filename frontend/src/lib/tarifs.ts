@@ -63,6 +63,8 @@ function versConfig(type: ApiTypeDocument): DocumentTypeConfig | null {
     inventorShare: entier(type.montant_inventeur),
     policeShare: entier(type.part_police),
     klataCommission: entier(type.commission_klata),
+    // Prix en pack non réglé (0) ou illisible : la pièce compte à son tarif unitaire
+    packPrice: entier(type.prix_pack) > 0 ? entier(type.prix_pack) : undefined,
   };
   const montants = [config.rewardAmount, config.inventorShare, config.policeShare, config.klataCommission];
   return id && montants.every(Number.isFinite) ? config : null;

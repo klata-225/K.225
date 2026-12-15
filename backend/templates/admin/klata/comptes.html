@@ -1,0 +1,89 @@
+{% extends 'admin/klata/base.html' %}
+
+{% block surtitre %}Comptes{% endblock %}
+{% block titre %}Citoyens et identités{% endblock %}
+
+{% block actions %}
+  <a class="kl-bouton kl-bouton-clair" href="{{ lien_comptes }}">
+    <span class="material-symbols-outlined" aria-hidden="true">table_view</span>
+    Ouvrir la liste complète
+  </a>
+{% endblock %}
+
+{% block kl %}
+<section class="kl-carte">
+  <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+    <h2 class="kl-h2">Identités à vérifier</h2>
+    <span class="kl-puce {% if identites_nb %}kl-navy{% else %}kl-neutre{% endif %}">{{ identites_nb }} en attente</span>
+  </div>
+  <p class="kl-sous" style="margin-top: 6px">À valider avant le premier versement : le nom de la pièce doit correspondre au compte. La validation se fait depuis la fiche (action « Valider la pièce d’identité »).</p>
+
+  {% if identites %}
+    <div class="kl-cartes" style="margin-top: 18px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr))">
+      {% for i in identites %}
+        <article style="border-radius: 20px; padding: 16px; background: #F8FAFC; display: flex; flex-direction: column; gap: 14px">
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+            <a class="kl-photo" href="{{ i.recto|default:'#' }}" target="_blank" rel="noopener noreferrer">{% if i.recto %}<img src="{{ i.recto }}" alt="Recto de la pièce de {{ i.nom }}">{% endif %}<span>Recto</span></a>
+            <a class="kl-photo" href="{{ i.verso|default:'#' }}" target="_blank" rel="noopener noreferrer">{% if i.verso %}<img src="{{ i.verso }}" alt="Verso de la pièce de {{ i.nom }}">{% endif %}<span>Verso</span></a>
+          </div>
+          <div>
+            <p style="margin: 0; font-weight: 700">{{ i.nom }}</p>
+            <p class="kl-sous" style="margin-top: 2px"><span class="kl-mono">{{ i.tel }}</span> · solde {{ i.solde }}</p>
+          </div>
+          <a class="kl-bouton kl-bouton-plein kl-bouton-petit" href="{{ i.lien }}">Vérifier dans la fiche</a>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="kl-vide">Aucune pièce d’identité en attente.</p>
+  {% endif %}
+</section>
+
+<section class="kl-carte kl-carte-table">
+  <form class="kl-filtres" method="get" role="search" style="justify-content: space-between">
+    <h2 class="kl-h2">Citoyens</h2>
+    <label class="kl-champ" style="flex: 0 1 340px">
+      <span class="material-symbols-outlined" aria-hidden="true">search</span>
+      <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Rechercher un compte</span>
+      <input type="search" name="q" value="{{ q }}" placeholder="Nom ou numéro">
+    </label>
+  </form>
+  {% if citoyens %}
+    <div style="overflow-x: auto">
+      <table class="kl-table">
+        <thead>
+          <tr>
+            <th scope="col">Citoyen</th>
+            <th scope="col">Téléphone</th>
+            <th scope="col">Déclarations</th>
+            <th scope="col">Identité</th>
+            <th scope="col">Solde</th>
+            <th scope="col">Inscrit le</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in citoyens %}
+            <tr>
+              <td><a class="kl-doc" href="{{ c.lien }}" style="color: #0F172A"><span class="kl-avatar kl-avatar-petit">{{ c.initiales }}</span>{{ c.nom }}</a></td>
+              <td class="kl-mono" style="color: #475569">{{ c.tel }}</td>
+              <td style="color: #475569">{{ c.declarations }}</td>
+              <td><span class="kl-puce kl-{{ c.ton }}">{{ c.identite }}</span></td>
+              <td style="font-weight: 700; font-variant-numeric: tabular-nums">{{ c.solde }}</td>
+              <td style="color: #475569">{{ c.date|date:"j M Y" }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="kl-vide">Aucun compte ne correspond.</p>
+  {% endif %}
+  <div class="kl-pied">
+    <span>{{ pagination.start_index }} à {{ pagination.end_index }} sur {{ pagination.paginator.count }}</span>
+    <div style="display: flex; gap: 8px">
+      {% if pagination.has_previous %}<a class="kl-bouton kl-bouton-clair kl-bouton-petit" href="?q={{ q|urlencode }}&amp;page={{ pagination.previous_page_number }}">Précédent</a>{% endif %}
+      {% if pagination.has_next %}<a class="kl-bouton kl-bouton-plein kl-bouton-petit" href="?q={{ q|urlencode }}&amp;page={{ pagination.next_page_number }}">Suivant</a>{% endif %}
+    </div>
+  </div>
+</section>
+{% endblock %}

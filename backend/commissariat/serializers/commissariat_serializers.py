@@ -1,3 +1,4 @@
+from base.fichiers import FichiersPrivesMixin
 from base.utils import valider_taille_image
 from rest_framework import serializers
 
@@ -31,8 +32,19 @@ class AgentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Agent
-        fields = ['id', 'matricule', 'nom', 'grade', 'grade_libelle', 'telephone', 'commissariat']
+        fields = ['id', 'matricule', 'nom', 'grade', 'grade_libelle', 'telephone', 'commissariat',
+                  'mot_de_passe_provisoire']
         read_only_fields = fields
+
+
+class ConnexionAgentSerializer(serializers.Serializer):
+    matricule = serializers.CharField(max_length=30)
+    mot_de_passe = serializers.CharField(max_length=128, trim_whitespace=False)
+
+
+class ChangementMotDePasseSerializer(serializers.Serializer):
+    actuel = serializers.CharField(max_length=128, trim_whitespace=False)
+    nouveau = serializers.CharField(max_length=128, trim_whitespace=False)
 
 
 def _nom_compte(compte):
@@ -41,8 +53,8 @@ def _nom_compte(compte):
     return compte.get_full_name() or compte.telephone
 
 
-class DepotSerializer(serializers.ModelSerializer):
-    """Ligne du registre du poste."""
+class DepotSerializer(FichiersPrivesMixin, serializers.ModelSerializer):
+    """Ligne du registre du poste. Photo du dépôt : lien signé de courte durée (base/fichiers.py)."""
     code_depot = serializers.CharField(source='dossier.code_depot', read_only=True)
     type_document = serializers.SerializerMethodField()
     numero_document = serializers.SerializerMethodField()
@@ -143,7 +155,7 @@ class DossierGuichetSerializer(serializers.Serializer):
                 'date': dossier.rdv_date,
             },
             'date_limite_depot': dossier.date_limite_depot,
-            'depot': DepotSerializer(depot).data if depot else None,
+            'depot': DepotSerializer(depot, context=self.context).data if depot else None,
         }
 
 
@@ -179,6 +191,11 @@ class ReclamationGuichetSerializer(serializers.Serializer):
         if not code:
             raise serializers.ValidationError({'code_retrait': "Saisissez le code de retrait du propriétaire."})
         return {'code_retrait': code}
+
+
+class NonConformiteSerializer(serializers.Serializer):
+    """L'agent constate que la pièce gardée ne correspond pas au dossier."""
+    remarque = serializers.CharField(max_length=200, required=False, allow_blank=True)
 
 
 class ValidationRestitutionSerializer(serializers.Serializer):

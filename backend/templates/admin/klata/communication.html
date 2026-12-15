@@ -1,0 +1,70 @@
+{% extends 'admin/klata/base.html' %}
+
+{% block surtitre %}Communication{% endblock %}
+{% block titre %}SMS, notifications et témoignages{% endblock %}
+
+{% block kl %}
+<section class="kl-chiffres" aria-label="Chiffres">
+  {% for c in chiffres %}
+    <div class="kl-chiffre"><p>{{ c.label }}</p><strong>{{ c.valeur }}</strong></div>
+  {% endfor %}
+</section>
+
+<section class="kl-rangee" style="align-items: flex-start">
+  <div class="kl-carte kl-carte-table kl-large">
+    <div class="kl-filtres" style="justify-content: space-between">
+      <h2 class="kl-h2">Derniers SMS</h2>
+      <a class="kl-lien" href="{{ lien_sms }}">Tout voir</a>
+    </div>
+    {% if sms %}
+      <div style="overflow-x: auto">
+        <table class="kl-table">
+          <thead>
+            <tr>
+              <th scope="col">Destinataire</th>
+              <th scope="col">Message</th>
+              <th scope="col">Heure</th>
+              <th scope="col">Statut</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for s in sms %}
+              <tr>
+                <td class="kl-mono"><a href="{{ s.lien }}" style="color: #334155">{{ s.tel }}</a></td>
+                <td style="max-width: 360px; color: #334155">{{ s.texte }}</td>
+                <td style="color: #475569; white-space: nowrap">{{ s.heure|date:"j M · H:i" }}</td>
+                <td><span class="kl-puce kl-{{ s.ton }}">{{ s.statut }}</span></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="kl-vide">Aucun SMS envoyé pour le moment.</p>
+    {% endif %}
+  </div>
+
+  <aside class="kl-etroit" aria-label="Témoignages" style="display: flex; flex-direction: column; gap: 12px">
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+      <h2 class="kl-h2">Derniers témoignages</h2>
+      <a class="kl-lien" href="{{ lien_temoignages }}">Tout voir</a>
+    </div>
+    {% for t in temoignages %}
+      <article class="kl-carte" style="padding: 18px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; align-items: center; gap: 10px">
+          <span class="kl-avatar kl-avatar-petit" style="background: #FEF3EC; color: #C2410C">{{ t.initiales }}</span>
+          <div style="flex: 1; min-width: 0">
+            <p style="margin: 0; font-size: 14px; font-weight: 700">{{ t.nom }}</p>
+            <p class="kl-sous" style="font-size: 12px"><span class="kl-etoiles" aria-label="{{ t.note }} sur 5">{% for etoile in "12345" %}{% if forloop.counter <= t.note %}★{% else %}☆{% endif %}{% endfor %}</span> · {{ t.role }}</p>
+          </div>
+          <span class="kl-puce {% if t.publie %}kl-ok{% else %}kl-neutre{% endif %}">{% if t.publie %}Publié{% else %}Masqué{% endif %}</span>
+        </div>
+        <p style="margin: 0; font-size: 14px; line-height: 1.55; color: #334155">« {{ t.texte|truncatechars:220 }} »</p>
+        <a class="kl-bouton kl-bouton-clair kl-bouton-petit" href="{{ t.lien }}">{% if t.publie %}Masquer ou modifier{% else %}Publier ou modifier{% endif %}</a>
+      </article>
+    {% empty %}
+      <div class="kl-carte"><p class="kl-vide">Aucun témoignage pour le moment.</p></div>
+    {% endfor %}
+  </aside>
+</section>
+{% endblock %}

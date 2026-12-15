@@ -28,7 +28,7 @@ test('retrait : vers le numéro du compte sans code, vers un autre numéro avec 
   const inventeur = telephone(40);
   const autreNumero = telephone(42);
   const { disponible } = donnees('gain', inventeur.api, telephone(41).api, poste(4));
-  expect(disponible).toBe(4000);
+  expect(disponible).toBe(2500);
   donnees('identite', inventeur.api);
   const envois = suivreRetraits(page);
 
@@ -45,7 +45,7 @@ test('retrait : vers le numéro du compte sans code, vers un autre numéro avec 
   await page.locator('#withdraw-submit').click();
   expect((await premier).status()).toBe(201);
   expect(envois[0].postDataJSON()).not.toHaveProperty('code');
-  await expect(page.getByText('Demandés sur')).toBeVisible();
+  await expect(page.getByText('Demande envoyée')).toBeVisible();
   await page.getByRole('button', { name: 'Terminer' }).click();
 
   // 2. Vers un autre numéro : encadré du code
@@ -85,7 +85,7 @@ test('retrait : vers le numéro du compte sans code, vers un autre numéro avec 
   await page.locator('#withdraw-submit').click();
   expect((await refus).status()).toBe(400);
   await expect(page.locator('#withdraw-code-error')).toHaveText(MESSAGE_CODE_FAUX);
-  await expect(page.getByText('Demandés sur')).toHaveCount(0);
+  await expect(page.getByText('Demande envoyée')).toHaveCount(0);
 
   // Bon code : demande acceptée, vers l'autre numéro
   await page.locator('#withdraw-code').fill(code);
@@ -94,18 +94,18 @@ test('retrait : vers le numéro du compte sans code, vers un autre numéro avec 
   const reponse = await accepte;
   expect(reponse.status()).toBe(201);
   expect(envois.at(-1)!.postDataJSON()).toMatchObject({ telephone: autreNumero.api, code, montant: '1000' });
-  await expect(page.getByText('Demandés sur')).toBeVisible();
+  await expect(page.getByText('Demande envoyée')).toBeVisible();
   await expect(page.getByText(autreNumero.api)).toBeVisible();
 
-  // Solde : 4 000 − 2 × 1 000
-  expect(Number((await lireApi(page, '/api/v1/transaction/portefeuille/')).disponible)).toBe(2000);
+  // Solde : 2 500 − 2 × 1 000
+  expect(Number((await lireApi(page, '/api/v1/transaction/portefeuille/')).disponible)).toBe(500);
 });
 
 test('suppression du compte : refusée avec de l\'argent sur le solde, message affiché, compte intact', async ({ page }) => {
   const inventeur = telephone(43);
   donnees('gain', inventeur.api, telephone(44).api, poste(5));
   await connecter(page, inventeur.saisie);
-  await page.goto('/espace');
+  await page.goto('/espace/parametres');
 
   await page.locator('#account-delete-open').click();
   const confirmation = page.locator('#account-delete-confirm');
@@ -140,7 +140,7 @@ test('suppression du compte : acceptée sans argent en jeu, déconnecté, ancien
   const titulaire = telephone(45);
   donnees('compte', titulaire.api);
   await connecter(page, titulaire.saisie);
-  await page.goto('/espace');
+  await page.goto('/espace/parametres');
   const avant = (await jetons(page))!;
 
   await page.locator('#account-delete-open').click();

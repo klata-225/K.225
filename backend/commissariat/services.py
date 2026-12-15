@@ -225,6 +225,33 @@ def signer_decharge(proprietaire, jeton):
     return depot
 
 
+MOTIF_NON_CONFORME = "la pièce déposée ne correspond pas à votre dossier"
+
+
+def declarer_non_conforme(agent, depot_id, remarque=''):
+    """
+    Au guichet, la pièce gardée ne correspond pas au dossier (ce n'est pas celle
+    du propriétaire) : tout est annulé. Le dossier passe en « remboursé », la
+    pièce reste au poste (dépôt en litige), la perte du propriétaire repart en
+    recherche et la personne qui a déposé la pièce ne touche rien.
+    """
+    with db_transaction.atomic():
+        depot = _depot_au_guichet(agent, depot_id)
+        dossier = depot.dossier
+        depot.jeton_decharge = ''
+        depot.agent_restitution = agent
+        depot.save(update_fields=['jeton_decharge', 'agent_restitution', 'updated_at'])
+        journaliser('non_conforme', agent=agent, depot=depot, remarque=remarque.strip()[:200])
+        services_dossier.rembourser(dossier.pk, motif=MOTIF_NON_CONFORME, forcer=True)
+        notifier(dossier.inventeur, 'PAIEMENT', "Dossier annulé",
+                 f"La pièce que vous avez déposée au {depot.commissariat.libelle} ne correspond pas au dossier : "
+                 f"le dossier est annulé et aucune récompense n'est versée.")
+        logger.warning("Dépôt %s déclaré non conforme par l'agent %s : dossier %s annulé.",
+                       depot.pk, agent.matricule, dossier.pk)
+    depot.refresh_from_db()
+    return depot
+
+
 def confirmer_restitution(agent, depot_id):
     """La décharge est signée : la pièce est remise et la récompense libérée."""
     with db_transaction.atomic():

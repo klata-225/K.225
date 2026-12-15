@@ -3,7 +3,7 @@
  * fonctionne et un lien partagé ouvre le bon écran.
  *
  * En production, le serveur web doit renvoyer index.html pour toutes ces
- * adresses (voir docs/A_FAIRE_AVANT_PRODUCTION.md).
+ * adresses (voir docs/DEPLOIEMENT.md).
  */
 const SECTION_PATHS: Record<string, string> = {
   home: '/',
@@ -22,13 +22,17 @@ const SECTION_PATHS: Record<string, string> = {
   'space-payments': '/espace/paiements',
   'space-pay': '/espace/payer',
   'space-notifications': '/espace/notifications',
+  'space-lost': '/espace/pertes',
+  'space-found': '/espace/trouvailles',
+  'space-account': '/espace/compte',
+  'space-settings': '/espace/parametres',
   commissariat: '/commissariat',
   supervision: '/supervision',
 };
 
 /**
  * Adresses de l'application. Le service worker ne met en cache que ces pages
- * (jamais /admin, /api, /media) : la liste lui est injectée au build (vite.config.ts).
+ * (jamais /admin ni /api, photos comprises) : la liste lui est injectée au build (vite.config.ts).
  */
 export const APP_PATHS: string[] = [...new Set(Object.values(SECTION_PATHS))];
 

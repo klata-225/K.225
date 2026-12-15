@@ -14,7 +14,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from base.utils import generer_code_numerique
-from document.matching import calculer_score, pays_compatibles
+from document.matching import pays_compatibles, score as score_correspondance
 from document.models.perdu import DeclarationPerte
 from document.models.trouver import DeclarationDecouverte
 from notification.services import notifier
@@ -51,7 +51,10 @@ def _liberer_perte(perte_id, sauf_dossier=None):
     if sauf_dossier is not None:
         autres = autres.exclude(pk=sauf_dossier)
     if not autres.exists():
-        DeclarationPerte.objects.filter(pk=perte_id, active=True).update(statut='en_recherche')
+        if DeclarationPerte.objects.filter(pk=perte_id, active=True).update(statut='en_recherche'):
+            # .update() ne déclenche pas le signal : la perte est rapprochée des pièces publiées entre-temps
+            from document.signals import lancer_rapprochement_perte
+            db_transaction.on_commit(lambda: lancer_rapprochement_perte(perte_id))
 
 
 def _remettre_a_disposition(dossier, motif):
@@ -68,9 +71,11 @@ def _remettre_a_disposition(dossier, motif):
     dossier.active = False
     dossier.save(update_fields=['active', 'updated_at'])
     if dossier.statut_acces == 'accorde' and dossier.declaration_decouverte_id:
-        DeclarationDecouverte.objects.filter(
-            pk=dossier.declaration_decouverte_id, statut='matche'
-        ).update(statut='en_attente')
+        decouverte_id = dossier.declaration_decouverte_id
+        if DeclarationDecouverte.objects.filter(pk=decouverte_id, statut='matche').update(statut='en_attente'):
+            # La pièce est de nouveau réclamable : les pertes déclarées entre-temps sont prévenues
+            from document.signals import lancer_rapprochement_decouverte
+            db_transaction.on_commit(lambda: lancer_rapprochement_decouverte(decouverte_id))
     _liberer_perte(dossier.declaration_perte_id, sauf_dossier=dossier.pk)
     logger.info("Dossier %s arrêté avant paiement : %s", dossier.pk, motif)
 
@@ -91,6 +96,12 @@ def _paiement_en_cours(dossier):
 
 
 # --- Demande d'accès -------------------------------------------------------------
+
+MESSAGE_SANS_CORRESPONDANCE = (
+    "Les informations de votre déclaration ne correspondent pas à cette pièce. Vérifiez le nom complet, "
+    "la date de naissance et le numéro indiqués dans votre déclaration de perte."
+)
+
 
 def reclamer(demandeur, decouverte, perte=None, infos=None):
     """
@@ -135,6 +146,12 @@ def reclamer(demandeur, decouverte, perte=None, infos=None):
         else:
             raise ErreurMetier("Décrivez votre perte pour que la personne puisse vérifier que la pièce est à vous.")
 
+        # Même règle que les alertes : seule une déclaration qui correspond à la pièce
+        # permet de la réclamer (sans dire quel élément diffère)
+        score = score_correspondance(perte, decouverte)
+        if score == 0:
+            raise ErreurMetier(MESSAGE_SANS_CORRESPONDANCE)
+
         type_doc = decouverte.type_document
         dossier = Transaction.objects.create(
             perdant=demandeur,
@@ -145,10 +162,7 @@ def reclamer(demandeur, decouverte, perte=None, infos=None):
             commission_klata=type_doc.commission_klata,
             part_police=type_doc.part_police,
             montant_inventeur=type_doc.montant_inventeur,
-            score_correspondance=calculer_score(
-                perte.numero_normalise, perte.nom_normalise,
-                decouverte.numero_normalise, decouverte.nom_normalise,
-            ),
+            score_correspondance=score,
             statut_acces='demande',
         )
         # Texte fixe : aucun contenu saisi par le demandeur ne part par SMS.
@@ -235,10 +249,13 @@ def annuler_demande(dossier_id, demandeur):
 
 # --- Paiements (récompense et frais d'annonce) ------------------------------------
 
-def lien_paiement_existant(objet):
-    """Lien récent encore en attente, à réutiliser plutôt que d'en créer un autre."""
+def lien_paiement_existant(objet, moyen=''):
+    """
+    Lien récent encore en attente, à réutiliser plutôt que d'en créer un autre
+    (double clic). Seulement pour le même opérateur : chaque lien Jèko mène à un opérateur.
+    """
     seuil = timezone.now() - timedelta(minutes=settings.LIEN_PAIEMENT_VALIDITE_MINUTES)
-    return objet.references_paiement.filter(statut='en_attente', created_at__gte=seuil).first()
+    return objet.references_paiement.filter(statut='en_attente', moyen=moyen, created_at__gte=seuil).first()
 
 
 def appliquer_pourboire(sequestre, pourboire):
@@ -264,7 +281,7 @@ def appliquer_pourboire(sequestre, pourboire):
     return sequestre
 
 
-def preparer_paiement_sequestre(sequestre, reference, lien):
+def preparer_paiement_sequestre(sequestre, reference, demande, moyen=''):
     with db_transaction.atomic():
         sequestre = Transaction.objects.select_for_update().get(pk=sequestre.pk)
         if sequestre.statut_acces != 'accorde' or not sequestre.active:
@@ -274,47 +291,50 @@ def preparer_paiement_sequestre(sequestre, reference, lien):
         if sequestre.lot_id and sequestre.lot.statut == 'en_attente':
             raise ErreurMetier("Cette pièce fait partie d'un pack : payez le pack.")
         ReferencePaiement.objects.create(
-            reference=reference, dossier=sequestre, montant=sequestre.montant_recompense, lien_paiement=lien,
+            reference=reference, dossier=sequestre, montant=sequestre.montant_recompense,
+            lien_paiement=demande.lien, id_prestataire=demande.id_prestataire, moyen=moyen,
         )
         sequestre.statut = 'en_attente'
         sequestre.reference_genius = reference
-        sequestre.lien_paiement = lien
+        sequestre.lien_paiement = demande.lien
         sequestre.save(update_fields=['statut', 'reference_genius', 'lien_paiement', 'updated_at'])
     return sequestre
 
 
-def preparer_paiement_lot(lot, reference, lien):
+def preparer_paiement_lot(lot, reference, demande, moyen=''):
     with db_transaction.atomic():
         lot = Lot.objects.select_for_update().get(pk=lot.pk)
         if lot.statut != 'en_attente':
             raise ErreurMetier("Ce pack n'est plus payable.")
         ReferencePaiement.objects.create(
-            reference=reference, lot=lot, montant=lot.montant_recompense, lien_paiement=lien,
+            reference=reference, lot=lot, montant=lot.montant_recompense,
+            lien_paiement=demande.lien, id_prestataire=demande.id_prestataire, moyen=moyen,
         )
         lot.reference_genius = reference
-        lot.lien_paiement = lien
+        lot.lien_paiement = demande.lien
         lot.save(update_fields=['reference_genius', 'lien_paiement', 'updated_at'])
     return lot
 
 
-def preparer_paiement_declaration(paiement, reference, lien):
+def preparer_paiement_declaration(paiement, reference, demande, moyen=''):
     with db_transaction.atomic():
         paiement = PaiementDeclaration.objects.select_for_update().get(pk=paiement.pk)
         if paiement.statut == 'paye':
             raise ErreurMetier("Ce paiement a déjà été effectué.")
         ReferencePaiement.objects.create(
-            reference=reference, paiement_declaration=paiement, montant=paiement.montant, lien_paiement=lien,
+            reference=reference, paiement_declaration=paiement, montant=paiement.montant,
+            lien_paiement=demande.lien, id_prestataire=demande.id_prestataire, moyen=moyen,
         )
         paiement.statut = 'en_attente'
         paiement.reference_genius = reference
-        paiement.lien_paiement = lien
+        paiement.lien_paiement = demande.lien
         paiement.save(update_fields=['statut', 'reference_genius', 'lien_paiement', 'updated_at'])
     return paiement
 
 
 def traiter_notification_paiement(reference, succes, montant):
     """
-    Applique une notification de paiement reçue de Genius Pay.
+    Applique le résultat d'un paiement (webhook Jèko relu par l'API, ou simulation).
     - Toute référence créée pour l'objet est reconnue (pas seulement la dernière).
     - Idempotent : une référence déjà traitée ne change plus rien.
     - Un succès est pris en compte même après un échec ; un succès sur un objet
@@ -625,14 +645,45 @@ def traiter_reponses_acces(maintenant=None):
     return relances, liberees
 
 
+def relancer_frais_impayes(maintenant=None):
+    """
+    Pièce déclarée mais frais d'annonce jamais payés : elle n'est pas publiée,
+    donc personne n'est prévenu. Une seule relance, après RELANCE_FRAIS_HEURES.
+    Renvoie le nombre de relances envoyées.
+    """
+    if not settings.FRAIS_DECLARATION_OBLIGATOIRES:
+        return 0
+    from document.matching import pertes_correspondantes
+    maintenant = maintenant or timezone.now()
+    relances = 0
+    for decouverte in DeclarationDecouverte.objects.filter(
+        active=True, statut='en_attente', frais_payes=False, relance_frais_envoyee=False,
+        created_at__lte=maintenant - timedelta(hours=settings.RELANCE_FRAIS_HEURES),
+    ).select_related('inventeur', 'type_document'):
+        if not DeclarationDecouverte.objects.filter(pk=decouverte.pk, relance_frais_envoyee=False).update(
+            relance_frais_envoyee=True,
+        ):
+            continue
+        if pertes_correspondantes(decouverte):
+            message = (f"Quelqu'un a déclaré la perte d'une pièce qui correspond à la {decouverte.type_document} "
+                       f"que vous avez trouvée. Activez votre annonce (100 FCFA) pour qu'il puisse la récupérer.")
+        else:
+            message = (f"Votre annonce pour la {decouverte.type_document} trouvée n'est pas encore active. "
+                       f"Activez-la (100 FCFA) pour que son propriétaire puisse la retrouver.")
+        notifier(decouverte.inventeur, 'PAIEMENT', "Activez votre annonce", message)
+        relances += 1
+    return relances
+
+
 def traiter_pieces_oubliees(maintenant=None):
     """
-    Pièces jamais réclamées ou jamais retirées :
-    - annonce sans réclamation depuis DECOUVERTE_DUREE_MAX_JOURS : close, et la
-      personne est invitée à remettre la pièce à un commissariat ou à l'administration ;
-    - pièce en garde depuis DEPOT_DUREE_MAX_JOURS : transférée à l'administration
-      émettrice ; la personne qui l'a trouvée a fait sa part, sa récompense est versée.
-    Renvoie (annonces closes, dépôts transférés).
+    Annonces jamais réclamées depuis DECOUVERTE_DUREE_MAX_JOURS : closes, et la
+    personne est invitée à remettre la pièce à un commissariat ou à l'administration.
+
+    Une pièce déposée mais jamais retirée n'est pas traitée ici : elle reste en
+    garde et la récompense reste bloquée. Rien n'est versé à l'inventeur sans
+    restitution au propriétaire ; l'équipe suit ces pièces dans la supervision.
+    Renvoie le nombre d'annonces closes.
     """
     maintenant = maintenant or timezone.now()
 
@@ -653,46 +704,62 @@ def traiter_pieces_oubliees(maintenant=None):
                  f"Merci de la remettre au commissariat le plus proche : elle sera transmise à l'administration.")
         closes += 1
 
-    from commissariat.models import Depot
-    transferes = 0
-    for depot in Depot.objects.filter(
-        statut='en_garde', date_depot__lte=maintenant - timedelta(days=settings.DEPOT_DUREE_MAX_JOURS),
-    ):
-        try:
-            transferer_depot(depot.pk)
-        except ErreurMetier:
+    return closes
+
+
+STATUTS_PERTE_SANS_SUITE = ('en_recherche', 'match_trouve')
+
+
+def traiter_pertes_sans_suite(maintenant=None):
+    """
+    Déclarations de perte restées sans suite (aucun dossier en cours) depuis
+    PERTE_DUREE_MAX_JOURS : le déclarant est prévenu PERTE_AVERTISSEMENT_JOURS
+    avant, puis la déclaration est close et ses données personnelles effacées
+    (loi n° 2013-450 : pas de conservation sans utilité). Le déclarant qui
+    cherche encore sa pièce la déclare à nouveau.
+    Renvoie (avertissements envoyés, déclarations closes).
+    """
+    from base.management.commands.purger_donnees import effacer_perte
+    from notification.services import alerter_contact
+
+    maintenant = maintenant or timezone.now()
+    preavis = timedelta(days=settings.PERTE_AVERTISSEMENT_JOURS)
+    en_cours = dossiers_actifs_sur(declaration_perte__isnull=False).values('declaration_perte')
+    sans_suite = DeclarationPerte.objects.filter(
+        active=True, statut__in=STATUTS_PERTE_SANS_SUITE,
+    ).exclude(pk__in=en_cours)
+
+    avertissements = 0
+    a_avertir = sans_suite.filter(
+        avertie_cloture_le__isnull=True,
+        created_at__lte=maintenant - timedelta(days=settings.PERTE_DUREE_MAX_JOURS) + preavis,
+    ).select_related('perdant', 'type_document')
+    for perte in a_avertir:
+        if not DeclarationPerte.objects.filter(pk=perte.pk, avertie_cloture_le__isnull=True).update(
+            avertie_cloture_le=maintenant,
+        ):
             continue
-        transferes += 1
-    return closes, transferes
+        titre = "Votre déclaration de perte va être close"
+        message = (
+            f"Votre déclaration de perte ({perte.type_document}, suivi {perte.reference_suivi}) est restée sans suite. "
+            f"Elle sera close le {timezone.localdate(maintenant + preavis):%d/%m/%Y} et ses informations effacées. "
+            f"Si vous cherchez toujours votre pièce, déclarez-la à nouveau sur KLATA."
+        )
+        if perte.perdant_id:
+            notifier(perte.perdant, 'MATCH', titre, message)
+        elif perte.telephone_contact:
+            alerter_contact(perte.telephone_contact, titre, message)
+        avertissements += 1
 
-
-def transferer_depot(depot_id):
-    """Pièce jamais retirée : transférée à l'administration, récompense versée à l'inventeur."""
-    from commissariat.models import Depot
-    with db_transaction.atomic():
-        depot = Depot.objects.select_for_update().select_related('commissariat').get(pk=depot_id)
-        if depot.statut != 'en_garde':
-            raise ErreurMetier("Seule une pièce en garde peut être transférée.")
-        sequestre = Transaction.objects.select_for_update().get(pk=depot.dossier_id)
-        if sequestre.statut != 'en_sequestre':
-            raise ErreurMetier("Le séquestre n'est pas payé.")
-        depot.statut = 'transferee'
-        depot.jeton_decharge = ''
-        depot.save(update_fields=['statut', 'jeton_decharge', 'updated_at'])
-        sequestre.statut = 'libere'
-        sequestre.date_liberation = timezone.now()
-        sequestre.save(update_fields=['statut', 'date_liberation', 'updated_at'])
-        _cloturer_declarations(sequestre)
-        notifier(sequestre.perdant, 'RDV', "Pièce transmise à l'administration",
-                 f"Votre pièce n'a pas été retirée au {depot.commissariat.libelle} dans le délai. Elle est "
-                 f"transmise à l'administration qui l'a délivrée : adressez-vous à elle pour la récupérer.")
-        notifier(sequestre.inventeur, 'LIBERATION', "Récompense libérée",
-                 f"La pièce que vous avez déposée n'a pas été retirée et a été transmise à l'administration. "
-                 f"Votre récompense de {sequestre.montant_inventeur} FCFA est disponible.")
-        from commissariat.journal import journaliser
-        journaliser('transfert', depot=depot)
-        logger.warning("Dépôt %s transféré à l'administration après %s jours.", depot.pk, settings.DEPOT_DUREE_MAX_JOURS)
-    return depot
+    closes = 0
+    for perte_id in sans_suite.filter(avertie_cloture_le__lte=maintenant - preavis).values_list('pk', flat=True):
+        with db_transaction.atomic():
+            # Même filtre au moment de clore : une réclamation arrivée entre-temps garde la déclaration
+            if not sans_suite.filter(pk=perte_id).update(statut='cloture'):
+                continue
+            effacer_perte(DeclarationPerte.objects.get(pk=perte_id))
+        closes += 1
+    return avertissements, closes
 
 
 # --- Libération et remboursement ---------------------------------------------------

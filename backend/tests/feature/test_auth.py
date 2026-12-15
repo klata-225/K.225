@@ -19,12 +19,13 @@ class OTPTestCase(BaseTestCase):
     def setUp(self):
         self.client = APIClient()
 
-    def envoyer(self, telephone=TEL, ip='10.0.0.1', **entetes):
-        return self.client.post(URL_ENVOYER, {'telephone': telephone},
+    def envoyer(self, telephone=TEL, ip='10.0.0.1', parcours='inscription', **entetes):
+        return self.client.post(URL_ENVOYER, {'telephone': telephone, 'parcours': parcours},
                                 format='json', REMOTE_ADDR=ip, **entetes)
 
-    def verifier(self, code, telephone=TEL):
-        return self.client.post(URL_VERIFIER, {'telephone': telephone, 'otp_code': code}, format='json')
+    def verifier(self, code, telephone=TEL, parcours='inscription'):
+        return self.client.post(URL_VERIFIER, {'telephone': telephone, 'otp_code': code, 'parcours': parcours},
+                                format='json')
 
     def nouveau_code(self, telephone=TEL):
         """Code connu : le vrai n'est jamais stocké en clair."""
@@ -44,9 +45,37 @@ class OTPTestCase(BaseTestCase):
     def test_code_expose_uniquement_si_configure(self):
         self.assertIn('otp', self.envoyer().json())
 
-    def test_type_de_compte_facultatif(self):
-        reponse = self.client.post(URL_ENVOYER, {'telephone': TEL}, format='json')
+    def test_connexion_sans_compte_refusee_sans_sms(self):
+        # Sans parcours indiqué, c'est une connexion : jamais de création par défaut
+        for donnees in ({'telephone': TEL}, {'telephone': TEL, 'parcours': 'connexion'}):
+            reponse = self.client.post(URL_ENVOYER, donnees, format='json')
+            self.assertEqual(reponse.status_code, 404)
+            self.assertEqual(reponse.json()['erreur'], "Ce numéro n'a pas de compte. Inscrivez-vous.")
+        self.assertFalse(CodeOTP.objects.filter(telephone=TEL).exists())
+
+    def test_inscription_d_un_numero_inscrit_refusee_sans_sms(self):
+        Compte.objects.create(telephone=TEL, username=TEL)
+        reponse = self.envoyer()
+        self.assertEqual(reponse.status_code, 409)
+        self.assertEqual(reponse.json()['erreur'], 'Ce numéro a déjà un compte. Connectez-vous.')
+        self.assertFalse(CodeOTP.objects.filter(telephone=TEL).exists())
+
+    def test_connexion_d_un_compte_existant(self):
+        Compte.objects.create(telephone=TEL, username=TEL)
+        self.assertEqual(self.envoyer(parcours='connexion').status_code, 200)
+        reponse = self.verifier(self.nouveau_code(), parcours='connexion')
         self.assertEqual(reponse.status_code, 200)
+        self.assertEqual(Compte.objects.filter(telephone=TEL).count(), 1)
+
+    def test_verification_en_connexion_ne_cree_pas_de_compte(self):
+        # Code valide obtenu par l'inscription, puis parcours changé à la vérification
+        self.assertEqual(self.envoyer().status_code, 200)
+        reponse = self.verifier(self.nouveau_code(), parcours='connexion')
+        self.assertEqual(reponse.status_code, 404)
+        self.assertFalse(Compte.objects.filter(telephone=TEL).exists())
+
+    def test_parcours_inconnu_refuse(self):
+        self.assertEqual(self.envoyer(parcours='autre').status_code, 400)
 
     def test_numero_invalide(self):
         self.assertEqual(self.envoyer('0700000001').status_code, 400)

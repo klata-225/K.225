@@ -1,16 +1,17 @@
 from django.contrib import admin
+from unfold.admin import ModelAdmin, TabularInline
 
 from localisation.models import Commune, Departement, District, JourFerie, Pays, Region, SousPrefecture, Ville
 
 
-class CommuneInline(admin.TabularInline):
+class CommuneInline(TabularInline):
     model = Commune
     extra = 0
     fields = ['nom', 'latitude', 'longitude', 'active']
 
 
 @admin.register(Ville)
-class VilleAdmin(admin.ModelAdmin):
+class VilleAdmin(ModelAdmin):
     """Activer `service_disponible` pour ouvrir KLATA dans une nouvelle ville."""
     list_display = ['nom', 'district', 'region', 'departement', 'population', 'service_disponible', 'active']
     list_filter = ['service_disponible', 'district']
@@ -21,7 +22,7 @@ class VilleAdmin(admin.ModelAdmin):
 
 
 @admin.register(JourFerie)
-class JourFerieAdmin(admin.ModelAdmin):
+class JourFerieAdmin(ModelAdmin):
     """
     Les fêtes musulmanes (Aïd el-Fitr, Tabaski, Maouloud, lendemain de la Nuit
     du Destin) sont à ajouter ici dès leur annonce officielle.
@@ -31,7 +32,7 @@ class JourFerieAdmin(admin.ModelAdmin):
     search_fields = ['libelle']
 
 
-class ReferentielAdmin(admin.ModelAdmin):
+class ReferentielAdmin(ModelAdmin):
     """Référentiel chargé par migration (sources : localisation/data/) : consultation et recherche seulement."""
 
     def has_add_permission(self, request):

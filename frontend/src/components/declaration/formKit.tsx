@@ -1,5 +1,6 @@
 import React from 'react';
-import { Check, IdCard, FileText, Award, CreditCard, FileUser, CarFront, Camera, RefreshCw } from 'lucide-react';
+import { Check, Camera, RefreshCw } from 'lucide-react';
+import { DocCarteGrise, DocCarteBancaire, DocAttestation, DocCni, DocPassport, DocPermis, FileText } from '../ui/icones';
 import { DOCUMENT_CONFIGS } from '../../data';
 
 export type Tone = 'accent' | 'success';
@@ -38,7 +39,15 @@ export function Field({ id, label, required, hint, error, className = '', childr
   );
 }
 
-const DOC_ICONS: Record<string, React.ElementType> = { IdCard, FileText, Award, CreditCard, FileUser, CarFront };
+/** Clés : noms d'icônes de `data.ts` (cni, passeport, permis, carte bancaire, attestation, carte grise). */
+const DOC_ICONS: Record<string, React.ElementType> = {
+  IdCard: DocCni,
+  FileText: DocPassport,
+  Award: DocPermis,
+  CreditCard: DocCarteBancaire,
+  FileUser: DocAttestation,
+  CarFront: DocCarteGrise,
+};
 export const SHORT_DOC_NAMES: Record<string, string> = {
   cni: "Carte d'identité",
   passport: 'Passeport',

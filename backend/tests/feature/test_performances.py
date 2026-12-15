@@ -45,10 +45,10 @@ class RequetesListesTestCase(DossierTestCase):
 
     def test_registre_du_poste(self):
         agent = self.ajouter_dossiers(2)
-        client = self.client_pour(agent.compte)
+        client = self.client_guichet(agent)
         peu = self.compter(client, '/api/v1/commissariat/depots/')
         Depot.objects.all().delete()
         Transaction.objects.exclude(pk=self.transaction.pk).delete()
         agent2 = self.ajouter_dossiers(12)
-        beaucoup = self.compter(self.client_pour(agent2.compte), '/api/v1/commissariat/depots/')
+        beaucoup = self.compter(self.client_guichet(agent2), '/api/v1/commissariat/depots/')
         self.assertLessEqual(beaucoup, peu + 1)  # +1 : profil de l'autre agent

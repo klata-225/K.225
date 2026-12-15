@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, ArrowRight, Check, ShieldCheck, Search, PartyPopper } from 'lucide-react';
-import { DOCUMENT_CONFIGS, POPULAR_CITIES } from '../data';
+import { DOCUMENT_CONFIGS } from '../data';
 import { User } from '../types';
 import Button from './ui/Button';
 import { documents, frais } from '../api/klata';
@@ -10,6 +10,9 @@ import { telephoneApi, telephoneValide } from '../api/conversion';
 import { nomComplet, lieuValide, MESSAGE_DETAILS_MASQUES, MESSAGE_NOM_INCOMPLET } from '../api/recherche';
 import { Field, inputClass, DocTypeGrid, PhotoSlot, SHORT_DOC_NAMES, docIcon } from './declaration/formKit';
 import FeePaymentModal from './declaration/FeePaymentModal';
+import IllustrationVide from './ui/IllustrationVide';
+import { MessagesSquare as IcoContact, Smartphone as IcoTelephone, WalletMinimal as IcoPortefeuille } from './ui/icones';
+import { PaymentMethod } from './payment/PaymentMethodPicker';
 import { CODE_COTE_IVOIRE, LieuInput, PaysSelect, SAUF_COTE_IVOIRE, usePays } from './declaration/localisationKit';
 
 interface DeclarationFormProps {
@@ -123,6 +126,14 @@ const emptyDoc = (): DocData => ({
 });
 const emptyDocs = () => Object.fromEntries(DOCUMENT_CONFIGS.map(d => [d.id, emptyDoc()])) as Record<string, DocData>;
 const today = () => new Date().toISOString().split('T')[0];
+/** Pièces qui portent la date de naissance du titulaire (pas la carte grise ni la carte bancaire) */
+const AVEC_NAISSANCE = ['cni', 'passport', 'license', 'attestation'];
+/** Pièces trouvées dont le numéro est recopié (exigé par le serveur) : il identifie la pièce sans ambiguïté */
+const NUMERO_LU: Record<string, string> = {
+  cni: "Numéro de la carte d'identité",
+  passport: 'Numéro du passeport',
+  license: 'Numéro du permis de conduire',
+};
 
 /** Message commun aux lieux de perte et de découverte */
 const MESSAGE_LIEU = "Indiquez un lieu d'au moins 2 caractères avec au moins une lettre, par exemple « Rue 12, Cocody ».";
@@ -181,6 +192,10 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
   const [foundIssuingCountry, setFoundIssuingCountry] = useState(CODE_COTE_IVOIRE);
   /** Carte grise trouvée : immatriculation, exigée par le serveur */
   const [foundPlate, setFoundPlate] = useState('');
+  /** Date de naissance inscrite sur la pièce trouvée (facultative) : évite de prévenir un homonyme */
+  const [foundBirthDate, setFoundBirthDate] = useState('');
+  /** Numéro recopié de chaque pièce trouvée qui en exige un (voir NUMERO_LU) */
+  const [foundNumbers, setFoundNumbers] = useState<Record<string, string>>({});
   const [showPayment, setShowPayment] = useState(false);
   const [isPaying, setIsPaying] = useState(false);
 
@@ -234,6 +249,8 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
     setVerso(null);
     setFoundIssuingCountry(CODE_COTE_IVOIRE);
     setFoundPlate('');
+    setFoundBirthDate('');
+    setFoundNumbers({});
     setDate(today());
     setPlace('');
     setDescription('');
@@ -304,6 +321,12 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
       else if (!nomComplet(foundOwnerName)) e.foundOwnerName = MESSAGE_NOM_INCOMPLET;
       if (foundDocTypes.includes('carte-grise') && !foundPlate.trim())
         e.foundPlate = "Indiquez le numéro d'immatriculation, par exemple 1234 AB 01.";
+      foundDocTypes.forEach(typeId => {
+        if (NUMERO_LU[typeId] && !(foundNumbers[typeId] ?? '').trim())
+          e[`foundNumber.${typeId}`] = 'Recopiez le numéro inscrit sur la pièce.';
+      });
+      if (foundDocTypes.some(typeId => AVEC_NAISSANCE.includes(typeId)) && !foundBirthDate)
+        e.foundBirthDate = 'Recopiez la date de naissance inscrite sur la pièce.';
     }
     if (step === 2) {
       if (isLoss && !telephoneValide(ownerPhone)) e.ownerPhone = 'Numéro ivoirien à 10 chiffres, par exemple 07 01 02 03 04.';
@@ -325,8 +348,10 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
           !isLoss && champ === 'pays_delivrance'
             ? 'foundIssuingCountry'
             : !isLoss && champ === 'numero_document'
-              ? 'foundPlate'
-              : API_FIELDS[champ];
+              ? docId && NUMERO_LU[docId] ? `foundNumber.${docId}` : 'foundPlate'
+              : !isLoss && champ === 'date_naissance'
+                ? 'foundBirthDate'
+                : API_FIELDS[champ];
         if (!key) return;
         const perDoc =
           (key === 'sharedName' && !useSharedName) ||
@@ -344,6 +369,7 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
             k === 'foundOwnerName' ||
             k === 'foundIssuingCountry' ||
             k === 'foundPlate' ||
+            k === 'foundBirthDate' ||
             k === 'sharedName' ||
             k.includes('.')
         );
@@ -430,14 +456,17 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
     setSearching(false);
   };
 
-  const confirmFoundPayment = async () => {
+  const confirmFoundPayment = async (method: PaymentMethod) => {
     setIsPaying(true);
     setSubmitError('');
     const ownerName = foundOwnerName.trim();
     let saved = false;
+    /** Pièce en cours d'enregistrement : une erreur du serveur s'affiche sous son champ */
+    let enCours: string | undefined;
     try {
       for (const typeId of foundDocTypes) {
         if (createdFound.current[typeId]) continue;
+        enCours = typeId;
         const decouverte = await documents.declarerDecouverte({
           typeDocument: typeId,
           nomSurDocument: ownerName,
@@ -447,19 +476,22 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
           photoRecto: recto ?? undefined,
           photoVerso: verso ?? undefined,
           paysDelivrance: typeId === 'passport' && countriesAvailable ? foundIssuingCountry || undefined : undefined,
-          numeroDocument: typeId === 'carte-grise' ? foundPlate.trim() : undefined,
+          numeroDocument:
+            typeId === 'carte-grise' ? foundPlate.trim() : NUMERO_LU[typeId] ? (foundNumbers[typeId] ?? '').trim() : undefined,
+          dateNaissance: AVEC_NAISSANCE.includes(typeId) ? foundBirthDate || undefined : undefined,
         });
         createdFound.current[typeId] = String(decouverte.id);
         saved = true;
       }
+      enCours = undefined;
       // Frais d'annonce : une seule opération pour toutes les pièces trouvées ensemble
-      await frais.payer(foundDocTypes.map(typeId => createdFound.current[typeId]));
+      await frais.payer(foundDocTypes.map(typeId => createdFound.current[typeId]), method);
       setShowPayment(false);
       setDone({ kind: 'found', ownerName, count: foundDocTypes.length });
       resetAll();
     } catch (error) {
       setShowPayment(false);
-      showApiError(error);
+      showApiError(error, enCours);
       if (Object.keys(createdFound.current).length > 0) {
         setSubmitError(`${errorText(error)} Votre annonce est enregistrée : relancez simplement le paiement.`);
       }
@@ -678,17 +710,49 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
               )}
             </div>
           ) : !isLoss && !currentUser ? (
-            <div className="p-6 sm:p-10 text-center">
-              <span className="mx-auto w-14 h-14 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center">
-                <ShieldCheck className="w-7 h-7" aria-hidden="true" />
-              </span>
-              <h2 className="mt-5 font-display text-2xl font-semibold text-slate-900">Connectez-vous pour continuer</h2>
-              <p className="mt-2 text-slate-600 max-w-md mx-auto">
-                Votre numéro permet au propriétaire de vous retrouver et de vous verser la récompense. Connexion par code SMS, sans mot de passe.
-              </p>
-              <Button variant="success" size="lg" className="mt-8 w-full sm:w-auto" onClick={() => onTriggerAuth('login')} id="form-inventeur-login-btn">
-                Se connecter avec mon numéro
-              </Button>
+            <div className="px-5 sm:px-10 pt-8 pb-7 sm:py-10">
+              <IllustrationVide sujet="trouve" />
+              <div className="text-center">
+                <p className="mt-4 text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Avant de déclarer</p>
+                <h2 className="mt-1.5 font-display text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900">Connectez-vous pour continuer</h2>
+              </div>
+
+              <ul className="mt-6 max-w-md mx-auto rounded-3xl bg-slate-50 divide-y divide-slate-200/70">
+                {[
+                  { icone: IcoContact, texte: 'Le propriétaire peut vous retrouver' },
+                  { icone: IcoPortefeuille, texte: 'Votre récompense arrive sur votre Mobile Money' },
+                  { icone: IcoTelephone, texte: 'Un code par SMS, sans mot de passe' },
+                ].map(({ icone: Icone, texte }) => (
+                  <li key={texte} className="flex items-center gap-3.5 px-4 py-3.5">
+                    <span className="w-10 h-10 rounded-xl bg-white text-emerald-700 flex items-center justify-center shrink-0 shadow-[0_1px_2px_rgba(15,23,42,0.06)]">
+                      <Icone className="w-5 h-5" aria-hidden="true" />
+                    </span>
+                    <span className="text-sm font-medium text-slate-800">{texte}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="mt-7 max-w-md mx-auto space-y-3">
+                <button
+                  type="button"
+                  onClick={() => onTriggerAuth('login')}
+                  id="form-inventeur-login-btn"
+                  className="w-full inline-flex items-center justify-center gap-2 h-13 min-h-12 px-6 rounded-full bg-gradient-to-b from-[#1D3A8A] to-[#0A2463] text-white text-[15px] font-semibold shadow-[0_10px_22px_-10px_rgba(10,36,99,0.65)] hover:brightness-110 active:scale-[0.99] transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+                >
+                  <IcoTelephone className="w-5 h-5" aria-hidden="true" />
+                  Se connecter avec mon numéro
+                </button>
+                <p className="text-center text-sm text-slate-500">
+                  Pas encore de compte ?{' '}
+                  <button
+                    type="button"
+                    onClick={() => onTriggerAuth('register')}
+                    className="min-h-11 font-semibold text-indigo-800 hover:text-indigo-950 underline-offset-4 hover:underline cursor-pointer"
+                  >
+                    Créer un compte
+                  </button>
+                </p>
+              </div>
             </div>
           ) : (
             <form onSubmit={handleSubmit} noValidate id="declaration-actual-form">
@@ -944,6 +1008,52 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
                           />
                         </Field>
 
+                        {foundDocTypes.filter(typeId => NUMERO_LU[typeId]).map(typeId => (
+                          <Field
+                            key={typeId}
+                            id={`found-number-${typeId}`}
+                            label={NUMERO_LU[typeId]}
+                            required
+                            error={errors[`foundNumber.${typeId}`]}
+                            hint="Recopiez-le tel qu’il est écrit sur la pièce."
+                          >
+                            <input
+                              id={`found-number-${typeId}`}
+                              value={foundNumbers[typeId] ?? ''}
+                              onChange={e => {
+                                const valeur = e.target.value;
+                                setFoundNumbers(n => ({ ...n, [typeId]: valeur }));
+                                clearError(`foundNumber.${typeId}`);
+                              }}
+                              autoComplete="off"
+                              spellCheck={false}
+                              className={inputClass(!!errors[`foundNumber.${typeId}`])}
+                            />
+                          </Field>
+                        ))}
+
+                        {foundDocTypes.some(t => AVEC_NAISSANCE.includes(t)) && (
+                          <Field
+                            id="found-birth-date"
+                            label="Date de naissance inscrite sur la pièce"
+                            required
+                            error={errors.foundBirthDate}
+                            hint="Elle évite de prévenir une autre personne qui porte le même nom."
+                          >
+                            <input
+                              id="found-birth-date"
+                              type="date"
+                              value={foundBirthDate}
+                              max={today()}
+                              onChange={e => {
+                                setFoundBirthDate(e.target.value);
+                                clearError('foundBirthDate');
+                              }}
+                              className={inputClass(!!errors.foundBirthDate)}
+                            />
+                          </Field>
+                        )}
+
                         {foundDocTypes.includes('passport') && countriesAvailable && (
                           <Field
                             id="found-issuingCountry"
@@ -997,19 +1107,15 @@ export default function DeclarationForm({ mode, onBack, backLabel = "Retour à l
                             <input id="decl-date" type="date" value={date} max={today()} onChange={e => { setDate(e.target.value); clearError('date'); }} className={inputClass(!!errors.date)} />
                           </Field>
                           <Field id="decl-place" label={isLoss ? 'Lieu de la perte' : 'Lieu de découverte'} required error={errors.place} className="sm:col-span-3">
-                            <input
+                            {/* Villes, communes et sous-préfectures de Côte d'Ivoire (saisie libre acceptée) */}
+                            <LieuInput
                               id="decl-place"
-                              list="decl-cities"
                               value={place}
-                              onChange={e => { setPlace(e.target.value); clearError('place'); }}
+                              onChange={texte => { setPlace(texte); clearError('place'); }}
+                              hasError={!!errors.place}
+                              describedBy={errors.place ? 'decl-place-error' : undefined}
                               placeholder="ex. Cocody Saint-Jean, Abidjan"
-                              className={inputClass(!!errors.place)}
                             />
-                            <datalist id="decl-cities">
-                              {[...new Set(POPULAR_CITIES)].map(city => (
-                                <option key={city} value={city} />
-                              ))}
-                            </datalist>
                           </Field>
                         </div>
                         <Field

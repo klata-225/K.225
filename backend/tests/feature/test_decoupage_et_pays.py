@@ -197,8 +197,9 @@ class PaysDeclarationsTestCase(BaseTestCase):
     def test_decouverte_avec_pays_de_delivrance(self):
         inventeur = self.client_pour(creer_compte())
         reponse = inventeur.post(URL_DECOUVERTES, {
-            'type_document': 'passport', 'nom_sur_document': 'Kouassi Aya Marie',
-            'date_decouverte': '2026-09-02', 'lieu_decouverte': 'Cocody', 'pays_delivrance': 'GH',
+            'type_document': 'passport', 'nom_sur_document': 'Kouassi Aya Marie', 'numero_document': 'P0123456',
+            'date_naissance': '1990-05-14', 'date_decouverte': '2026-09-02', 'lieu_decouverte': 'Cocody',
+            'pays_delivrance': 'GH',
         }, format='json')
         self.assertEqual(reponse.status_code, 201, reponse.content)
         self.assertEqual(reponse.json()['pays_delivrance'], 'GH')

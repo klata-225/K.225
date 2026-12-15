@@ -128,6 +128,9 @@ class DeclarationPerte(StandardModel):
         choices=StatutChoices.choices,
         default=StatutChoices.EN_RECHERCHE,
     )
+    # Perte restée sans suite : date de l'avertissement envoyé avant sa clôture
+    # (PERTE_DUREE_MAX_JOURS), close PERTE_AVERTISSEMENT_JOURS plus tard
+    avertie_cloture_le = models.DateTimeField(null=True, blank=True, verbose_name="Avertie de la clôture le")
 
     # Valeurs normalisées pour le rapprochement (calculées à l'enregistrement)
     numero_normalise = models.CharField(max_length=100, blank=True, editable=False, db_index=True)

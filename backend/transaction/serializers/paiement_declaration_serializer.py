@@ -7,6 +7,11 @@ from transaction.models.paiement_declaration import PaiementDeclaration
 class DeclarationsInventeurField(serializers.PrimaryKeyRelatedField):
     """N'accepte que les déclarations actives de l'inventeur connecté, pas encore payées."""
 
+    default_error_messages = {
+        **serializers.PrimaryKeyRelatedField.default_error_messages,
+        'does_not_exist': "Annonce introuvable, déjà payée, ou comprise dans un autre paiement en cours.",
+    }
+
     def get_queryset(self):
         request = self.context.get('request')
         if request is None or not request.user.is_authenticated:
@@ -38,7 +43,7 @@ class PaiementDeclarationSerializer(serializers.ModelSerializer):
             'id',
             'montant',        # fixé par FRAIS_DECLARATION_FCFA
             'statut',         # géré par le webhook
-            'lien_paiement',  # généré par Genius Pay
+            'lien_paiement',  # généré par Jèko
             'date_paiement',
             'created_at',
         ]

@@ -49,6 +49,11 @@ CHIFFREMENT_CLES = os.environ.get('CHIFFREMENT_CLES', '')
 EMPREINTE_CLE = os.environ.get('EMPREINTE_CLE', '')
 # Données personnelles des dossiers terminés effacées après ce délai (commande purger_donnees)
 DUREE_CONSERVATION_JOURS = int(os.environ.get('DUREE_CONSERVATION_JOURS', '365'))
+# Perte restée sans suite : close et purgée après N jours, avec un avertissement avant
+PERTE_DUREE_MAX_JOURS = int(os.environ.get('PERTE_DUREE_MAX_JOURS', '365'))
+PERTE_AVERTISSEMENT_JOURS = int(os.environ.get('PERTE_AVERTISSEMENT_JOURS', '15'))
+if not 0 < PERTE_AVERTISSEMENT_JOURS < PERTE_DUREE_MAX_JOURS:
+    raise ImproperlyConfigured("PERTE_AVERTISSEMENT_JOURS doit être positif et inférieur à PERTE_DUREE_MAX_JOURS.")
 # Version des conditions d'utilisation en vigueur : la changer fait redemander l'accord
 CGU_VERSION = os.environ.get('CGU_VERSION', '2026-10').strip()
 # Chemin de l'administration Django (obligatoire et différent de admin/ en production)
@@ -62,6 +67,8 @@ MAX_UPLOAD_IMAGE_MPX = int(os.environ.get('MAX_UPLOAD_IMAGE_MPX', '40'))
 # Application definition
 
 INSTALLED_APPS = [
+    # Thème du back-office (avant django.contrib.admin)
+    'unfold',
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
@@ -103,7 +110,8 @@ ROOT_URLCONF = 'klata.urls'
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [],
+        # Gabarits du projet en premier : tableau de bord du back-office
+        'DIRS': [BASE_DIR / 'templates'],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
@@ -209,10 +217,27 @@ USE_TZ = True
 # Static & media files
 
 STATIC_URL = '/static/'
-MEDIA_URL = '/media/'
-
 STATIC_ROOT = BASE_DIR / "staticfiles"
-MEDIA_ROOT = BASE_DIR / "media"
+
+# Fichiers envoyés (pièces d'identité, photos) : jamais publiés par le serveur web.
+# MEDIA_ROOT est un dossier hors de tout dossier servi (obligatoire en production,
+# chemin absolu) ; ils ne sont lisibles que par lien signé, /api/v1/fichiers/<jeton>/
+# (base/fichiers.py). MEDIA_URL n'est utilisé par aucune adresse.
+MEDIA_URL = '/media/'
+MEDIA_ROOT = Path(os.environ.get('MEDIA_ROOT', '').strip() or BASE_DIR / "media")
+STORAGES = {
+    'default': {'BACKEND': 'base.fichiers.StockagePrive'},
+    'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+}
+# Fichiers lisibles par le propriétaire (gunicorn) et son groupe (nginx), jamais par les
+# autres comptes du serveur (Django crée sinon les fichiers envoyés en 0644)
+FILE_UPLOAD_PERMISSIONS = 0o640
+FILE_UPLOAD_DIRECTORY_PERMISSIONS = 0o750
+# Durée de validité d'un lien signé vers un fichier envoyé
+FICHIERS_LIEN_DUREE_SECONDES = int(os.environ.get('FICHIERS_LIEN_DUREE_SECONDES', '600'))
+# Préfixe de l'emplacement nginx `internal` qui sert MEDIA_ROOT (ex. /fichiers-prives/) :
+# Django vérifie le lien et nginx envoie le fichier (X-Accel-Redirect). Vide : Django l'envoie lui-même.
+FICHIERS_X_ACCEL_PREFIX = os.environ.get('FICHIERS_X_ACCEL_PREFIX', '').strip()
 
 # Taille maximale d'une image téléversée (pièce d'identité, photo de document)
 MAX_UPLOAD_IMAGE_MB = int(os.environ.get('MAX_UPLOAD_IMAGE_MB', '5'))
@@ -240,9 +265,13 @@ REST_FRAMEWORK = {
         'lecture_publique': os.environ.get('THROTTLE_LECTURE_PUBLIQUE', '600/minute'),
         'user': os.environ.get('THROTTLE_USER', '120/minute'),
         'otp_burst': os.environ.get('THROTTLE_OTP', '5/minute'),
+        # Connexion des agents au guichet (matricule + mot de passe), par adresse IP
+        'connexion_agent': os.environ.get('THROTTLE_CONNEXION_AGENT', '10/minute'),
         'recherche': os.environ.get('THROTTLE_RECHERCHE', '10/minute'),
         'declaration_anonyme': os.environ.get('THROTTLE_DECLARATION_ANONYME', '5/hour'),
         'webhook': os.environ.get('THROTTLE_WEBHOOK', '120/minute'),
+        # Photos servies par lien signé (base/fichiers.py), par adresse IP
+        'fichiers': os.environ.get('THROTTLE_FICHIERS', '300/minute'),
     },
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 20,
@@ -296,6 +325,11 @@ SMS_OTP_MAX_PAR_HEURE = int(os.environ.get('SMS_OTP_MAX_PAR_HEURE', '500'))
 # ignoré si DEBUG est désactivé.
 EXPOSE_OTP = env_bool('EXPOSE_OTP', False) and DEBUG
 
+# Connexion des agents au guichet : essais faux de suite avant blocage du matricule,
+# et durée du blocage
+AGENT_CONNEXION_ECHECS_MAX = int(os.environ.get('AGENT_CONNEXION_ECHECS_MAX', '5'))
+AGENT_CONNEXION_BLOCAGE_MINUTES = int(os.environ.get('AGENT_CONNEXION_BLOCAGE_MINUTES', '15'))
+
 # 'console' : écrit les SMS dans les logs ; 'africastalking' : envoi réel.
 SMS_BACKEND = os.environ.get('SMS_BACKEND', 'console').strip().lower()
 AFRICASTALKING_USERNAME = os.environ.get('AFRICASTALKING_USERNAME', '')
@@ -303,10 +337,21 @@ AFRICASTALKING_API_KEY = os.environ.get('AFRICASTALKING_API_KEY', '')
 AFRICASTALKING_SENDER_ID = os.environ.get('AFRICASTALKING_SENDER_ID', '')
 
 
-# Paiement (Genius Pay)
+# Paiement
 
-# 'simulation' : liens factices pour le développement ; 'live' : API réelle.
-GENIUS_PAY_MODE = os.environ.get('GENIUS_PAY_MODE', 'simulation').strip().lower()
+# 'simulation' : liens factices, confirmés par la route de simulation (développement
+# et tests) ; 'jeko' : API Jèko (transaction/jeko.py).
+PAIEMENT_MODE = os.environ.get('PAIEMENT_MODE', 'simulation').strip().lower()
+# Adresse publique du site : le payeur y revient après le paiement (HTTPS en production)
+SITE_URL = os.environ.get('SITE_URL', 'http://localhost:3000').strip()
+# Jèko : Dashboard Business > Paramètres > API & Webhooks
+JEKO_API_URL = os.environ.get('JEKO_API_URL', 'https://api.jeko.africa/partner_api').strip()
+JEKO_API_KEY = os.environ.get('JEKO_API_KEY', '').strip()
+JEKO_API_KEY_ID = os.environ.get('JEKO_API_KEY_ID', '').strip()
+JEKO_STORE_ID = os.environ.get('JEKO_STORE_ID', '').strip()
+JEKO_WEBHOOK_SECRET = os.environ.get('JEKO_WEBHOOK_SECRET', '').strip()
+JEKO_DELAI_SECONDES = int(os.environ.get('JEKO_DELAI_SECONDES', '15'))
+# Ancien webhook à jeton partagé : ne sert plus qu'aux tests (notifications simulées)
 GENIUS_PAY_WEBHOOK_TOKEN = os.environ.get('GENIUS_PAY_WEBHOOK_TOKEN', '')
 FRAIS_DECLARATION_FCFA = int(os.environ.get('FRAIS_DECLARATION_FCFA', '100'))
 # Demandes d'accès sans réponse qu'une personne peut avoir en même temps
@@ -332,8 +377,8 @@ RELANCE_ACCES_HEURES = int(os.environ.get('RELANCE_ACCES_HEURES', '24'))
 DELAI_REPONSE_ACCES_HEURES = int(os.environ.get('DELAI_REPONSE_ACCES_HEURES', '48'))
 # Pièces jamais réclamées : annonce close et invitation à remettre la pièce aux autorités
 DECOUVERTE_DUREE_MAX_JOURS = int(os.environ.get('DECOUVERTE_DUREE_MAX_JOURS', '180'))
-# Pièce jamais retirée au poste : transférée à l'administration émettrice, récompense versée
-DEPOT_DUREE_MAX_JOURS = int(os.environ.get('DEPOT_DUREE_MAX_JOURS', '180'))
+# Pièce déclarée sans que les frais d'annonce soient payés : une relance après N heures
+RELANCE_FRAIS_HEURES = int(os.environ.get('RELANCE_FRAIS_HEURES', '24'))
 # Pourboire facultatif ajouté par le propriétaire, versé en entier à la personne qui a trouvé la pièce
 POURBOIRE_MAX = int(os.environ.get('POURBOIRE_MAX', '5000'))
 # Recherche tolérante : similarité minimale des noms (0 à 1) quand le type est précisé
@@ -342,39 +387,42 @@ RECHERCHE_SEUIL_APPROCHANT = float(os.environ.get('RECHERCHE_SEUIL_APPROCHANT', 
 
 def config_pack(environ):
     """
-    Lit et valide la grille du pack (FCFA entiers) : refuse le démarrage
-    plutôt que d'appliquer une grille fausse ou d'ignorer une ancienne variable.
+    Lit et valide la règle du pack (FCFA entiers, taux en pourcentage) : refuse
+    le démarrage plutôt que d'appliquer une règle fausse ou d'ignorer une
+    ancienne variable.
     """
-    anciennes = [nom for nom in ('PACK_COMMISSION_TAUX', 'PACK_PART_POLICE_TAUX') if nom in environ]
+    anciennes = [nom for nom in ('PACK_COMMISSION_TAUX', 'PACK_PART_POLICE_TAUX', 'PACK_PRIX', 'PACK_PART_POLICE',
+                                 'PACK_COMMISSION_KLATA') if nom in environ]
     if anciennes:
         raise ImproperlyConfigured(
-            f"{', '.join(anciennes)} ne sont plus lues : le pack utilise des montants fixes. Remplacez-les par "
-            f"PACK_COMMISSION_KLATA et PACK_PART_POLICE (en FCFA), puis retirez-les de l'environnement."
+            f"{', '.join(anciennes)} ne sont plus lues : le pack coûte la somme des prix en pack de ses pièces "
+            f"(réglés par type de document), plafonnée à PACK_PLAFOND, répartie selon PACK_TAUX_POLICE et "
+            f"PACK_TAUX_KLATA. Retirez-les de l'environnement."
         )
     valeurs = {}
-    for nom, defaut in (('PACK_MIN_DOCUMENTS', '3'), ('PACK_PRIX', '15000'), ('PACK_PART_POLICE', '1500'),
-                        ('PACK_COMMISSION_KLATA', '3500')):
+    for nom, defaut in (('PACK_MIN_DOCUMENTS', '2'), ('PACK_PLAFOND', '15000'), ('PACK_TAUX_POLICE', '10'),
+                        ('PACK_TAUX_KLATA', '10')):
         try:
             valeurs[nom] = int(environ.get(nom, defaut))
         except ValueError:
-            raise ImproperlyConfigured(f"{nom} doit être un nombre entier de FCFA.") from None
+            raise ImproperlyConfigured(f"{nom} doit être un nombre entier.") from None
     if valeurs['PACK_MIN_DOCUMENTS'] < 2:
         raise ImproperlyConfigured("PACK_MIN_DOCUMENTS doit valoir au moins 2.")
-    if valeurs['PACK_PRIX'] <= 0:
-        raise ImproperlyConfigured("PACK_PRIX doit être un entier positif.")
-    if min(valeurs['PACK_PART_POLICE'], valeurs['PACK_COMMISSION_KLATA']) < 0 \
-            or valeurs['PACK_PART_POLICE'] + valeurs['PACK_COMMISSION_KLATA'] > valeurs['PACK_PRIX']:
-        raise ImproperlyConfigured("PACK_PART_POLICE + PACK_COMMISSION_KLATA ne peuvent pas dépasser PACK_PRIX.")
+    if valeurs['PACK_PLAFOND'] <= 0:
+        raise ImproperlyConfigured("PACK_PLAFOND doit être un entier positif.")
+    if min(valeurs['PACK_TAUX_POLICE'], valeurs['PACK_TAUX_KLATA']) < 0             or valeurs['PACK_TAUX_POLICE'] + valeurs['PACK_TAUX_KLATA'] > 100:
+        raise ImproperlyConfigured("PACK_TAUX_POLICE + PACK_TAUX_KLATA ne peuvent pas dépasser 100.")
     return valeurs
 
 
-# Pack de 15 000 FCFA : montants fixes, quel que soit le nombre de pièces.
-# 1 500 à la police, 3 500 net à KLATA, le reste (10 000) à l'inventeur.
-_grille_pack = config_pack(os.environ)
-PACK_MIN_DOCUMENTS = _grille_pack['PACK_MIN_DOCUMENTS']
-PACK_PRIX = _grille_pack['PACK_PRIX']
-PACK_PART_POLICE = _grille_pack['PACK_PART_POLICE']
-PACK_COMMISSION_KLATA = _grille_pack['PACK_COMMISSION_KLATA']
+# Pack : dès 2 pièces d'un même propriétaire trouvées par une même personne.
+# Prix = somme des prix en pack des pièces (TypeDocument.prix_pack), jamais plus de
+# 15 000 FCFA ; 10 % à la police, 10 % à KLATA, le reste (80 %) à l'inventeur.
+_regle_pack = config_pack(os.environ)
+PACK_MIN_DOCUMENTS = _regle_pack['PACK_MIN_DOCUMENTS']
+PACK_PLAFOND = _regle_pack['PACK_PLAFOND']
+PACK_TAUX_POLICE = _regle_pack['PACK_TAUX_POLICE']
+PACK_TAUX_KLATA = _regle_pack['PACK_TAUX_KLATA']
 # Retraits Mobile Money : montant minimum
 RETRAIT_MINIMUM = int(os.environ.get('RETRAIT_MINIMUM', '500'))
 # Durée de validité du QR code de décharge présenté au guichet
@@ -394,10 +442,13 @@ def verifier_config_production(environ):
     def valeur(nom, defaut=''):
         return environ.get(nom, defaut).strip()
 
-    if valeur('GENIUS_PAY_MODE', 'simulation').lower() == 'simulation':
-        raise ImproperlyConfigured("GENIUS_PAY_MODE=simulation est interdit en production.")
-    if not valeur('GENIUS_PAY_WEBHOOK_TOKEN'):
-        raise ImproperlyConfigured("GENIUS_PAY_WEBHOOK_TOKEN doit être défini en production.")
+    if valeur('PAIEMENT_MODE', 'simulation').lower() != 'jeko':
+        raise ImproperlyConfigured("PAIEMENT_MODE doit valoir « jeko » en production (la simulation y est interdite).")
+    for nom in ('JEKO_API_KEY', 'JEKO_API_KEY_ID', 'JEKO_STORE_ID', 'JEKO_WEBHOOK_SECRET'):
+        if not valeur(nom):
+            raise ImproperlyConfigured(f"{nom} doit être défini en production (paiements Jèko).")
+    if not valeur('SITE_URL').startswith('https://'):
+        raise ImproperlyConfigured("SITE_URL doit être l'adresse HTTPS du site en production (retour après paiement).")
     if not valeur('REDIS_URL'):
         raise ImproperlyConfigured("REDIS_URL doit être défini en production (limites de débit partagées).")
     if not valeur('CHIFFREMENT_CLES'):
@@ -417,6 +468,16 @@ def verifier_config_production(environ):
             "ADMIN_URL doit être défini en production avec un chemin propre (ex. gestion-k7q2/), "
             "différent de admin/."
         )
+    media_root = valeur('MEDIA_ROOT')
+    # Chemin absolu (le serveur est sous Linux ; os.path.isabs refuse « /srv/... » sous Windows)
+    if not media_root or not (media_root.startswith('/') or os.path.isabs(media_root)):
+        raise ImproperlyConfigured(
+            "MEDIA_ROOT doit être défini en production : chemin absolu d'un dossier qu'aucun serveur web ne publie "
+            "(pièces d'identité et photos, servies seulement par lien signé)."
+        )
+    prefixe = valeur('FICHIERS_X_ACCEL_PREFIX')
+    if prefixe and not (prefixe.startswith('/') and prefixe.endswith('/')):
+        raise ImproperlyConfigured("FICHIERS_X_ACCEL_PREFIX doit commencer et finir par / (ex. /fichiers-prives/).")
 
 
 if not DEBUG and not TESTING:
@@ -459,3 +520,128 @@ SENTRY_DSN = os.environ.get('SENTRY_DSN', '')
 if SENTRY_DSN and not TESTING:
     from base.journal import activer_sentry
     activer_sentry(SENTRY_DSN, os.environ.get('SENTRY_ENVIRONMENT', 'production' if not DEBUG else 'developpement'))
+
+
+# ---------------------------------------------------------------- Back-office (django-unfold)
+from django.urls import reverse_lazy  # noqa: E402
+from django.templatetags.static import static  # noqa: E402
+
+
+def _lien(nom):
+    return reverse_lazy(f'admin:{nom}_changelist')
+
+
+UNFOLD = {
+    'SITE_TITLE': 'KLATA · Administration',
+    'SITE_HEADER': 'KLATA',
+    'SITE_SUBHEADER': 'Administration',
+    # Logo KLATA (le même que le site) dans le menu et l'onglet du navigateur
+    'SITE_ICON': lambda request: static('klata/logo-clair.svg'),  # logo sur fond blanc (menu blanc)
+    'SITE_FAVICONS': [
+        {'rel': 'icon', 'sizes': 'any', 'type': 'image/svg+xml', 'href': lambda request: static('klata/favicon.svg')},
+    ],
+    'SITE_URL': '/',
+    'THEME': 'light',
+    'BORDER_RADIUS': '12px',
+    'SHOW_HISTORY': True,
+    'SHOW_VIEW_ON_SITE': False,
+    'DASHBOARD_CALLBACK': 'klata.tableau_de_bord.tableau_de_bord',
+    # Habillage façon prototype : menu bleu nuit, Plus Jakarta Sans, cartes arrondies
+    'STYLES': [lambda request: static('klata/admin.css')],
+    'COLORS': {
+        # Bleu marine KLATA
+        'primary': {
+            '50': '#F0F4FC', '100': '#DFE8F7', '200': '#C3D5F0', '300': '#99B9E7',
+            '400': '#6994DA', '500': '#4673CC', '600': '#3459B0', '700': '#2B478F',
+            '800': '#1D3A8A', '900': '#0A2463', '950': '#061538',
+        },
+    },
+    'SIDEBAR': {
+        'show_search': True,
+        # Le menu KLATA contient déjà toutes les pages : pas de panneau « toutes les applications » en double
+        'show_all_applications': False,
+        'navigation': [
+            {
+                'title': 'Vue d’ensemble',
+                'items': [
+                    {'title': 'Tableau de bord', 'icon': 'dashboard', 'link': reverse_lazy('admin:index')},
+                ],
+            },
+            {
+                'title': 'Documents',
+                'collapsible': True,
+                'items': [
+                    {'title': 'Vue d’ensemble', 'icon': 'folder_open', 'link': reverse_lazy('backoffice:documents')},
+                    {'title': 'Déclarations de perte', 'icon': 'search', 'link': _lien('document_declarationperte')},
+                    {'title': 'Documents trouvés', 'icon': 'task_alt', 'link': _lien('document_declarationdecouverte')},
+                    {'title': 'Types et tarifs', 'icon': 'badge', 'link': _lien('document_typedocument')},
+                ],
+            },
+            {
+                'title': 'Dossiers et argent',
+                'collapsible': True,
+                'items': [
+                    {'title': 'Vue d’ensemble', 'icon': 'account_balance_wallet', 'link': reverse_lazy('backoffice:argent')},
+                    {'title': 'Dossiers', 'icon': 'link', 'link': _lien('transaction_transaction')},
+                    {'title': 'Retraits', 'icon': 'payments', 'link': _lien('transaction_retrait'),
+                     'badge': 'klata.tableau_de_bord.badge_retraits'},
+                    {'title': 'Reversements police', 'icon': 'account_balance', 'link': _lien('transaction_reversementpolice'),
+                     'badge': 'klata.tableau_de_bord.badge_reversements'},
+                    {'title': 'Frais d’activation', 'icon': 'receipt_long', 'link': _lien('transaction_paiementdeclaration')},
+                    {'title': 'Packs', 'icon': 'inventory_2', 'link': _lien('transaction_lot')},
+                    {'title': 'Références de paiement', 'icon': 'tag', 'link': _lien('transaction_referencepaiement')},
+                ],
+            },
+            {
+                'title': 'Commissariats',
+                'collapsible': True,
+                'items': [
+                    {'title': 'Vue d’ensemble', 'icon': 'space_dashboard', 'link': reverse_lazy('backoffice:commissariats')},
+                    {'title': 'Commissariats', 'icon': 'local_police', 'link': _lien('commissariat_commissariat')},
+                    {'title': 'Agents', 'icon': 'badge', 'link': _lien('commissariat_agent')},
+                    {'title': 'Dépôts', 'icon': 'move_to_inbox', 'link': _lien('commissariat_depot')},
+                    {'title': 'Alertes', 'icon': 'warning', 'link': _lien('commissariat_alerte'),
+                     'badge': 'klata.tableau_de_bord.badge_alertes'},
+                    {'title': 'Journal du guichet', 'icon': 'history', 'link': _lien('commissariat_journalguichet')},
+                    {'title': 'Inventaires', 'icon': 'checklist', 'link': _lien('commissariat_inventaire')},
+                ],
+            },
+            {
+                'title': 'Comptes',
+                'collapsible': True,
+                'items': [
+                    {'title': 'Vue d’ensemble', 'icon': 'space_dashboard', 'link': reverse_lazy('backoffice:comptes')},
+                    {'title': 'Citoyens', 'icon': 'group', 'link': _lien('compte_compte'),
+                     'badge': 'klata.tableau_de_bord.badge_identites'},
+                    {'title': 'Consentements', 'icon': 'verified_user', 'link': _lien('compte_consentement')},
+                    {'title': 'Codes SMS', 'icon': 'sms', 'link': _lien('compte_codeotp')},
+                    {'title': 'Groupes', 'icon': 'admin_panel_settings', 'link': _lien('auth_group')},
+                ],
+            },
+            {
+                'title': 'Communication',
+                'collapsible': True,
+                'items': [
+                    {'title': 'Vue d’ensemble', 'icon': 'space_dashboard', 'link': reverse_lazy('backoffice:communication')},
+                    {'title': 'Notifications', 'icon': 'notifications', 'link': _lien('notification_notification')},
+                    {'title': 'Envois SMS', 'icon': 'outgoing_mail', 'link': _lien('notification_envoisms')},
+                    {'title': 'Témoignages', 'icon': 'reviews', 'link': _lien('temoignage_temoignage')},
+                ],
+            },
+            {
+                'title': 'Paramètres',
+                'collapsible': True,
+                'items': [
+                    {'title': 'Vue d’ensemble', 'icon': 'tune', 'link': reverse_lazy('backoffice:parametres')},
+                    {'title': 'Villes', 'icon': 'location_city', 'link': _lien('localisation_ville')},
+                    {'title': 'Jours fériés', 'icon': 'event_busy', 'link': _lien('localisation_jourferie')},
+                    {'title': 'Pays', 'icon': 'public', 'link': _lien('localisation_pays')},
+                    {'title': 'Districts', 'icon': 'map', 'link': _lien('localisation_district')},
+                    {'title': 'Régions', 'icon': 'map', 'link': _lien('localisation_region')},
+                    {'title': 'Départements', 'icon': 'map', 'link': _lien('localisation_departement')},
+                    {'title': 'Sous-préfectures', 'icon': 'map', 'link': _lien('localisation_sousprefecture')},
+                ],
+            },
+        ],
+    },
+}

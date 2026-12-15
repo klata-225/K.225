@@ -25,9 +25,9 @@ async function verifierRetrait(agent: Page, code: string) {
 test('guichet : codes DEP et RET inconnus refusés, agent bloqué après 20 essais, même avec un bon code', async ({ page: agent }) => {
   test.setTimeout(240_000);
   const agentTel = telephone(30);
-  donnees('agent', agentTel.api, poste(2));
+  const { matricule } = donnees('agent', agentTel.api, poste(2)) as { matricule: string };
   const [piece] = donnees('garde', agentTel.api, telephone(31).api, telephone(32).api, 'CNI').pieces as Array<{ retrait: string }>;
-  await connecterAgent(agent, agentTel.saisie);
+  await connecterAgent(agent, matricule);
 
   // Dépôt : code inconnu, message sous le champ, le formulaire de dépôt ne s'ouvre pas
   await agent.getByRole('button', { name: /Enregistrer un dépôt/ }).first().click();
@@ -76,9 +76,9 @@ test('guichet : codes DEP et RET inconnus refusés, agent bloqué après 20 essa
 
 test('inventaire du coffre : une pièce manquante est signalée, avec la bonne pièce', async ({ page: agent }) => {
   const agentTel = telephone(33);
-  donnees('agent', agentTel.api, poste(3));
+  const { matricule } = donnees('agent', agentTel.api, poste(3)) as { matricule: string };
   const pieces = donnees('garde', agentTel.api, telephone(34).api, telephone(35).api, 'CNI,PERMIS').pieces as Array<{ depot: number }>;
-  await connecterAgent(agent, agentTel.saisie);
+  await connecterAgent(agent, matricule);
 
   await agent.getByRole('button', { name: /Registre des pièces/ }).first().click();
   await agent.locator('#inventory-start').click();

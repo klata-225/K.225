@@ -1,6 +1,8 @@
 from django.core.management.base import BaseCommand
 
-from transaction.services import traiter_delais_depot, traiter_pieces_oubliees, traiter_reponses_acces
+from transaction.services import (
+    traiter_delais_depot, traiter_pertes_sans_suite, traiter_pieces_oubliees, traiter_reponses_acces,
+)
 
 
 class Command(BaseCommand):
@@ -13,9 +15,10 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         relances, liberees = traiter_reponses_acces()
         rappels, remboursements = traiter_delais_depot()
-        closes, transferes = traiter_pieces_oubliees()
+        closes = traiter_pieces_oubliees()
+        pertes_averties, pertes_closes = traiter_pertes_sans_suite()
         self.stdout.write(
             f"{relances} relance(s) et {liberees} demande(s) libérée(s) sans réponse ; "
             f"{rappels} rappel(s) de dépôt, {remboursements} dossier(s) remboursé(s) ; "
-            f"{closes} annonce(s) close(s), {transferes} pièce(s) transférée(s) à l'administration."
+            f"{closes} annonce(s) close(s) ; {pertes_averties} perte(s) avertie(s), {pertes_closes} close(s) sans suite."
         )

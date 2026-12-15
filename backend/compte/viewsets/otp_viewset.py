@@ -16,11 +16,14 @@ from compte.serializers.otp_serializer import (
 from document.rattachement import rattacher_declarations
 
 MESSAGE_ECHEC_VERIFICATION = 'Code OTP invalide ou expiré.'
+MESSAGE_COMPTE_INCONNU = "Ce numéro n'a pas de compte. Inscrivez-vous."
+MESSAGE_COMPTE_EXISTANT = 'Ce numéro a déjà un compte. Connectez-vous.'
 
 
 class OTPViewSet(viewsets.ViewSet):
     """
-    Connexion par SMS. Le compte n'est créé qu'à la vérification du code.
+    Connexion par SMS. Le compte n'est créé qu'à la vérification du code, et
+    seulement sur le parcours d'inscription : aucun SMS pour un parcours impossible.
     """
     permission_classes = [permissions.AllowAny]
     authentication_classes = []
@@ -30,7 +33,7 @@ class OTPViewSet(viewsets.ViewSet):
     @action(detail=False, methods=['post'])
     def envoyer(self, request):
         """
-        Reçoit telephone et envoie un code par SMS.
+        Reçoit telephone et parcours, et envoie un code par SMS.
         """
         serializer = EnvoiOTPSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -41,6 +44,13 @@ class OTPViewSet(viewsets.ViewSet):
         # Compte désactivé : même réponse, pour ne pas révéler l'état du compte.
         if Compte.objects.filter(telephone=telephone, is_active=False).exists():
             return Response(message, status=status.HTTP_200_OK)
+
+        existe = Compte.objects.filter(telephone=telephone).exists()
+        parcours = serializer.validated_data['parcours']
+        if parcours == 'connexion' and not existe:
+            return Response({'erreur': MESSAGE_COMPTE_INCONNU}, status=status.HTTP_404_NOT_FOUND)
+        if parcours == 'inscription' and existe:
+            return Response({'erreur': MESSAGE_COMPTE_EXISTANT}, status=status.HTTP_409_CONFLICT)
 
         try:
             otp = demander_code(telephone)
@@ -64,7 +74,7 @@ class OTPViewSet(viewsets.ViewSet):
     @action(detail=False, methods=['post'])
     def verifier(self, request):
         """
-        Reçoit telephone + otp_code. Crée le compte au premier code vérifié,
+        Reçoit telephone + otp_code + parcours. Crée le compte à l'inscription,
         rattache les déclarations faites sans compte et renvoie les jetons JWT.
         """
         serializer = VerificationOTPSerializer(data=request.data)
@@ -74,6 +84,9 @@ class OTPViewSet(viewsets.ViewSet):
         with transaction.atomic():
             if Compte.objects.filter(telephone=telephone, is_active=False).exists():
                 return Response({'erreur': MESSAGE_ECHEC_VERIFICATION}, status=status.HTTP_400_BAD_REQUEST)
+            if (serializer.validated_data['parcours'] == 'connexion'
+                    and not Compte.objects.filter(telephone=telephone).exists()):
+                return Response({'erreur': MESSAGE_COMPTE_INCONNU}, status=status.HTTP_404_NOT_FOUND)
             code = verifier_code(telephone, serializer.validated_data['otp_code'])
             if code is None:
                 return Response({'erreur': MESSAGE_ECHEC_VERIFICATION}, status=status.HTTP_400_BAD_REQUEST)

@@ -13,7 +13,7 @@ interface HeroSectionProps {
 
 const PROMISES = [
   'Déclarer une perte : gratuit, sans compte',
-  'Vous voyez la pièce avant de payer',
+  'Vous vérifiez que c’est la vôtre avant de payer',
   'Remise au commissariat partenaire',
 ];
 
@@ -44,8 +44,9 @@ export default function HeroSection({ onTriggerAuth, setActiveSection, onDirectC
             </h1>
 
             <p className="text-lg text-slate-600 leading-relaxed max-w-xl mx-auto lg:mx-0">
-              Cherchez le nom inscrit sur votre pièce. Si quelqu'un l'a rapportée, on vous le dit tout de suite — et vous
-              voyez la photo avant de payer la moindre récompense. La remise se fait au commissariat.
+              Cherchez le nom inscrit sur votre pièce. Si quelqu'un l'a rapportée, on vous le dit tout de suite. Avant de
+              payer, un aperçu flouté et la fin du numéro vous permettent de vérifier que c'est la vôtre. La remise se fait
+              au commissariat.
             </p>
 
             <HeroSearch

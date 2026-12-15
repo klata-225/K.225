@@ -50,7 +50,7 @@ const origineDe = (url?: string) => {
 /**
  * Content-Security-Policy de l'application, posée en balise meta dans le build.
  * L'en-tête HTTP équivalent (avec frame-ancestors, ignoré en meta) est à poser
- * sur le serveur web : voir docs/A_FAIRE_AVANT_PRODUCTION.md.
+ * sur le serveur web : voir docs/DEPLOIEMENT.md.
  */
 export function politiqueSecurite(origineApi: string | null) {
   const api = origineApi ? ` ${origineApi}` : '';
@@ -60,8 +60,8 @@ export function politiqueSecurite(origineApi: string | null) {
     // Polices Google (feuille importée par index.css) ; styles React/motion posés par le CSSOM, autorisés
     "style-src 'self' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
-    // Photos : aperçus data:/blob:, fichiers envoyés (même origine ou domaine de l'API), avatars et logos des opérateurs
-    `img-src 'self' data: blob: https://api.dicebear.com https://is1-ssl.mzstatic.com${api}`,
+    // Photos : aperçus data:/blob:, photos envoyées (liens signés de l'API : même origine ou domaine de l'API), avatars et logos des opérateurs
+    `img-src 'self' data: blob: https://api.dicebear.com${api}`,
     `connect-src 'self'${api}`,
     // Caméra du lecteur de QR code
     "media-src 'self' blob:",
@@ -94,7 +94,7 @@ export default defineConfig(({mode}) => {
     plugins: [react(), tailwindcss(), serviceWorker(), contentSecurityPolicy(origineDe(env.VITE_API_URL))],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(__dirname, 'src'),
       },
     },
     server: {
@@ -103,12 +103,15 @@ export default defineConfig(({mode}) => {
       hmr: process.env.DISABLE_HMR !== 'true',
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
-      // L'API et les fichiers envoyés passent par le serveur de développement :
-      // même origine, donc pas de CORS à configurer en local.
+      // L'API passe par le serveur de développement : même origine, donc pas de
+      // CORS à configurer en local. Les photos envoyées sont servies par l'API
+      // elle-même (liens signés /api/v1/fichiers/<jeton>/).
       proxy: {
         '/api': {target: backend, changeOrigin: true},
-        '/media': {target: backend, changeOrigin: true},
       },
+      // Adresses publiques acceptées en plus de localhost, séparées par des virgules
+      // (ex. « .trycloudflare.com » pour un tunnel de test des paiements)
+      allowedHosts: env.VITE_HOTES_AUTORISES ? env.VITE_HOTES_AUTORISES.split(',').map(h => h.trim()) : undefined,
     },
   };
 });

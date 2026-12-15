@@ -106,7 +106,7 @@ class PurgeTestCase(DossierTestCase):
         self.assertEqual((perte.numero_document, perte.numero_normalise, perte.date_naissance), ('', '', None))
         self.assertEqual(DeclarationDecouverte.objects.get().numero_document, '')
         # Les montants restent pour la comptabilité
-        self.assertEqual(Transaction.objects.get().montant_recompense, 5000)
+        self.assertEqual(Transaction.objects.get().montant_recompense, 3000)
 
     def test_dossier_recent_garde(self):
         self.payer()

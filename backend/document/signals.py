@@ -28,9 +28,14 @@ def lancer_rapprochement_perte(perte_id):
     _executer(rapprocher_perte, perte_id)
 
 
+def perte_joignable(perte):
+    """Compte vérifié, ou déclaration sans compte avec un numéro à prévenir par SMS."""
+    return perte.numero_verifie or (perte.perdant_id is None and bool(perte.telephone_contact))
+
+
 @receiver(post_save, sender=DeclarationPerte)
 def match_declaration_perte(sender, instance, **kwargs):
-    if instance.statut != 'en_recherche' or not instance.active or not instance.numero_verifie:
+    if instance.statut != 'en_recherche' or not instance.active or not perte_joignable(instance):
         return
     transaction.on_commit(lambda: lancer_rapprochement_perte(instance.pk))
 

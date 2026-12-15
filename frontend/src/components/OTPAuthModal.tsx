@@ -6,7 +6,7 @@ import { compte } from '../api/klata';
 import { ApiError } from '../api/client';
 import { telephoneApi, telephoneValide, versUtilisateur } from '../api/conversion';
 import { ApiConnexion } from '../api/types';
-import { POPULAR_CITIES } from '../data';
+import { LieuInput } from './declaration/localisationKit';
 import Button from './ui/Button';
 import { LogoMark } from './ui/Logo';
 import { Field, inputClass, PhotoSlot } from './declaration/formKit';
@@ -147,6 +147,11 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
       return rest;
     });
 
+  // Lu au moment du clic : pendant l'animation de bascule, l'ancien bouton reste actif
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const parcours = () => (modeRef.current === 'login' ? 'connexion' : 'inscription');
+
   const focusHeading = () => requestAnimationFrame(() => headingRef.current?.focus({ preventScroll: true }));
 
   const validate = (): Errors => {
@@ -161,6 +166,7 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
     }
     if (step === 1) {
       if (!telephoneValide(phoneNumber)) e.phone = 'Numéro ivoirien à 10 chiffres, par exemple 07 01 02 03 04.';
+      if (!city.trim()) e.city = 'Indiquez votre ville.';
       if (!address.trim()) e.address = 'Indiquez votre quartier ou adresse.';
     }
     if (step === 2) {
@@ -173,7 +179,7 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
   const sendOtp = async () => {
     setIsSubmitting(true);
     try {
-      const reponse = await compte.envoyerCode(telephoneApi(phoneNumber));
+      const reponse = await compte.envoyerCode(telephoneApi(phoneNumber), parcours());
       setOnOtp(true);
       setTimer(VALIDITE_CODE);
       setOtpCode(['', '', '', '', '', '']);
@@ -186,6 +192,16 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
         if (!dejaEnSaisie) document.getElementById('otp-0')?.focus();
       }, 300);
     } catch (erreur) {
+      // Numéro sans compte à la connexion, ou déjà inscrit : on bascule vers le bon parcours
+      if (erreur instanceof ApiError && (erreur.status === 404 || erreur.status === 409)) {
+        setMode(erreur.status === 404 ? 'register' : 'login');
+        setStep(0);
+        setOnOtp(false);
+        setErrors({});
+        setNotice(erreur.message);
+        focusHeading();
+        return;
+      }
       // Le champ téléphone n'est pas affiché à la dernière étape de l'inscription : message en haut
       setErrors({ phone: messageErreur(erreur), general: messageErreur(erreur) });
     } finally {
@@ -239,7 +255,7 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
     setIsSubmitting(true);
     try {
       if (!connexionRef.current) {
-        connexionRef.current = await compte.verifierCode(telephoneApi(phoneNumber), code);
+        connexionRef.current = await compte.verifierCode(telephoneApi(phoneNumber), code, parcours());
       }
       const connexion = connexionRef.current;
       const profil = await compte.profil();
@@ -248,7 +264,7 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
         await compte.completerProfil({
           prenom: firstName.trim(),
           nom: lastName.trim(),
-          ville: city,
+          ville: city.trim(),
           adresse: address.trim(),
           recto: rectoPhoto ?? undefined,
           verso: versoPhoto ?? undefined,
@@ -490,14 +506,19 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
                           />
                         </Field>
 
-                        <Field id="auth-city" label="Ville" required>
-                          <select id="auth-city" value={city} onChange={e => setCity(e.target.value)} className={inputClass()}>
-                            {[...new Set(POPULAR_CITIES)].map(c => (
-                              <option key={c} value={c}>
-                                {c}
-                              </option>
-                            ))}
-                          </select>
+                        <Field id="auth-city" label="Ville" required error={errors.city}>
+                          {/* Villes, communes et sous-préfectures de Côte d'Ivoire (saisie libre acceptée) */}
+                          <LieuInput
+                            id="auth-city"
+                            value={city}
+                            onChange={texte => {
+                              setCity(texte);
+                              clear('city');
+                            }}
+                            hasError={!!errors.city}
+                            describedBy={errors.city ? 'auth-city-error' : undefined}
+                            placeholder="ex. Abidjan, Bouaké, Daloa"
+                          />
                         </Field>
 
                         <Field id="auth-address" label="Quartier ou adresse" required error={errors.address}>

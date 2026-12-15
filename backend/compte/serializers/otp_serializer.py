@@ -14,12 +14,21 @@ class TelephoneField(serializers.CharField):
         return normaliser_telephone(super().to_internal_value(data))
 
 
+class ParcoursField(serializers.ChoiceField):
+    """Connexion à un compte existant ou création d'un compte (connexion par défaut)."""
+
+    def __init__(self, **kwargs):
+        kwargs.setdefault('default', 'connexion')
+        super().__init__(choices=['connexion', 'inscription'], **kwargs)
+
+
 class EnvoiOTPSerializer(serializers.Serializer):
     """
     Reçoit le téléphone. Déclenche l'envoi du SMS OTP.
     Il n'y a pas de type de compte : le rôle appartient au dossier.
     """
     telephone = TelephoneField()
+    parcours = ParcoursField()
 
 
 class VerificationOTPSerializer(serializers.Serializer):
@@ -29,3 +38,4 @@ class VerificationOTPSerializer(serializers.Serializer):
     """
     telephone = TelephoneField()
     otp_code = serializers.RegexField(r'^\d{6}$', error_messages={'invalid': "Le code doit contenir 6 chiffres."})
+    parcours = ParcoursField()

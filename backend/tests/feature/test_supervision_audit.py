@@ -23,7 +23,7 @@ class JournalGuichetTestCase(DossierTestCase):
 
     def test_actes_journalises_et_chaine_intacte(self):
         self.payer()
-        client_agent = self.client_pour(creer_agent().compte)
+        client_agent = self.client_guichet(creer_agent())
         deposer(client_agent, self.transaction.code_depot)
         self.transaction.refresh_from_db()
         client_agent.post(f'{BASE}reclamations/', {'code_retrait': self.transaction.code_retrait}, format='json')
@@ -33,7 +33,7 @@ class JournalGuichetTestCase(DossierTestCase):
 
     def test_modification_detectee(self):
         self.payer()
-        deposer(self.client_pour(creer_agent().compte), self.transaction.code_depot)
+        deposer(self.client_guichet(creer_agent()), self.transaction.code_depot)
         JournalGuichet.objects.update(details={'etat': 'tres_abime'})
         with self.assertRaises(CommandError):
             call_command('verifier_journal', stdout=StringIO())
@@ -46,7 +46,7 @@ class PieceVoleeTestCase(DossierTestCase):
         agent = creer_agent()
         Alerte.objects.create(type_document='CNI', nom_proprietaire='Kouassi Aya Marie', date_perte='2026-09-01',
                               motif='Vol à l’arraché', gravite='HAUTE', agent=agent, est_vol=True)
-        reponse = deposer(self.client_pour(agent.compte), self.transaction.code_depot)
+        reponse = deposer(self.client_guichet(agent), self.transaction.code_depot)
         self.assertEqual(reponse.status_code, 201, reponse.content)
         self.assertEqual(Depot.objects.get().statut, 'litige')
         self.assertTrue(JournalGuichet.objects.filter(action='depot_signale_vol').exists())
@@ -57,7 +57,7 @@ class InventaireTestCase(DossierTestCase):
     def test_piece_manquante_signalee(self):
         self.payer()
         agent = creer_agent()
-        client_agent = self.client_pour(agent.compte)
+        client_agent = self.client_guichet(agent)
         deposer(client_agent, self.transaction.code_depot)
         reponse = client_agent.post(f'{BASE}inventaires/', {'presents': []}, format='json')
         self.assertEqual(reponse.status_code, 201, reponse.content)
@@ -99,10 +99,10 @@ class SupervisionTestCase(DossierTestCase):
 
     def test_indicateurs_et_postes(self):
         self.payer()
-        deposer(self.client_pour(creer_agent().compte), self.transaction.code_depot)
+        deposer(self.client_guichet(creer_agent()), self.transaction.code_depot)
         donnees = self.client_pour(creer_compte(is_staff=True)).get(self.URL).json()
         self.assertEqual(donnees['indicateurs']['dossiers_payes'], 1)
-        self.assertEqual(donnees['indicateurs']['sommes_en_sequestre'], 5000)
+        self.assertEqual(donnees['indicateurs']['sommes_en_sequestre'], 3000)
         poste = next(p for p in donnees['postes'] if p['en_garde'])
         self.assertEqual(poste['en_garde'], 1)
         self.assertEqual(donnees['a_traiter']['ecarts_paiement'], 0)
@@ -112,13 +112,13 @@ class SupervisionTestCase(DossierTestCase):
 
     def test_part_police_due_au_poste_qui_a_rendu_la_piece(self):
         self.payer()
-        deposer(self.client_pour(creer_agent().compte), self.transaction.code_depot)
+        deposer(self.client_guichet(creer_agent()), self.transaction.code_depot)
         Transaction.objects.filter(pk=self.transaction.pk).update(statut='libere')
         donnees = self.client_pour(creer_compte(is_staff=True)).get(self.URL).json()
-        self.assertEqual(donnees['indicateurs']['parts_police_dues'], 550)
-        self.assertEqual(donnees['indicateurs']['commissions_encaissees'], 450)
-        self.assertEqual(donnees['indicateurs']['recompenses_versees'], 4000)
-        self.assertEqual([p['part_police_due'] for p in donnees['postes']], [550])
+        self.assertEqual(donnees['indicateurs']['parts_police_dues'], 300)
+        self.assertEqual(donnees['indicateurs']['commissions_encaissees'], 200)
+        self.assertEqual(donnees['indicateurs']['recompenses_versees'], 2500)
+        self.assertEqual([p['part_police_due'] for p in donnees['postes']], [300])
 
 
 class ReversementPoliceTestCase(DossierTestCase):
@@ -129,7 +129,7 @@ class ReversementPoliceTestCase(DossierTestCase):
         super().setUp()
         self.payer()
         self.agent = creer_agent()
-        deposer(self.client_pour(self.agent.compte), self.transaction.code_depot)
+        deposer(self.client_guichet(self.agent), self.transaction.code_depot)
         self.equipe = creer_compte(is_staff=True)
         self.poste = self.agent.commissariat
 
@@ -146,16 +146,16 @@ class ReversementPoliceTestCase(DossierTestCase):
     def test_preparation_puis_versement(self):
         self.rendre()
         ligne = reversement.preparer(self.poste, self.equipe)
-        self.assertEqual((ligne.montant, ligne.nombre_dossiers, ligne.statut), (550, 1, 'a_verser'))
+        self.assertEqual((ligne.montant, ligne.nombre_dossiers, ligne.statut), (300, 1, 'a_verser'))
         # Préparé mais pas encore viré : la part reste due
         donnees = self.supervision()
-        self.assertEqual(donnees['indicateurs']['parts_police_dues'], 550)
+        self.assertEqual(donnees['indicateurs']['parts_police_dues'], 300)
         self.assertEqual(donnees['a_traiter']['reversements_police_a_verser'], 1)
 
         reversement.marquer_verse(ligne, self.equipe, 'WAVE-123')
         donnees = self.supervision()
         self.assertEqual(donnees['indicateurs']['parts_police_dues'], 0)
-        self.assertEqual(donnees['indicateurs']['parts_police_versees'], 550)
+        self.assertEqual(donnees['indicateurs']['parts_police_versees'], 300)
         self.assertEqual(donnees['a_traiter']['reversements_police_a_verser'], 0)
         self.assertEqual([p['part_police_due'] for p in donnees['postes']], [0])
 
@@ -183,9 +183,9 @@ class ReversementPoliceTestCase(DossierTestCase):
         self.rendre()
         ligne = reversement.preparer(self.poste, self.equipe)
         reversement.annuler(ligne, self.equipe)
-        self.assertEqual(self.supervision()['indicateurs']['parts_police_dues'], 550)
+        self.assertEqual(self.supervision()['indicateurs']['parts_police_dues'], 300)
         nouvelle = reversement.preparer(self.poste, self.equipe)
-        self.assertEqual(nouvelle.montant, 550)
+        self.assertEqual(nouvelle.montant, 300)
         reversement.marquer_verse(nouvelle, self.equipe, 'WAVE-123')
         with self.assertRaises(reversement.ErreurReversement):
             reversement.annuler(nouvelle, self.equipe)

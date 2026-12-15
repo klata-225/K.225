@@ -32,13 +32,13 @@ class RemboursementApresDepotTestCase(DossierTestCase):
 
     def test_admin_ne_peut_pas_rembourser_une_piece_deposee(self):
         self.payer()
-        deposer(self.client_pour(creer_agent().compte), self.transaction.code_depot)
+        deposer(self.client_guichet(creer_agent()), self.transaction.code_depot)
         client_admin = self.client_pour(creer_compte(is_staff=True))
         self.assertEqual(client_admin.post(f'{self.url}rembourser/').status_code, 400)
 
     def test_tache_planifiee_ne_rembourse_pas_apres_un_depot_concurrent(self):
         self.payer()
-        deposer(self.client_pour(creer_agent().compte), self.transaction.code_depot)
+        deposer(self.client_guichet(creer_agent()), self.transaction.code_depot)
         # La tâche a lu le dossier avant le dépôt : le verrou revérifie
         with self.assertRaises(services.ErreurMetier):
             services.rembourser(self.transaction.pk)
@@ -53,8 +53,8 @@ class GuichetCloisonneTestCase(DossierTestCase):
         super().setUp()
         cache.clear()
         self.payer()
-        self.agent_plateau = self.client_pour(creer_agent('ABJ-01').compte)
-        self.agent_yopougon = self.client_pour(creer_agent('ABJ-16').compte)
+        self.agent_plateau = self.client_guichet(creer_agent('ABJ-01'))
+        self.agent_yopougon = self.client_guichet(creer_agent('ABJ-16'))
 
     def tearDown(self):
         cache.clear()
@@ -185,9 +185,9 @@ class NotificationsSansTexteLibreTestCase(DossierTestCase):
             with self.executer_on_commit():
                 self.client_pour(creer_compte()).post(f'{URL}reclamer/', {
                     'decouverte': decouverte.pk,
-                    # Les chiffres sont refusés dans un nom ; reste le texte libre en lettres
-                    'nom_proprietaire': 'URGENT appelez Moussa et envoyez Argent',
-                    'date_perte': '2026-09-01', 'lieu_perte': 'Plateau',
+                    # Le nom doit correspondre à la pièce ; le texte libre passe par le lieu
+                    'nom_proprietaire': 'Kouassi Aya Marie',
+                    'date_perte': '2026-09-01', 'lieu_perte': 'URGENT appelez Moussa et envoyez Argent',
                 }, format='json')
             # Rien n'est envoyé pendant la requête : le SMS attend dans la file
             sms.assert_not_called()
@@ -216,11 +216,11 @@ class AlertesParPosteTestCase(DossierTestCase):
             type_document='Passeport', nom_proprietaire='X Y', date_perte=date(2026, 9, 1),
             motif='test', gravite='HAUTE', agent=auteur,
         )
-        autre = self.client_pour(creer_agent('ABJ-02').compte)
+        autre = self.client_guichet(creer_agent('ABJ-02'))
         self.assertEqual(autre.get(f'{BASE}alertes/{alerte.pk}/').status_code, 200)
         self.assertEqual(autre.patch(f'{BASE}alertes/{alerte.pk}/', {'motif': 'x'}, format='json').status_code, 403)
         self.assertEqual(autre.post(f'{BASE}alertes/{alerte.pk}/localiser/').status_code, 403)
-        self.assertEqual(self.client_pour(auteur.compte).post(f'{BASE}alertes/{alerte.pk}/localiser/').status_code, 200)
+        self.assertEqual(self.client_guichet(auteur).post(f'{BASE}alertes/{alerte.pk}/localiser/').status_code, 200)
 
 
 class RappelUniqueTestCase(DossierTestCase):
@@ -240,7 +240,7 @@ class PieceNonDeposeeLongtempsTestCase(DossierTestCase):
     @override_settings(RAPPEL_RETRAIT_JOURS=7)
     def test_rappel_de_retrait(self):
         self.payer()
-        deposer(self.client_pour(creer_agent().compte), self.transaction.code_depot)
+        deposer(self.client_guichet(creer_agent()), self.transaction.code_depot)
         Depot.objects.update(date_depot=timezone.now() - timedelta(days=8))
         services.traiter_delais_depot()
         self.assertTrue(Depot.objects.get().rappel_retrait_envoye)
@@ -253,7 +253,7 @@ class DepotFrauduleuxTestCase(DossierTestCase):
         super().setUp()
         cache.clear()
         self.payer()
-        self.agent = self.client_pour(creer_agent('ABJ-16').compte)
+        self.agent = self.client_guichet(creer_agent('ABJ-16'))
 
     def tearDown(self):
         cache.clear()

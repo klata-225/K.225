@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { Lock, Landmark, BadgeCheck } from 'lucide-react';
-import { Pricing } from '../../data';
+import { Pricing, pourcentages } from '../../data';
 import { useTarifs } from '../../lib/tarifs';
 
 const fcfa = (n: number) => `${n.toLocaleString('fr-FR')} FCFA`;
@@ -12,7 +12,7 @@ const stepsFor = (cni: Pricing) => [
     icon: Lock,
     who: 'Le propriétaire',
     title: 'Consigne la récompense',
-    detail: `Après avoir vu la photo · ${fcfa(cni.rewardAmount)} bloqués`,
+    detail: `Après avoir vérifié l'aperçu · ${fcfa(cni.rewardAmount)} bloqués`,
   },
   {
     icon: Landmark,
@@ -24,7 +24,7 @@ const stepsFor = (cni: Pricing) => [
     icon: BadgeCheck,
     who: "L'officier",
     title: 'Valide la restitution',
-    detail: `${fcfa(cni.inventorShare)} versés à l'inventeur`,
+    detail: `${fcfa(cni.inventorShare)} crédités à l'inventeur`,
   },
 ];
 
@@ -32,6 +32,7 @@ const stepsFor = (cni: Pricing) => [
 export default function EscrowFlowCard() {
   const cni = useTarifs().tarifDe('cni');
   const STEPS = stepsFor(cni);
+  const parts = pourcentages(cni);
   const reduceMotion = useReducedMotion();
   const [active, setActive] = useState(reduceMotion ? STEPS.length - 1 : 0);
 
@@ -90,15 +91,15 @@ export default function EscrowFlowCard() {
       <div className="mt-5 pt-5 border-t border-slate-100 grid grid-cols-3 gap-3 text-sm">
         <div>
           <p className="text-xs text-slate-500">Inventeur</p>
-          <p className="font-mono font-semibold text-emerald-800">{fcfa(cni.inventorShare)}</p>
+          <p className="font-chiffre tabular-nums font-semibold text-emerald-800">{parts.inventeur} %</p>
         </div>
         <div>
           <p className="text-xs text-slate-500">Soutien police</p>
-          <p className="font-mono font-semibold text-slate-700">{fcfa(cni.policeShare)}</p>
+          <p className="font-chiffre tabular-nums font-semibold text-slate-700">{parts.police} %</p>
         </div>
         <div>
           <p className="text-xs text-slate-500">Frais KLATA</p>
-          <p className="font-mono font-semibold text-slate-700">{fcfa(cni.klataCommission)}</p>
+          <p className="font-chiffre tabular-nums font-semibold text-slate-700">{parts.klata} %</p>
         </div>
       </div>
     </figure>

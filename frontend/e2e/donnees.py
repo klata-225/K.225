@@ -11,16 +11,20 @@ mêmes règles que l'API) ; ce que le test vérifie se fait à l'écran.
       Change la grille d'un type de document ; renvoie l'ancienne.
   compte +2250700000001
       Compte vérifié, prêt à se connecter par SMS.
-  pack +225PROPRIETAIRE +225INVENTEUR CNI,CNI,PERMIS [POURBOIRE]
+  pack +225PROPRIETAIRE +225INVENTEUR CNI,PERMIS,PASSEPORT [POURBOIRE]
       Pièces trouvées par l'inventeur, réclamées par le propriétaire, accès
       accordé, non payées. Le pourboire éventuel est posé sur la première,
       comme après un paiement unitaire commencé puis abandonné.
   demande +225PROPRIETAIRE +225INVENTEUR CNI [accorde]
       Une pièce réclamée, en attente de l'accord de l'inventeur (ou accordée).
-  lot +225PROPRIETAIRE +225INVENTEUR CNI,CNI,PERMIS
+  lot +225PROPRIETAIRE +225INVENTEUR CNI,PERMIS,PASSEPORT
       Comme « pack », puis le pack est créé (non payé).
   agent +225AGENT ABJ-03
-      Agent du poste indiqué, prêt à se connecter par SMS.
+      Agent du poste indiqué, prêt à se connecter avec son matricule
+      (renvoyé) et le mot de passe MOT_DE_PASSE_AGENT.
+  agent_provisoire E2E-001 MotDePasse
+      Donne à l'agent ce mot de passe provisoire, comme l'administration
+      (à changer à la connexion suivante).
   garde +225AGENT +225PROPRIETAIRE +225INVENTEUR CNI,PERMIS
       Pièces payées (paiement simulé) puis déposées au poste de l'agent ;
       renvoie leurs codes de retrait.
@@ -53,9 +57,11 @@ if not base.exists():
 
 os.environ.update({
     'DJANGO_SETTINGS_MODULE': 'klata.settings',
+    # Même base SQLite que e2e/backend.py, même si le .env local choisit PostgreSQL
+    'DB_ENGINE': 'sqlite',
     'DB_NAME': str(base),
     'DEBUG': 'True',
-    'GENIUS_PAY_MODE': 'simulation',
+    'PAIEMENT_MODE': 'simulation',
     'SMS_BACKEND': 'console',
     'PYTHONUTF8': '1',
 })
@@ -140,6 +146,10 @@ def lot(tel_proprietaire, tel_inventeur, types):
     return {'dossiers': dossiers, 'lot': nouveau.pk}
 
 
+# Même valeur que MOT_DE_PASSE_AGENT dans outils.ts
+MOT_DE_PASSE_AGENT = 'E2E-Guichet-2026'
+
+
 def agent(telephone, code_poste):
     poste = Commissariat.objects.get(code=code_poste)
     titulaire = compte(telephone)
@@ -148,8 +158,18 @@ def agent(telephone, code_poste):
         existant = Agent.objects.create(
             compte=titulaire, matricule=f"E2E-{telephone[-8:]}", nom='Agent de test',
             grade=Agent._meta.get_field('grade').choices[0][0], commissariat=poste,
+            mot_de_passe_provisoire=False,
         )
-    return {'agent': existant.pk, 'poste': poste.code, 'libelle': poste.libelle}
+        titulaire.set_password(MOT_DE_PASSE_AGENT)
+        titulaire.save(update_fields=['password'])
+    return {'agent': existant.pk, 'matricule': existant.matricule, 'poste': poste.code, 'libelle': poste.libelle}
+
+
+def agent_provisoire(matricule, mot_de_passe):
+    from commissariat import connexion
+    gardien = Agent.objects.get(matricule=matricule)
+    connexion.definir_mot_de_passe_provisoire(gardien, mot_de_passe)
+    return {'agent': gardien.pk}
 
 
 def _payer(dossier_id, reference):
@@ -214,7 +234,7 @@ def decouverte(tel_inventeur, nom, lieu):
 
 COMMANDES = {
     'tarif': tarif, 'compte': lambda tel: {'id': compte(tel).pk}, 'pack': pack, 'demande': demande, 'lot': lot,
-    'agent': agent, 'garde': garde, 'gain': gain, 'identite': identite, 'consentement': consentement,
+    'agent': agent, 'agent_provisoire': agent_provisoire, 'garde': garde, 'gain': gain, 'identite': identite, 'consentement': consentement,
     'decouverte': decouverte,
 }
 
