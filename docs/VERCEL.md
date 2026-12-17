@@ -63,14 +63,16 @@ Garder une copie de ces valeurs dans `backend/.env.production` sur votre ordinat
 
 ## 3. Créer les tables et le compte administrateur
 
-Depuis `backend/`, avec `backend/.env.production` rempli :
+Les tables sont créées et mises à jour **par Vercel**, à chaque mise en ligne en production
+(`backend/vercel.json` → `vercel_build.py` → `migrate`, par l'adresse directe `DATABASE_URL_UNPOOLED`).
+Depuis la Côte d'Ivoire, la base est trop loin (environ 0,3 s par requête) pour les migrations de données.
+
+Le compte administrateur se crée depuis `backend/`, avec `backend/.env.production` complet
+(dont `DATABASE_URL` = l'adresse directe de Neon) :
 
 ```
-python outils/manage_production.py migrate
 python outils/manage_production.py createsuperuser
 ```
-
-À refaire (`migrate`) après chaque nouvelle migration, **avant** de déployer le code qui en a besoin.
 
 ## 4. Domaines
 

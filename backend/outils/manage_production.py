@@ -1,8 +1,10 @@
 """
 Lance une commande Django sur la base de PRODUCTION depuis votre ordinateur.
 
-    python outils/manage_production.py migrate
     python outils/manage_production.py createsuperuser
+
+Les migrations, elles, sont appliquées par Vercel à chaque mise en ligne (vercel_build.py) :
+depuis la Côte d'Ivoire, la base est trop loin pour les migrations de données.
 
 Les valeurs viennent de backend/.env.production (jamais dans git) : les mêmes que
 celles saisies dans Vercel, au moins DATABASE_URL, SECRET_KEY et CHIFFREMENT_CLES.
@@ -27,7 +29,9 @@ def main():
         sys.exit("DATABASE_URL manque dans .env.production.")
     if len(sys.argv) < 2:
         sys.exit(__doc__)
-    environ = {**os.environ, **valeurs}
+    # DB_ENGINE forcé : sinon celui de backend/.env (sqlite, développement) serait lu et la commande
+    # partirait sur la base locale sans prévenir
+    environ = {**os.environ, **valeurs, 'DB_ENGINE': 'postgresql'}
     retour = subprocess.run([sys.executable, str(BACKEND / 'manage.py'), *sys.argv[1:]], env=environ, cwd=BACKEND)
     sys.exit(retour.returncode)
 
