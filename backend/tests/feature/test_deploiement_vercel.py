@@ -210,3 +210,51 @@ class ConfigurationVercelTestCase(BaseTestCase):
             verifier_config_production(sans_media)
         with self.assertRaisesMessage(ImproperlyConfigured, 'TACHES_SECRET'):
             verifier_config_production({**ENV_PRODUCTION, 'TACHES_SECRET': 'court'})
+
+
+class DemonstrationPriveeTestCase(BaseTestCase):
+    """DEMO_NUMEROS : sans fournisseur SMS, seuls les numéros listés reçoivent un code, affiché à l'écran."""
+
+    ENVOYER = '/api/v1/compte/otp/envoyer/'
+    VERIFIER = '/api/v1/compte/otp/verifier/'
+
+    def setUp(self):
+        super().setUp()
+        cache.clear()
+
+    def envoyer(self, telephone, parcours='inscription'):
+        return Client().post(self.ENVOYER, {'telephone': telephone, 'parcours': parcours},
+                             content_type='application/json')
+
+    @override_settings(DEMO_NUMEROS=['0700000101', '+225 07 00 00 01 02'], EXPOSE_OTP=False)
+    def test_numero_autorise_recoit_le_code_a_l_ecran(self):
+        reponse = self.envoyer('+2250700000101')
+        self.assertEqual(reponse.status_code, 200, reponse.content)
+        code = reponse.json()['otp']
+        verification = Client().post(self.VERIFIER, {'telephone': '+2250700000101', 'otp_code': code,
+                                                     'parcours': 'inscription'}, content_type='application/json')
+        self.assertEqual(verification.status_code, 200, verification.content)
+        self.assertIn('access', verification.json())
+        self.assertIn('otp', self.envoyer('+225 07 00 00 01 02').json())
+
+    @override_settings(DEMO_NUMEROS=['0700000101'], EXPOSE_OTP=False)
+    def test_autre_numero_refuse_sans_code(self):
+        from compte.models import CodeOTP
+        reponse = self.envoyer('+2250700000001')
+        self.assertEqual(reponse.status_code, 403)
+        self.assertIn('démonstration privée', reponse.json()['erreur'])
+        self.assertNotIn('otp', reponse.json())
+        self.assertFalse(CodeOTP.objects.filter(telephone='+2250700000001').exists())
+
+    @override_settings(DEMO_NUMEROS=[], EXPOSE_OTP=False)
+    def test_hors_demonstration_jamais_de_code_a_l_ecran(self):
+        reponse = self.envoyer('+2250700000001')
+        self.assertEqual(reponse.status_code, 200)
+        self.assertNotIn('otp', reponse.json())
+
+    def test_production_sms_console_permis_seulement_en_demonstration(self):
+        from klata.settings import verifier_config_production
+        console = {**ENV_PRODUCTION, 'SMS_BACKEND': 'console'}
+        with self.assertRaisesMessage(ImproperlyConfigured, 'SMS_BACKEND'):
+            verifier_config_production(console)
+        verifier_config_production({**console, 'DEMO_NUMEROS': '0700000101'})

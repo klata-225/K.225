@@ -365,6 +365,10 @@ SMS_OTP_MAX_PAR_HEURE = int(os.environ.get('SMS_OTP_MAX_PAR_HEURE', '500'))
 # Renvoie le code dans la réponse HTTP : uniquement pour le développement,
 # ignoré si DEBUG est désactivé.
 EXPOSE_OTP = env_bool('EXPOSE_OTP', False) and DEBUG
+# Démonstration privée, en attendant un fournisseur SMS : seuls ces numéros (séparés par des
+# virgules) peuvent demander un code, et le code leur est affiché à l'écran au lieu d'un SMS.
+# Tout autre numéro est refusé. Vide : fonctionnement normal (code par SMS uniquement).
+DEMO_NUMEROS = env_list('DEMO_NUMEROS', '')
 
 # Connexion des agents au guichet : essais faux de suite avant blocage du matricule,
 # et durée du blocage
@@ -494,10 +498,10 @@ def verifier_config_production(environ):
         raise ImproperlyConfigured("REDIS_URL doit être défini en production (limites de débit partagées).")
     if not valeur('CHIFFREMENT_CLES'):
         raise ImproperlyConfigured("CHIFFREMENT_CLES doit être défini en production (numéros de pièce chiffrés).")
-    if valeur('SMS_BACKEND', 'console').lower() == 'console':
+    if valeur('SMS_BACKEND', 'console').lower() == 'console' and not valeur('DEMO_NUMEROS'):
         raise ImproperlyConfigured(
             "SMS_BACKEND=console est interdit en production : les SMS ne partiraient pas. "
-            "Utilisez SMS_BACKEND=africastalking."
+            "Utilisez SMS_BACKEND=africastalking (ou DEMO_NUMEROS pour une démonstration privée)."
         )
     if not valeur('NUM_PROXIES'):
         raise ImproperlyConfigured(

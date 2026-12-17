@@ -184,7 +184,7 @@ export default function OTPAuthModal({ isOpen, onClose, onLoginSuccess, defaultM
       setTimer(VALIDITE_CODE);
       setOtpCode(['', '', '', '', '', '']);
       // En développement, le backend renvoie le code (EXPOSE_OTP) : pas de SMS en local
-      setNotice(reponse.otp ? `Développement : votre code est ${reponse.otp}` : 'Code envoyé par SMS.');
+      setNotice(reponse.otp ? `Démonstration : votre code est ${reponse.otp}` : 'Code envoyé par SMS.');
       focusHeading();
       // Pas de vol du focus si la saisie a déjà commencé (sinon un chiffre tapé vite est écrasé)
       setTimeout(() => {

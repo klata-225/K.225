@@ -7,6 +7,7 @@ from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from base.sms import ErreurEnvoiSMS, envoyer_sms
+from base.utils import normaliser_telephone
 from compte.models.compte import Compte
 from compte.otp import ErreurOTP, demander_code, verifier_code
 from compte.serializers.otp_serializer import (
@@ -18,6 +19,14 @@ from document.rattachement import rattacher_declarations
 MESSAGE_ECHEC_VERIFICATION = 'Code OTP invalide ou expiré.'
 MESSAGE_COMPTE_INCONNU = "Ce numéro n'a pas de compte. Inscrivez-vous."
 MESSAGE_COMPTE_EXISTANT = 'Ce numéro a déjà un compte. Connectez-vous.'
+MESSAGE_DEMO_REFUSE = "KLATA est en démonstration privée : ce numéro n'est pas autorisé pour le moment."
+
+
+def numeros_demo():
+    """Numéros autorisés en démonstration privée (DEMO_NUMEROS), normalisés ; vide hors démonstration."""
+    numeros = {normaliser_telephone(numero) for numero in settings.DEMO_NUMEROS}
+    # « 0700000101 » vaut « +2250700000101 »
+    return {f'+225{n}' if n.isdigit() and len(n) == 10 else n for n in numeros}
 
 
 class OTPViewSet(viewsets.ViewSet):
@@ -40,6 +49,11 @@ class OTPViewSet(viewsets.ViewSet):
 
         telephone = serializer.validated_data['telephone']
         message = {'message': f'Code OTP envoyé au {telephone}'}
+
+        # Démonstration privée : aucun code pour un numéro hors de la liste
+        demo = numeros_demo()
+        if demo and telephone not in demo:
+            return Response({'erreur': MESSAGE_DEMO_REFUSE}, status=status.HTTP_403_FORBIDDEN)
 
         # Compte désactivé : même réponse, pour ne pas révéler l'état du compte.
         if Compte.objects.filter(telephone=telephone, is_active=False).exists():
@@ -66,7 +80,8 @@ class OTPViewSet(viewsets.ViewSet):
             )
 
         # Développement uniquement : EXPOSE_OTP est forcé à False si DEBUG est désactivé.
-        if settings.EXPOSE_OTP:
+        # Démonstration privée : le code est affiché, faute de fournisseur SMS (numéro autorisé, vu plus haut).
+        if settings.EXPOSE_OTP or demo:
             message['otp'] = otp
         return Response(message, status=status.HTTP_200_OK)
 

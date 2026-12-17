@@ -55,7 +55,8 @@ Ne jamais les écrire dans le code, ni les envoyer par message.
 | `SANTE_TACHES_RETARD_MINUTES` | `30` |
 | `PAIEMENT_MODE` | `jeko` |
 | `JEKO_API_KEY`, `JEKO_API_KEY_ID`, `JEKO_STORE_ID`, `JEKO_WEBHOOK_SECRET` | **nouvelle** clé Jèko (supprimer `k.225-dev`) |
-| `SMS_BACKEND` | `africastalking`, avec ses identifiants (voir `.env.example`) |
+| `SMS_BACKEND` | `console` tant qu'il n'y a pas de fournisseur SMS ; plus tard `africastalking`, avec ses identifiants (voir `.env.example`) |
+| `DEMO_NUMEROS` | démonstration privée : numéros autorisés, séparés par des virgules (ex. `+2250700000101,+2250700000102`). Eux seuls peuvent se connecter, le code s'affiche à l'écran. **À vider** dès qu'Africa's Talking est branché. |
 
 Garder une copie de ces valeurs dans `backend/.env.production` sur votre ordinateur
 (ignoré par git) : elle sert à l'étape 3.
